@@ -10,7 +10,7 @@
 
 <div align="center">
 
-[![go](https://github.com/Gaucho-Racing/Mapache/actions/workflows/go.yml/badge.svg)](https://github.com/Gaucho-Racing/Mapache/actions/workflows/go.yml)
+[![build](https://github.com/Gaucho-Racing/Mapache/actions/workflows/build.yml/badge.svg)](https://github.com/Gaucho-Racing/Mapache/actions/workflows/build.yml)
 ![status: alpha](https://img.shields.io/badge/status-alpha-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.txt)
 
