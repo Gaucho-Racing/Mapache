@@ -8,5 +8,6 @@ func All() []any {
 		&User{},
 		&UserPassword{},
 		&AuthEvent{},
+		&RefreshToken{},
 	}
 }

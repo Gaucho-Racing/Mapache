@@ -12,6 +12,9 @@ const (
 	User           Prefix = "usr"
 	ServiceAccount Prefix = "sa"
 	AuthEvent      Prefix = "aev"
+	AccessToken    Prefix = "at"
+	RefreshToken   Prefix = "rt"
+	TokenFamily    Prefix = "rtf"
 )
 
 func New(p Prefix) string {

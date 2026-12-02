@@ -6,7 +6,7 @@ import (
 )
 
 func TestNewRoundTripsPrefix(t *testing.T) {
-	for _, p := range []Prefix{User, ServiceAccount, AuthEvent} {
+	for _, p := range []Prefix{User, ServiceAccount, AuthEvent, AccessToken, RefreshToken, TokenFamily} {
 		s := New(p)
 		if !strings.HasPrefix(s, string(p)+"_") {
 			t.Fatalf("New(%q) = %q, want %q_ prefix", p, s, p)
