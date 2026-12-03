@@ -9,11 +9,11 @@ import (
 type Prefix string
 
 const (
-	Entity         Prefix = "ent"
-	AuthEvent      Prefix = "aev"
-	AccessToken    Prefix = "mpat"
-	RefreshToken   Prefix = "mprt"
-	Session        Prefix = "ses"
+	Entity       Prefix = "ent"
+	AuthEvent    Prefix = "aev"
+	AccessToken  Prefix = "mpat"
+	RefreshToken Prefix = "mprt"
+	Session      Prefix = "ses"
 )
 
 func New(p Prefix) string {
