@@ -96,7 +96,8 @@ func GetTable(ctx context.Context, schema, name string) (*TableDetail, error) {
 	args := []any{sql.Named("schema", schema), sql.Named("table", name)}
 
 	err = db.Raw(`
-		SELECT c.column_name AS name, c.data_type AS type, c.is_nullable = 'YES' AS nullable,
+		SELECT c.column_name AS name,
+			CASE WHEN c.data_type = 'USER-DEFINED' THEN c.udt_name ELSE c.data_type END AS type, c.is_nullable = 'YES' AS nullable,
 			c.column_default AS default,
 			EXISTS (
 				SELECT 1 FROM pg_index i
