@@ -18,6 +18,7 @@ const AuthMethodPassword AuthMethod = "password"
 type AuthEvent struct {
 	ID        string        `json:"id" gorm:"primaryKey"`
 	EntityID  *string       `json:"entity_id"`
+	SessionID *string       `json:"session_id"`
 	Event     AuthEventKind `json:"event"`
 	Method    AuthMethod    `json:"method"`
 	Email     *string       `json:"email"`

@@ -20,32 +20,8 @@
   <dt>Last login</dt><dd>{{with $e.LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</dd>
 </dl>
 
-<h2>Sessions</h2>
-{{if .Families}}
-<div class="table-wrap">
-<table>
-  <thead><tr><th>Family</th><th>Status</th><th>Tokens</th><th>Started</th><th>Last rotated</th><th>Expires</th><th></th></tr></thead>
-  <tbody>
-  {{range .Families}}
-    <tr>
-      <td><a class="mono" href="{{base}}/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
-      <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
-      <td>{{.Tokens}}</td>
-      <td title="{{ts .StartedAt}}">{{ago .StartedAt}}</td>
-      <td title="{{ts .LastRotatedAt}}">{{ago .LastRotatedAt}}</td>
-      <td title="{{ts .ExpiresAt}}">{{ago .ExpiresAt}}</td>
-      <td>{{if eq .Status "active"}}
-        <form method="post" action="{{base}}/sessions/families/{{.FamilyID}}/revoke?return={{base}}/entities/{{$e.ID}}">
-          <button type="submit" class="small danger">Revoke</button>
-        </form>{{end}}</td>
-    </tr>
-  {{end}}
-  </tbody>
-</table>
-</div>
-{{else}}
-<p class="empty">No sessions.</p>
-{{end}}
+<h2>Sessions <a class="more" href="{{base}}/sessions?entity={{$e.ID}}">All →</a></h2>
+{{template "sessionsTable" (dict "Sessions" .Sessions "ShowEntity" false "Return" (print base "/entities/" $e.ID))}}
 
 <h2>Recent events <a class="more" href="{{base}}/events?entity={{$e.ID}}">All →</a></h2>
 {{template "eventsTable" .Events}}

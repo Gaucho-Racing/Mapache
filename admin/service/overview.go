@@ -25,8 +25,7 @@ func GetOverview(ctx context.Context) (*Overview, error) {
 			(SELECT count(*) FROM auth.entities WHERE type = 'user') AS users,
 			(SELECT count(*) FROM auth.entities WHERE type = 'service_account') AS service_accounts,
 			(SELECT count(*) FROM auth.entities WHERE disabled_at IS NOT NULL) AS disabled,
-			(SELECT count(*) FROM auth.refresh_tokens
-				WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > now()) AS active_sessions,
+			(SELECT count(*) FROM auth.sessions WHERE revoked_at IS NULL AND expires_at > now()) AS active_sessions,
 			(SELECT count(*) FROM auth.auth_events WHERE created_at > now() - interval '24 hours') AS events24h,
 			(SELECT count(*) FROM auth.auth_events
 				WHERE event = 'login_failed' AND created_at > now() - interval '24 hours') AS failed_logins24h`).

@@ -48,7 +48,7 @@ func Entity(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	families, err := service.ListSessionFamilies(ctx, entityID)
+	sessions, _, err := service.ListSessions(ctx, service.SessionFilter{EntityID: entityID}, 1)
 	if err != nil {
 		renderError(c, err)
 		return
@@ -59,7 +59,7 @@ func Entity(c *gin.Context) {
 		return
 	}
 	render(c, http.StatusOK, "entity", gin.H{
-		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Families": families, "Events": events,
+		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Sessions": sessions, "Events": events,
 	})
 }
 
@@ -77,13 +77,12 @@ func setDisabled(c *gin.Context, disabled bool) {
 }
 
 func Sessions(c *gin.Context) {
-	filter := service.TokenFilter{
+	filter := service.SessionFilter{
 		EntityID: strings.TrimSpace(c.Query("entity")),
-		FamilyID: strings.TrimSpace(c.Query("family")),
 		Status:   c.Query("status"),
 	}
 	page := pageNumber(c)
-	tokens, more, err := service.ListRefreshTokens(c.Request.Context(), filter, page)
+	sessions, more, err := service.ListSessions(c.Request.Context(), filter, page)
 	if err != nil {
 		renderError(c, err)
 		return
@@ -91,28 +90,52 @@ func Sessions(c *gin.Context) {
 	prev, next := pagerURLs(c, page, more)
 	render(c, http.StatusOK, "sessions", gin.H{
 		"Title": "Sessions", "Nav": "sessions", "Filter": filter, "Statuses": service.SessionStatuses,
-		"Tokens": tokens, "PrevURL": prev, "NextURL": next,
+		"Sessions": sessions, "PrevURL": prev, "NextURL": next,
 	})
 }
 
-func RevokeFamily(c *gin.Context) {
-	familyID := c.Param("familyID")
-	if err := service.RevokeFamily(c.Request.Context(), familyID); err != nil {
+func Session(c *gin.Context) {
+	ctx := c.Request.Context()
+	sessionID := c.Param("sessionID")
+	session, err := service.GetSession(ctx, sessionID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	tokens, err := service.ListRefreshTokens(ctx, sessionID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	events, _, err := service.ListEvents(ctx, service.EventFilter{SessionID: sessionID}, 1)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "session", gin.H{
+		"Title": session.ID, "Nav": "sessions", "Session": session, "Tokens": tokens, "Events": events,
+	})
+}
+
+func RevokeSession(c *gin.Context) {
+	sessionID := c.Param("sessionID")
+	if err := service.RevokeSession(c.Request.Context(), sessionID); err != nil {
 		renderError(c, err)
 		return
 	}
 	target := c.Query("return")
 	if !strings.HasPrefix(target, link("/")) || strings.HasPrefix(target, "//") {
-		target = link("/sessions?family=" + familyID)
+		target = link("/sessions/" + sessionID)
 	}
 	c.Redirect(http.StatusSeeOther, target)
 }
 
 func Events(c *gin.Context) {
 	filter := service.EventFilter{
-		Event:    c.Query("event"),
-		EntityID: strings.TrimSpace(c.Query("entity")),
-		Email:    strings.TrimSpace(c.Query("email")),
+		Event:     c.Query("event"),
+		EntityID:  strings.TrimSpace(c.Query("entity")),
+		SessionID: strings.TrimSpace(c.Query("session")),
+		Email:     strings.TrimSpace(c.Query("email")),
 	}
 	page := pageNumber(c)
 	events, more, err := service.ListEvents(c.Request.Context(), filter, page)

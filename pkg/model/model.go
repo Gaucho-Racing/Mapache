@@ -7,6 +7,7 @@ func All() []any {
 		&Entity{},
 		&PasswordCredential{},
 		&AuthEvent{},
+		&Session{},
 		&RefreshToken{},
 	}
 }

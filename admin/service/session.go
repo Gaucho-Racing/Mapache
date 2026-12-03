@@ -9,91 +9,90 @@ import (
 	"github.com/gaucho-racing/mapache/admin/database"
 )
 
-var SessionStatuses = []string{"active", "rotated", "revoked", "expired"}
+var SessionStatuses = []string{"active", "revoked", "expired"}
 
-type RefreshToken struct {
-	ID        string
-	EntityID  string
-	Email     *string
-	FamilyID  string
-	Status    string
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-	RevokedAt *time.Time
+type Session struct {
+	ID         string
+	EntityID   string
+	Email      *string
+	IP         string
+	UserAgent  string
+	Status     string
+	Tokens     int64
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	RevokedAt  *time.Time
 }
 
-type TokenFilter struct {
+type SessionFilter struct {
 	EntityID string
-	FamilyID string
 	Status   string
 }
 
-func ListRefreshTokens(ctx context.Context, f TokenFilter, page int) ([]RefreshToken, bool, error) {
-	var rows []RefreshToken
-	err := database.DB.WithContext(ctx).Raw(`
-		SELECT * FROM (
-			SELECT r.id, r.entity_id, p.email, r.family_id, r.created_at, r.expires_at, r.used_at, r.revoked_at,
-				CASE
-					WHEN r.revoked_at IS NOT NULL THEN 'revoked'
-					WHEN r.used_at IS NOT NULL THEN 'rotated'
-					WHEN r.expires_at <= now() THEN 'expired'
-					ELSE 'active'
-				END AS status
-			FROM auth.refresh_tokens r
-			LEFT JOIN auth.password_credentials p ON p.entity_id = r.entity_id
-		) t
-		WHERE (@entity = '' OR entity_id = @entity)
-			AND (@family = '' OR family_id = @family)
-			AND (@status = '' OR status = @status)
+const sessionSelect = `
+	SELECT * FROM (
+		SELECT s.id, s.entity_id, p.email, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at,
+			(SELECT count(*) FROM auth.refresh_tokens r WHERE r.session_id = s.id) AS tokens,
+			CASE
+				WHEN s.revoked_at IS NOT NULL THEN 'revoked'
+				WHEN s.expires_at <= now() THEN 'expired'
+				ELSE 'active'
+			END AS status
+		FROM auth.sessions s
+		LEFT JOIN auth.password_credentials p ON p.entity_id = s.entity_id
+	) t`
+
+func ListSessions(ctx context.Context, f SessionFilter, page int) ([]Session, bool, error) {
+	var rows []Session
+	err := database.DB.WithContext(ctx).Raw(sessionSelect+`
+		WHERE (@entity = '' OR entity_id = @entity) AND (@status = '' OR status = @status)
 		ORDER BY created_at DESC
 		LIMIT @limit OFFSET @offset`,
-		sql.Named("entity", f.EntityID), sql.Named("family", f.FamilyID), sql.Named("status", f.Status),
+		sql.Named("entity", f.EntityID), sql.Named("status", f.Status),
 		sql.Named("limit", PageSize+1), sql.Named("offset", offset(page))).
 		Scan(&rows).Error
 	if err != nil {
-		return nil, false, fmt.Errorf("list refresh tokens: %w", err)
+		return nil, false, fmt.Errorf("list sessions: %w", err)
 	}
 	rows, more := trimPage(rows)
 	return rows, more, nil
 }
 
-// SessionFamily is one login: every refresh token rotated from it.
-type SessionFamily struct {
-	FamilyID      string
-	Tokens        int64
-	StartedAt     time.Time
-	LastRotatedAt time.Time
-	ExpiresAt     time.Time
-	Status        string
+func GetSession(ctx context.Context, sessionID string) (*Session, error) {
+	var rows []Session
+	err := database.DB.WithContext(ctx).Raw(sessionSelect+` WHERE id = ?`, sessionID).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("get session %s: %w", sessionID, err)
+	}
+	if len(rows) == 0 {
+		return nil, ErrNotFound
+	}
+	return &rows[0], nil
 }
 
-func ListSessionFamilies(ctx context.Context, entityID string) ([]SessionFamily, error) {
-	var rows []SessionFamily
-	err := database.DB.WithContext(ctx).Raw(`
-		SELECT family_id, count(*) AS tokens,
-			min(created_at) AS started_at, max(created_at) AS last_rotated_at, max(expires_at) AS expires_at,
-			CASE
-				WHEN bool_or(used_at IS NULL AND revoked_at IS NULL AND expires_at > now()) THEN 'active'
-				WHEN bool_or(revoked_at IS NOT NULL) THEN 'revoked'
-				ELSE 'expired'
-			END AS status
-		FROM auth.refresh_tokens
-		WHERE entity_id = ?
-		GROUP BY family_id
-		ORDER BY max(created_at) DESC`, entityID).
+type RefreshToken struct {
+	ID        string
+	CreatedAt time.Time
+	UsedAt    *time.Time
+}
+
+func ListRefreshTokens(ctx context.Context, sessionID string) ([]RefreshToken, error) {
+	var rows []RefreshToken
+	err := database.DB.WithContext(ctx).
+		Raw(`SELECT id, created_at, used_at FROM auth.refresh_tokens WHERE session_id = ? ORDER BY created_at DESC`, sessionID).
 		Scan(&rows).Error
 	if err != nil {
-		return nil, fmt.Errorf("list session families for %s: %w", entityID, err)
+		return nil, fmt.Errorf("list refresh tokens for %s: %w", sessionID, err)
 	}
 	return rows, nil
 }
 
-func RevokeFamily(ctx context.Context, familyID string) error {
-	err := database.DB.WithContext(ctx).
-		Exec(`UPDATE auth.refresh_tokens SET revoked_at = now() WHERE family_id = ? AND revoked_at IS NULL`, familyID).Error
-	if err != nil {
-		return fmt.Errorf("revoke family %s: %w", familyID, err)
+func RevokeSession(ctx context.Context, sessionID string) error {
+	res := database.DB.WithContext(ctx).
+		Exec(`UPDATE auth.sessions SET revoked_at = now() WHERE id = ? AND revoked_at IS NULL`, sessionID)
+	if res.Error != nil {
+		return fmt.Errorf("revoke session %s: %w", sessionID, res.Error)
 	}
 	return nil
 }

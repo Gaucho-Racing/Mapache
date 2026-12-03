@@ -14,7 +14,7 @@ const (
 	AuthEvent      Prefix = "aev"
 	AccessToken    Prefix = "at"
 	RefreshToken   Prefix = "rt"
-	TokenFamily    Prefix = "rtf"
+	Session        Prefix = "ses"
 )
 
 func New(p Prefix) string {

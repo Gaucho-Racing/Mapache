@@ -74,12 +74,20 @@ func TestRegisterValidates(t *testing.T) {
 
 func TestLogin(t *testing.T) {
 	credential := setup(t)
-	claims, err := ValidateJWT(login(t).AccessToken)
+	session := login(t)
+	claims, err := ValidateJWT(session.AccessToken)
 	if err != nil {
 		t.Fatalf("ValidateJWT: %v", err)
 	}
-	if claims.Subject != credential.EntityID || claims.EntityType != model.EntityTypeUser {
+	if claims.Subject != credential.EntityID || claims.EntityType != model.EntityTypeUser || claims.SessionID != session.SessionID {
 		t.Fatalf("claims = %+v", claims)
+	}
+	var stored model.Session
+	if err := database.DB.Where("id = ?", session.SessionID).Take(&stored).Error; err != nil {
+		t.Fatalf("load session: %v", err)
+	}
+	if stored.EntityID != credential.EntityID || stored.IP != "203.0.113.7" || !stored.ExpiresAt.Equal(session.RefreshExpiresAt) {
+		t.Fatalf("stored session = %+v", stored)
 	}
 	if _, err := Login("driver@gauchoracing.com", "wrong-password", "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("wrong password: %v", err)
@@ -114,6 +122,9 @@ func TestRefreshRotates(t *testing.T) {
 	if second.RefreshToken == first.RefreshToken {
 		t.Fatal("refresh token was not rotated")
 	}
+	if second.SessionID != first.SessionID {
+		t.Fatalf("refresh moved to session %s from %s", second.SessionID, first.SessionID)
+	}
 	if !second.RefreshExpiresAt.Equal(first.RefreshExpiresAt) {
 		t.Fatalf("refresh moved session expiry from %v to %v", first.RefreshExpiresAt, second.RefreshExpiresAt)
 	}
@@ -139,7 +150,7 @@ func TestSessionEndsAtCapDespiteRefreshing(t *testing.T) {
 	}
 }
 
-func TestRefreshReuseRevokesFamily(t *testing.T) {
+func TestRefreshReuseRevokesSession(t *testing.T) {
 	setup(t)
 	stolen := login(t)
 	legit, err := Refresh(stolen.RefreshToken, "203.0.113.7", "test")
@@ -150,7 +161,7 @@ func TestRefreshReuseRevokesFamily(t *testing.T) {
 		t.Fatalf("replayed token: %v", err)
 	}
 	if _, err := Refresh(legit.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
-		t.Fatalf("token from revoked family: %v", err)
+		t.Fatalf("token from revoked session: %v", err)
 	}
 }
 

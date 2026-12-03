@@ -24,8 +24,8 @@ type Entity struct {
 const entitySelect = `
 	SELECT e.id, e.type, p.email, e.disabled_at, e.created_at,
 		p.updated_at AS password_updated_at,
-		(SELECT count(*) FROM auth.refresh_tokens r
-			WHERE r.entity_id = e.id AND r.used_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > now()) AS active_sessions,
+		(SELECT count(*) FROM auth.sessions s
+			WHERE s.entity_id = e.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS active_sessions,
 		(SELECT max(a.created_at) FROM auth.auth_events a
 			WHERE a.entity_id = e.id AND a.event = 'login_succeeded') AS last_login_at
 	FROM auth.entities e
@@ -58,8 +58,8 @@ func GetEntity(ctx context.Context, entityID string) (*Entity, error) {
 	return &rows[0], nil
 }
 
-// SetDisabled also revokes the entity's refresh tokens when disabling, so no
-// session outlives the change by more than an access token's lifetime.
+// SetDisabled also revokes the entity's sessions when disabling, so none
+// outlives the change by more than an access token's lifetime.
 func SetDisabled(ctx context.Context, entityID string, disabled bool) error {
 	return database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var disabledAt any
@@ -76,7 +76,7 @@ func SetDisabled(ctx context.Context, entityID string, disabled bool) error {
 		if !disabled {
 			return nil
 		}
-		err := tx.Exec(`UPDATE auth.refresh_tokens SET revoked_at = now() WHERE entity_id = ? AND revoked_at IS NULL`, entityID).Error
+		err := tx.Exec(`UPDATE auth.sessions SET revoked_at = now() WHERE entity_id = ? AND revoked_at IS NULL`, entityID).Error
 		if err != nil {
 			return fmt.Errorf("revoke sessions for %s: %w", entityID, err)
 		}

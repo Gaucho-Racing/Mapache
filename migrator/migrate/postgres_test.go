@@ -217,6 +217,8 @@ func TestEntityConstraints(t *testing.T) {
 		{"service accounts cannot have a password", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'bot@example.com', 'x')`, []any{saID}},
 		{"service accounts cannot claim the user type", `INSERT INTO auth.password_credentials (entity_id, entity_type, email, hash) VALUES ($1, 'service_account', 'bot@example.com', 'x')`, []any{saID}},
 		{"email is unique ignoring case", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'driver@gauchoracing.com', 'x')`, []any{insertEntity(t, db)}},
+		{"session id must have the session prefix", `INSERT INTO auth.sessions (id, entity_id, ip, expires_at) VALUES ($1, $2, '127.0.0.1', now())`, []any{id.New(id.RefreshToken), saID}},
+		{"refresh token must belong to a session", `INSERT INTO auth.refresh_tokens (id, session_id, token_hash) VALUES ($1, $2, '\x00')`, []any{id.New(id.RefreshToken), id.New(id.Session)}},
 		{"auth event kind must be known", `INSERT INTO auth.auth_events (id, event, method, ip) VALUES ($1, 'teleported', 'password', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
 	}
 	for _, tc := range rejected {

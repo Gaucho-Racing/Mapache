@@ -18,8 +18,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// SessionTTL is how long a login lasts. Refreshing never extends it: every
-// token rotated from a login expires when the login does.
+// SessionTTL is how long a login lasts. Refreshing never extends it.
 const SessionTTL = 7 * 24 * time.Hour
 
 var (
@@ -35,6 +34,7 @@ var now = time.Now
 var dummyHash, _ = HashPassword("mapache-timing-equalizer")
 
 type Session struct {
+	SessionID        string    `json:"session_id"`
 	AccessToken      string    `json:"access_token"`
 	TokenType        string    `json:"token_type"`
 	ExpiresAt        time.Time `json:"expires_at"`
@@ -60,7 +60,7 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 
 	if row.ID == "" {
 		_, _ = VerifyPassword(password, dummyHash)
-		recordEvent(database.DB, nil, model.AuthEventLoginFailed, &email, nil, ip, userAgent)
+		recordEvent(database.DB, event{Kind: model.AuthEventLoginFailed, Email: &email, IP: ip, UserAgent: userAgent})
 		return nil, ErrInvalidCredentials
 	}
 	ok, err := VerifyPassword(password, row.Hash)
@@ -68,78 +68,103 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 		return nil, fmt.Errorf("verify password for %s: %w", row.ID, err)
 	}
 	if !ok {
-		recordEvent(database.DB, &row.ID, model.AuthEventLoginFailed, &email, nil, ip, userAgent)
+		recordEvent(database.DB, event{EntityID: &row.ID, Kind: model.AuthEventLoginFailed, Email: &email, IP: ip, UserAgent: userAgent})
 		return nil, ErrInvalidCredentials
 	}
 	if row.DisabledAt != nil {
-		recordEvent(database.DB, &row.ID, model.AuthEventLoginFailed, &email, nil, ip, userAgent)
+		recordEvent(database.DB, event{EntityID: &row.ID, Kind: model.AuthEventLoginFailed, Email: &email, IP: ip, UserAgent: userAgent})
 		return nil, ErrDisabled
 	}
 
-	var session *issuedSession
+	var issued *issuedSession
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
+		session := model.Session{
+			ID:         id.New(id.Session),
+			EntityID:   row.ID,
+			IP:         ip,
+			UserAgent:  userAgent,
+			ExpiresAt:  now().Add(SessionTTL).Truncate(time.Second),
+			LastSeenAt: now(),
+		}
+		if err := tx.Create(&session).Error; err != nil {
+			return fmt.Errorf("create session: %w", err)
+		}
 		var err error
-		session, err = newSession(tx, row.ID, model.EntityTypeUser, id.New(id.TokenFamily), now().Add(SessionTTL).Truncate(time.Second))
+		issued, err = issueTokens(tx, &session, model.EntityTypeUser)
 		if err != nil {
 			return err
 		}
-		return insertEvent(tx, &row.ID, model.AuthEventLoginSucceeded, &email, session.jti, ip, userAgent)
+		return insertEvent(tx, event{
+			EntityID: &row.ID, SessionID: &session.ID, Kind: model.AuthEventLoginSucceeded,
+			Email: &email, JTI: &issued.jti, IP: ip, UserAgent: userAgent,
+		})
 	})
 	if err != nil {
 		return nil, err
 	}
-	return session.Session, nil
+	return issued.Session, nil
 }
 
-// Refresh rotates a refresh token. Each token works once; presenting one
-// that was already rotated means it leaked, so every token from that login
-// is revoked.
+// Refresh exchanges a refresh token for a new one in the same session. Each
+// token works once; presenting one that was already used means it leaked, so
+// the whole session is revoked.
 func Refresh(raw, ip, userAgent string) (*Session, error) {
 	tokenID, secret, ok := strings.Cut(raw, ".")
 	if !ok || tokenID == "" || secret == "" {
 		return nil, ErrInvalidRefreshToken
 	}
 
-	var session *Session
+	var result *Session
 	var rejected error
 	err := database.DB.Transaction(func(tx *gorm.DB) error {
 		var rt model.RefreshToken
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", tokenID).Take(&rt).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !secretMatches(secret, rt.TokenHash)) {
 			rejected = ErrInvalidRefreshToken
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("load refresh token: %w", err)
 		}
-		if !secretMatches(secret, rt.TokenHash) || rt.RevokedAt != nil || !now().Before(rt.ExpiresAt) {
+
+		var session model.Session
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", rt.SessionID).Take(&session).Error; err != nil {
+			return fmt.Errorf("load session %s: %w", rt.SessionID, err)
+		}
+		if session.RevokedAt != nil || !now().Before(session.ExpiresAt) {
 			rejected = ErrInvalidRefreshToken
 			return nil
 		}
 		if rt.UsedAt != nil {
-			slog.Warn("refresh token reuse detected, revoking family", "entity_id", rt.EntityID, "family_id", rt.FamilyID, "ip", ip)
+			slog.Warn("refresh token reuse detected, revoking session", "entity_id", session.EntityID, "session_id", session.ID, "ip", ip)
 			rejected = ErrInvalidRefreshToken
-			return revokeFamily(tx, rt.FamilyID)
+			return revokeSession(tx, session.ID)
 		}
 
 		var entity model.Entity
-		if err := tx.Where("id = ?", rt.EntityID).Take(&entity).Error; err != nil {
-			return fmt.Errorf("load entity %s: %w", rt.EntityID, err)
+		if err := tx.Where("id = ?", session.EntityID).Take(&entity).Error; err != nil {
+			return fmt.Errorf("load entity %s: %w", session.EntityID, err)
 		}
 		if entity.DisabledAt != nil {
 			rejected = ErrDisabled
-			return revokeFamily(tx, rt.FamilyID)
+			return revokeSession(tx, session.ID)
 		}
 
 		if err := tx.Model(&rt).Update("used_at", now()).Error; err != nil {
 			return fmt.Errorf("mark refresh token used: %w", err)
 		}
-		issued, err := newSession(tx, entity.ID, entity.Type, rt.FamilyID, rt.ExpiresAt)
+		if err := tx.Model(&session).Update("last_seen_at", now()).Error; err != nil {
+			return fmt.Errorf("touch session %s: %w", session.ID, err)
+		}
+		issued, err := issueTokens(tx, &session, entity.Type)
 		if err != nil {
 			return err
 		}
-		session = issued.Session
-		return insertEvent(tx, &entity.ID, model.AuthEventRefreshed, nil, issued.jti, ip, userAgent)
+		result = issued.Session
+		return insertEvent(tx, event{
+			EntityID: &entity.ID, SessionID: &session.ID, Kind: model.AuthEventRefreshed,
+			JTI: &issued.jti, IP: ip, UserAgent: userAgent,
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -147,11 +172,11 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 	if rejected != nil {
 		return nil, rejected
 	}
-	return session, nil
+	return result, nil
 }
 
-// Logout revokes every token from the presented token's login. Unknown or
-// already-revoked tokens are ignored so clients can always discard a session.
+// Logout revokes the presented token's session. Unknown or already-revoked
+// tokens are ignored so clients can always discard a session.
 func Logout(raw, ip, userAgent string) error {
 	tokenID, secret, ok := strings.Cut(raw, ".")
 	if !ok {
@@ -166,25 +191,35 @@ func Logout(raw, ip, userAgent string) error {
 		if err != nil {
 			return fmt.Errorf("load refresh token: %w", err)
 		}
-		if !secretMatches(secret, rt.TokenHash) || rt.RevokedAt != nil {
+		if !secretMatches(secret, rt.TokenHash) {
 			return nil
 		}
-		if err := revokeFamily(tx, rt.FamilyID); err != nil {
+		var session model.Session
+		if err := tx.Where("id = ?", rt.SessionID).Take(&session).Error; err != nil {
+			return fmt.Errorf("load session %s: %w", rt.SessionID, err)
+		}
+		if session.RevokedAt != nil {
+			return nil
+		}
+		if err := revokeSession(tx, session.ID); err != nil {
 			return err
 		}
-		return insertEvent(tx, &rt.EntityID, model.AuthEventLoggedOut, nil, nil, ip, userAgent)
+		return insertEvent(tx, event{
+			EntityID: &session.EntityID, SessionID: &session.ID, Kind: model.AuthEventLoggedOut,
+			IP: ip, UserAgent: userAgent,
+		})
 	})
 }
 
 type issuedSession struct {
 	*Session
-	jti *string
+	jti string
 }
 
 // Refresh tokens are "<token id>.<secret>". Only a SHA-256 of the secret is
 // stored; it is 256 random bits, so a slow hash adds nothing.
-func newSession(tx *gorm.DB, entityID string, entityType model.EntityType, familyID string, expiresAt time.Time) (*issuedSession, error) {
-	access, jti, accessExpires, err := IssueAccessToken(entityID, entityType)
+func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityType) (*issuedSession, error) {
+	access, jti, accessExpires, err := IssueAccessToken(session.EntityID, entityType, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,32 +231,31 @@ func newSession(tx *gorm.DB, entityID string, entityType model.EntityType, famil
 	sum := sha256.Sum256([]byte(secret))
 	rt := model.RefreshToken{
 		ID:        id.New(id.RefreshToken),
-		EntityID:  entityID,
-		FamilyID:  familyID,
+		SessionID: session.ID,
 		TokenHash: sum[:],
-		ExpiresAt: expiresAt,
 	}
 	if err := tx.Create(&rt).Error; err != nil {
 		return nil, fmt.Errorf("store refresh token: %w", err)
 	}
 	return &issuedSession{
 		Session: &Session{
+			SessionID:        session.ID,
 			AccessToken:      access,
 			TokenType:        "Bearer",
 			ExpiresAt:        accessExpires,
 			RefreshToken:     rt.ID + "." + secret,
-			RefreshExpiresAt: rt.ExpiresAt,
+			RefreshExpiresAt: session.ExpiresAt,
 		},
-		jti: &jti,
+		jti: jti,
 	}, nil
 }
 
-func revokeFamily(tx *gorm.DB, familyID string) error {
-	err := tx.Model(&model.RefreshToken{}).
-		Where("family_id = ? AND revoked_at IS NULL", familyID).
+func revokeSession(tx *gorm.DB, sessionID string) error {
+	err := tx.Model(&model.Session{}).
+		Where("id = ? AND revoked_at IS NULL", sessionID).
 		Update("revoked_at", now()).Error
 	if err != nil {
-		return fmt.Errorf("revoke token family %s: %w", familyID, err)
+		return fmt.Errorf("revoke session %s: %w", sessionID, err)
 	}
 	return nil
 }
@@ -231,27 +265,38 @@ func secretMatches(secret string, stored []byte) bool {
 	return subtle.ConstantTimeCompare(sum[:], stored) == 1
 }
 
-func insertEvent(tx *gorm.DB, entityID *string, kind model.AuthEventKind, email, jti *string, ip, userAgent string) error {
+type event struct {
+	EntityID  *string
+	SessionID *string
+	Kind      model.AuthEventKind
+	Email     *string
+	JTI       *string
+	IP        string
+	UserAgent string
+}
+
+func insertEvent(tx *gorm.DB, e event) error {
 	err := tx.Create(&model.AuthEvent{
 		ID:        id.New(id.AuthEvent),
-		EntityID:  entityID,
-		Event:     kind,
+		EntityID:  e.EntityID,
+		SessionID: e.SessionID,
+		Event:     e.Kind,
 		Method:    model.AuthMethodPassword,
-		Email:     email,
-		TokenJTI:  jti,
-		IP:        ip,
-		UserAgent: userAgent,
+		Email:     e.Email,
+		TokenJTI:  e.JTI,
+		IP:        e.IP,
+		UserAgent: e.UserAgent,
 	}).Error
 	if err != nil {
-		return fmt.Errorf("record %s event: %w", kind, err)
+		return fmt.Errorf("record %s event: %w", e.Kind, err)
 	}
 	return nil
 }
 
 // recordEvent is for failure paths, where losing the audit row must not
 // change the response.
-func recordEvent(tx *gorm.DB, entityID *string, kind model.AuthEventKind, email, jti *string, ip, userAgent string) {
-	if err := insertEvent(tx, entityID, kind, email, jti, ip, userAgent); err != nil {
-		slog.Error("failed to record auth event", "event", kind, "error", err)
+func recordEvent(tx *gorm.DB, e event) {
+	if err := insertEvent(tx, e); err != nil {
+		slog.Error("failed to record auth event", "event", e.Kind, "error", err)
 	}
 }

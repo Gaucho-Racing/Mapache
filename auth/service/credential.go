@@ -57,8 +57,8 @@ func Register(email, password string) (*model.PasswordCredential, error) {
 	return credential, nil
 }
 
-// ChangePassword also revokes every refresh token the entity holds, so other
-// sessions have to log in again with the new password.
+// ChangePassword also revokes every session the entity has, so other devices
+// have to log in again with the new password.
 func ChangePassword(entityID, currentPassword, newPassword string) error {
 	if !validPasswordLength(newPassword) {
 		return ErrPasswordLen
@@ -86,7 +86,7 @@ func ChangePassword(entityID, currentPassword, newPassword string) error {
 		if err := tx.Model(&credential).Updates(map[string]any{"hash": hash, "updated_at": now()}).Error; err != nil {
 			return fmt.Errorf("store password: %w", err)
 		}
-		err := tx.Model(&model.RefreshToken{}).
+		err := tx.Model(&model.Session{}).
 			Where("entity_id = ? AND revoked_at IS NULL", entityID).
 			Update("revoked_at", now()).Error
 		if err != nil {

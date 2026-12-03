@@ -48,6 +48,7 @@ func loadTemplates() {
 		"ts":       formatTime,
 		"ago":      ago,
 		"cell":     formatCell,
+		"dict":     dict,
 	}
 	files, err := fs.Glob(web.FS, "templates/pages/*.html")
 	if err != nil {
@@ -59,6 +60,22 @@ func loadTemplates() {
 		pages[name] = template.Must(template.New(name).Funcs(funcs).
 			ParseFS(web.FS, "templates/layout.html", "templates/partials.html", file))
 	}
+}
+
+// dict lets a template pass several named values to a partial.
+func dict(pairs ...any) (map[string]any, error) {
+	if len(pairs)%2 != 0 {
+		return nil, errors.New("dict needs key/value pairs")
+	}
+	m := make(map[string]any, len(pairs)/2)
+	for i := 0; i < len(pairs); i += 2 {
+		key, ok := pairs[i].(string)
+		if !ok {
+			return nil, fmt.Errorf("dict key %v is not a string", pairs[i])
+		}
+		m[key] = pairs[i+1]
+	}
+	return m, nil
 }
 
 func render(c *gin.Context, status int, page string, data gin.H) {
@@ -192,8 +209,8 @@ func idLink(s string) string {
 	switch {
 	case strings.HasPrefix(s, "usr_"), strings.HasPrefix(s, "sa_"):
 		return link("/entities/" + s)
-	case strings.HasPrefix(s, "rtf_"):
-		return link("/sessions?family=" + s)
+	case strings.HasPrefix(s, "ses_"):
+		return link("/sessions/" + s)
 	}
 	return ""
 }

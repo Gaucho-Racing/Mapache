@@ -27,6 +27,7 @@ var keyID string
 
 type Claims struct {
 	EntityType model.EntityType `json:"ent"`
+	SessionID  string           `json:"sid"`
 	jwt.RegisteredClaims
 }
 
@@ -64,11 +65,12 @@ func setSigningKey(key ed25519.PrivateKey) {
 	keyID = base64.RawURLEncoding.EncodeToString(sum[:8])
 }
 
-func IssueAccessToken(entityID string, entityType model.EntityType) (token string, jti string, expiresAt time.Time, err error) {
+func IssueAccessToken(entityID string, entityType model.EntityType, sessionID string) (token string, jti string, expiresAt time.Time, err error) {
 	issuedAt := now().UTC().Truncate(time.Second)
 	jti = id.New(id.AccessToken)
 	claims := Claims{
 		EntityType: entityType,
+		SessionID:  sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    Issuer,
 			Subject:   entityID,
