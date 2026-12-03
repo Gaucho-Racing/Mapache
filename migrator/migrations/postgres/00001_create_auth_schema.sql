@@ -4,15 +4,11 @@ CREATE EXTENSION IF NOT EXISTS citext;
 CREATE SCHEMA auth;
 
 CREATE TABLE auth.entities (
-    id          text        PRIMARY KEY,
+    id          text        PRIMARY KEY CHECK (id LIKE 'ent\_%'),
     type        text        NOT NULL CHECK (type IN ('user', 'service_account')),
     email       citext      NOT NULL UNIQUE,
     disabled_at timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT entities_id_matches_type CHECK (
-        (type = 'user' AND id LIKE 'usr\_%')
-        OR (type = 'service_account' AND id LIKE 'sa\_%')
-    ),
     CONSTRAINT entities_id_type_key UNIQUE (id, type)
 );
 

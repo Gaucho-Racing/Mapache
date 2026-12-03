@@ -33,7 +33,7 @@ func Register(email, password string) (*model.Entity, error) {
 		return nil, err
 	}
 
-	entity := &model.Entity{ID: id.New(id.User), Type: model.EntityTypeUser, Email: addr.Address}
+	entity := &model.Entity{ID: id.New(id.Entity), Type: model.EntityTypeUser, Email: addr.Address}
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(entity).Error; err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {

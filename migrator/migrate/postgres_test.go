@@ -201,8 +201,8 @@ func TestEntityConstraints(t *testing.T) {
 	migrateUp(t, db)
 	ctx := context.Background()
 
-	userID := id.New(id.User)
-	saID := id.New(id.ServiceAccount)
+	userID := id.New(id.Entity)
+	saID := id.New(id.Entity)
 	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'Driver@GauchoRacing.com'), ($2, 'service_account', $3)`,
 		userID, saID, saID+"@service-accounts.mapache.racing")
 	mustExec(t, db, `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, userID)
@@ -212,11 +212,11 @@ func TestEntityConstraints(t *testing.T) {
 		query string
 		args  []any
 	}{
-		{"entity prefix must match type", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'service_account', 'a@example.com')`, []any{id.New(id.User)}},
-		{"entity type must be known", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'robot', 'b@example.com')`, []any{id.New(id.User)}},
-		{"entity needs an email", `INSERT INTO auth.entities (id, type) VALUES ($1, 'user')`, []any{id.New(id.User)}},
-		{"email is unique ignoring case", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'driver@gauchoracing.com')`, []any{id.New(id.User)}},
-		{"password credential must reference an existing entity", `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, []any{id.New(id.User)}},
+		{"entity id must have the entity prefix", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'a@example.com')`, []any{id.New(id.Session)}},
+		{"entity type must be known", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'robot', 'b@example.com')`, []any{id.New(id.Entity)}},
+		{"entity needs an email", `INSERT INTO auth.entities (id, type) VALUES ($1, 'user')`, []any{id.New(id.Entity)}},
+		{"email is unique ignoring case", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'driver@gauchoracing.com')`, []any{id.New(id.Entity)}},
+		{"password credential must reference an existing entity", `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, []any{id.New(id.Entity)}},
 		{"service accounts cannot have a password", `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, []any{saID}},
 		{"service accounts cannot claim the user type", `INSERT INTO auth.password_credentials (entity_id, entity_type, hash) VALUES ($1, 'service_account', 'x')`, []any{saID}},
 		{"session id must have the session prefix", `INSERT INTO auth.sessions (id, entity_id, ip, expires_at) VALUES ($1, $2, '127.0.0.1', now())`, []any{id.New(id.RefreshToken), saID}},

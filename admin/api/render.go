@@ -208,7 +208,7 @@ func idLink(s string) string {
 		return ""
 	}
 	switch {
-	case strings.HasPrefix(s, "usr_"), strings.HasPrefix(s, "sa_"):
+	case strings.HasPrefix(s, "ent_"):
 		return link("/entities/" + s)
 	case strings.HasPrefix(s, "ses_"):
 		return link("/sessions/" + s)

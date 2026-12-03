@@ -9,8 +9,7 @@ import (
 type Prefix string
 
 const (
-	User           Prefix = "usr"
-	ServiceAccount Prefix = "sa"
+	Entity         Prefix = "ent"
 	AuthEvent      Prefix = "aev"
 	AccessToken    Prefix = "mpat"
 	RefreshToken   Prefix = "mprt"
