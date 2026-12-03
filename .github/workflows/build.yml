@@ -26,7 +26,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    name: Build
+    name: all
     steps:
       - name: Check workflow results
         env:
@@ -88,3 +88,4 @@ jobs:
           wait_for_workflow "migrator" "migrator.yml"
           wait_for_workflow "auth" "auth.yml"
           wait_for_workflow "admin" "admin.yml"
+          wait_for_workflow "e2e" "e2e.yml"

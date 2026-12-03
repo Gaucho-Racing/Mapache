@@ -63,7 +63,7 @@ func setSigningKey(key ed25519.PrivateKey) {
 }
 
 func IssueAccessToken(entityID string, entityType model.EntityType, sessionID string) (token string, jti string, expiresAt time.Time, err error) {
-	issuedAt := now().UTC().Truncate(time.Second)
+	issuedAt := time.Now().UTC().Truncate(time.Second)
 	jti = id.New(id.AccessToken)
 	claims := Claims{
 		EntityType: entityType,
@@ -96,7 +96,6 @@ func ValidateJWT(token string) (*Claims, error) {
 		jwt.WithAudience(authtoken.Audience),
 		jwt.WithExpirationRequired(),
 		jwt.WithLeeway(authtoken.Leeway),
-		jwt.WithTimeFunc(now),
 	)
 	if err != nil {
 		return nil, err

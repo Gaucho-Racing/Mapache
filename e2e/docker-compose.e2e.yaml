@@ -1,0 +1,14 @@
+# Layered on docker-compose.yaml by scripts/e2e.sh under the mapache-e2e
+# project, so the e2e stack gets its own containers, volume and host ports and
+# can run next to the dev stack.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:15432:5432"
+
+  auth:
+    ports: !reset []
+
+  kerbecs:
+    ports: !override
+      - "127.0.0.1:20310:10310"

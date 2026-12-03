@@ -11,22 +11,6 @@ on:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: mapache
-          POSTGRES_PASSWORD: mapache
-          POSTGRES_DB: mapache
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U mapache -d mapache"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
-    env:
-      TEST_DATABASE_URL: postgres://mapache:mapache@localhost:5432/mapache?sslmode=disable
     permissions:
       contents: read
     defaults:

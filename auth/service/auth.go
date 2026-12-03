@@ -27,8 +27,6 @@ var (
 	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 )
 
-var now = time.Now
-
 var passwordMethod = model.AuthMethodPassword
 
 // dummyHash is checked when no account matches, so a login for an unknown
@@ -85,8 +83,8 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 			EntityID:   row.ID,
 			IP:         ip,
 			UserAgent:  userAgent,
-			ExpiresAt:  now().Add(SessionTTL).Truncate(time.Second),
-			LastSeenAt: now(),
+			ExpiresAt:  time.Now().Add(SessionTTL).Truncate(time.Second),
+			LastSeenAt: time.Now(),
 		}
 		if err := tx.Create(&session).Error; err != nil {
 			return fmt.Errorf("create session: %w", err)
@@ -133,7 +131,7 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", rt.SessionID).Take(&session).Error; err != nil {
 			return fmt.Errorf("load session %s: %w", rt.SessionID, err)
 		}
-		if session.RevokedAt != nil || !now().Before(session.ExpiresAt) {
+		if session.RevokedAt != nil || !time.Now().Before(session.ExpiresAt) {
 			rejected = ErrInvalidRefreshToken
 			return nil
 		}
@@ -152,10 +150,10 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 			return revokeSession(tx, &session, model.RevokeReasonDisabled, ip, userAgent)
 		}
 
-		if err := tx.Model(&rt).Update("used_at", now()).Error; err != nil {
+		if err := tx.Model(&rt).Update("used_at", time.Now()).Error; err != nil {
 			return fmt.Errorf("mark refresh token used: %w", err)
 		}
-		if err := tx.Model(&session).Update("last_seen_at", now()).Error; err != nil {
+		if err := tx.Model(&session).Update("last_seen_at", time.Now()).Error; err != nil {
 			return fmt.Errorf("touch session %s: %w", session.ID, err)
 		}
 		issued, err := issueTokens(tx, &session, entity.Type)
@@ -248,7 +246,7 @@ func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityTyp
 func revokeSession(tx *gorm.DB, session *model.Session, reason model.RevokeReason, ip, userAgent string) error {
 	res := tx.Model(&model.Session{}).
 		Where("id = ? AND revoked_at IS NULL", session.ID).
-		Updates(map[string]any{"revoked_at": now(), "revoked_reason": reason})
+		Updates(map[string]any{"revoked_at": time.Now(), "revoked_reason": reason})
 	if res.Error != nil {
 		return fmt.Errorf("revoke session %s: %w", session.ID, res.Error)
 	}
