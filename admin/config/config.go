@@ -24,6 +24,9 @@ var Port = os.Getenv("PORT")
 
 var DatabaseURL = os.Getenv("DATABASE_URL")
 
+// AuthServiceURL is where the token inspector fetches the auth service's JWKS.
+var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
+
 // BasePath is the prefix a gateway serves this app under (e.g. "/admin").
 // Routes are always registered at the root; only generated links use it.
 var BasePath = os.Getenv("BASE_PATH")

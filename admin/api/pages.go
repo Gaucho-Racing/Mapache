@@ -178,3 +178,13 @@ func Table(c *gin.Context) {
 		"PrevURL": prev, "NextURL": next,
 	})
 }
+
+// Tokens takes tokens by POST only, so they never land in URLs or access logs.
+func Tokens(c *gin.Context) {
+	data := gin.H{"Title": "Tokens", "Nav": "tokens"}
+	if raw := c.PostForm("token"); strings.TrimSpace(raw) != "" {
+		data["Token"] = raw
+		data["Inspection"] = service.InspectToken(c.Request.Context(), raw)
+	}
+	render(c, http.StatusOK, "tokens", data)
+}

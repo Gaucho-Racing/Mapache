@@ -30,6 +30,7 @@ var nav = []navItem{
 	{"sessions", "Sessions", "/sessions"},
 	{"events", "Events", "/events"},
 	{"tables", "Tables", "/tables"},
+	{"tokens", "Tokens", "/tokens"},
 }
 
 func link(path string) string {

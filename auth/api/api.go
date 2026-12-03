@@ -10,6 +10,7 @@ import (
 
 	"github.com/gaucho-racing/mapache/auth/config"
 	"github.com/gaucho-racing/mapache/auth/service"
+	"github.com/gaucho-racing/mapache/pkg/authtoken"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
@@ -47,7 +48,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/auth/refresh", Refresh)
 	router.POST("/auth/logout", Logout)
 	router.PUT("/auth/password", ChangePassword)
-	router.GET("/auth/jwks.json", JWKS)
+	router.GET(authtoken.JWKSPath, JWKS)
 }
 
 func AuthChecker() gin.HandlerFunc {

@@ -46,4 +46,6 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET("/events", Events)
 	router.GET("/tables", Tables)
 	router.GET("/tables/:schema/:table", Table)
+	router.GET("/tokens", Tokens)
+	router.POST("/tokens", Tokens)
 }

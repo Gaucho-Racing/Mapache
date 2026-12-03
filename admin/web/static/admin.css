@@ -136,3 +136,24 @@ summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
   input { min-width: 0; flex: 1; }
 }
 h1.mono { font-size: 20px; }
+
+.token-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 16px; }
+textarea {
+  width: 100%;
+  font: 12.5px var(--mono);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  resize: vertical;
+  word-break: break-all;
+}
+textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.verdict { padding: 12px 16px; border-radius: 8px; font-weight: 500; margin: 16px 0 0; }
+.verdict-ok { background: var(--green-bg); color: var(--green); }
+.verdict-bad { background: var(--red-bg); color: var(--red); }
+.verdict-warn { background: var(--amber-bg); color: var(--amber); }
+td.check { width: 1%; }
+.segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+pre { margin: 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; font: 12.5px/1.6 var(--mono); }

@@ -53,6 +53,7 @@ services:
       ENV: DEV
       BASE_PATH: /admin
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      AUTH_SERVICE_URL: http://auth:8080
     depends_on:
       postgres:
         condition: service_healthy

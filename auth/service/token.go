@@ -11,16 +11,13 @@ import (
 	"time"
 
 	"github.com/gaucho-racing/mapache/auth/config"
+	"github.com/gaucho-racing/mapache/pkg/authtoken"
 	"github.com/gaucho-racing/mapache/pkg/id"
 	"github.com/gaucho-racing/mapache/pkg/model"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const (
-	Issuer    = "mapache-auth"
-	Audience  = "mapache"
-	AccessTTL = 15 * time.Minute
-)
+const AccessTTL = 15 * time.Minute
 
 var signingKey ed25519.PrivateKey
 var keyID string
@@ -72,9 +69,9 @@ func IssueAccessToken(entityID string, entityType model.EntityType, sessionID st
 		EntityType: entityType,
 		SessionID:  sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    Issuer,
+			Issuer:    authtoken.Issuer,
 			Subject:   entityID,
-			Audience:  jwt.ClaimStrings{Audience},
+			Audience:  jwt.ClaimStrings{authtoken.Audience},
 			IssuedAt:  jwt.NewNumericDate(issuedAt),
 			NotBefore: jwt.NewNumericDate(issuedAt),
 			ExpiresAt: jwt.NewNumericDate(issuedAt.Add(AccessTTL)),
@@ -94,11 +91,11 @@ func ValidateJWT(token string) (*Claims, error) {
 	var claims Claims
 	_, err := jwt.ParseWithClaims(token, &claims,
 		func(*jwt.Token) (any, error) { return signingKey.Public(), nil },
-		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
-		jwt.WithIssuer(Issuer),
-		jwt.WithAudience(Audience),
+		jwt.WithValidMethods([]string{authtoken.Algorithm}),
+		jwt.WithIssuer(authtoken.Issuer),
+		jwt.WithAudience(authtoken.Audience),
 		jwt.WithExpirationRequired(),
-		jwt.WithLeeway(30*time.Second),
+		jwt.WithLeeway(authtoken.Leeway),
 		jwt.WithTimeFunc(now),
 	)
 	if err != nil {
@@ -115,7 +112,7 @@ func JWKS() map[string][]JWK {
 		Crv: "Ed25519",
 		X:   base64.RawURLEncoding.EncodeToString(signingKey.Public().(ed25519.PublicKey)),
 		Kid: keyID,
-		Alg: jwt.SigningMethodEdDSA.Alg(),
+		Alg: authtoken.Algorithm,
 		Use: "sig",
 	}}}
 }

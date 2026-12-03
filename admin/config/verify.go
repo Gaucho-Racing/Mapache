@@ -17,6 +17,11 @@ func Verify() {
 		slog.Info("PORT is not set, defaulting to " + Port)
 	}
 	BasePath = strings.TrimSuffix(BasePath, "/")
+	AuthServiceURL = strings.TrimSuffix(AuthServiceURL, "/")
+	if AuthServiceURL == "" {
+		AuthServiceURL = "http://localhost:8080"
+		slog.Info("AUTH_SERVICE_URL is not set, defaulting to " + AuthServiceURL)
+	}
 	if DatabaseURL == "" {
 		DatabaseURL = "postgres://mapache:mapache@localhost:5432/mapache?sslmode=disable"
 		slog.Info("DATABASE_URL is not set, defaulting to local postgres")
