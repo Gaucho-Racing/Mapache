@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$t := .Table}}
-<p class="crumbs"><a href="/admin/tables">Tables</a> / {{$t.Schema}} /</p>
+<p class="crumbs"><a href="{{base}}/tables">Tables</a> / {{$t.Schema}} /</p>
 <h1 class="mono">{{$t.Name}}</h1>
 <p class="hint">{{if $t.RowsEstimated}}~{{end}}{{$t.Rows}} rows</p>
 

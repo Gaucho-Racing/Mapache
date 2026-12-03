@@ -1,4 +1,4 @@
-{{define "entityLink"}}<a class="mono" href="/admin/entities/{{.}}">{{.}}</a>{{end}}
+{{define "entityLink"}}<a class="mono" href="{{base}}/entities/{{.}}">{{.}}</a>{{end}}
 
 {{define "pager"}}
 {{if or .PrevURL .NextURL}}

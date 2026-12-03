@@ -48,15 +48,18 @@ routes:
       strip_prefix: /api
     envelope: default
 
-  # The admin service serves its own /admin prefix, so nothing is stripped.
   - name: admin-root
     match:
       path: /admin
     upstream: admin
+    rewrite:
+      strip_prefix: /admin
     envelope: passthrough
 
   - name: admin
     match:
       path: /admin/*
     upstream: admin
+    rewrite:
+      strip_prefix: /admin
     envelope: passthrough

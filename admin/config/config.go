@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"os"
-	"strings"
 )
 
 type ServiceInfo struct {
@@ -15,10 +14,6 @@ func (s ServiceInfo) FormattedNameWithVersion() string {
 	return fmt.Sprintf("%s v%s", s.Name, s.Version)
 }
 
-func (s ServiceInfo) PathPrefix() string {
-	return strings.ToLower(s.Name)
-}
-
 var Service = ServiceInfo{
 	Name:    "Admin",
 	Version: "4.0.0",
@@ -28,6 +23,10 @@ var Env = os.Getenv("ENV")
 var Port = os.Getenv("PORT")
 
 var DatabaseURL = os.Getenv("DATABASE_URL")
+
+// BasePath is the prefix a gateway serves this app under (e.g. "/admin").
+// Routes are always registered at the root; only generated links use it.
+var BasePath = os.Getenv("BASE_PATH")
 
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 2

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} · Mapache Admin</title>
-  <link rel="stylesheet" href="/admin/static/admin.css">
+  <link rel="stylesheet" href="{{base}}/static/admin.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/admin/">Mapache <span>Admin</span></a>
+    <a class="brand" href="{{base}}/">Mapache <span>Admin</span></a>
     <nav>
-      {{range navItems}}<a href="{{.Path}}"{{if eq .Key $.Nav}} class="active"{{end}}>{{.Label}}</a>{{end}}
+      {{range navItems}}<a href="{{base}}{{.Path}}"{{if eq .Key $.Nav}} class="active"{{end}}>{{.Label}}</a>{{end}}
     </nav>
     <span class="env">{{env}}</span>
   </header>

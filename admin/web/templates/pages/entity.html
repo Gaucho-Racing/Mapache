@@ -1,9 +1,9 @@
 {{define "content"}}
 {{$e := .Entity}}
-<p class="crumbs"><a href="/admin/entities">Entities</a> /</p>
+<p class="crumbs"><a href="{{base}}/entities">Entities</a> /</p>
 <div class="title-row">
   <h1 class="mono">{{$e.ID}}</h1>
-  <form method="post" action="/admin/entities/{{$e.ID}}/{{if $e.DisabledAt}}enable{{else}}disable{{end}}">
+  <form method="post" action="{{base}}/entities/{{$e.ID}}/{{if $e.DisabledAt}}enable{{else}}disable{{end}}">
     {{if $e.DisabledAt}}
       <button type="submit">Enable</button>
     {{else}}
@@ -28,14 +28,14 @@
   <tbody>
   {{range .Families}}
     <tr>
-      <td><a class="mono" href="/admin/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
+      <td><a class="mono" href="{{base}}/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
       <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
       <td>{{.Tokens}}</td>
       <td title="{{ts .StartedAt}}">{{ago .StartedAt}}</td>
       <td title="{{ts .LastRotatedAt}}">{{ago .LastRotatedAt}}</td>
       <td title="{{ts .ExpiresAt}}">{{ago .ExpiresAt}}</td>
       <td>{{if eq .Status "active"}}
-        <form method="post" action="/admin/sessions/families/{{.FamilyID}}/revoke?return=/admin/entities/{{$e.ID}}">
+        <form method="post" action="{{base}}/sessions/families/{{.FamilyID}}/revoke?return={{base}}/entities/{{$e.ID}}">
           <button type="submit" class="small danger">Revoke</button>
         </form>{{end}}</td>
     </tr>
@@ -47,6 +47,6 @@
 <p class="empty">No sessions.</p>
 {{end}}
 
-<h2>Recent events <a class="more" href="/admin/events?entity={{$e.ID}}">All →</a></h2>
+<h2>Recent events <a class="more" href="{{base}}/events?entity={{$e.ID}}">All →</a></h2>
 {{template "eventsTable" .Events}}
 {{end}}

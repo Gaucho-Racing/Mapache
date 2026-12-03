@@ -9,7 +9,7 @@
     {{range .Statuses}}<option value="{{.}}"{{if eq . $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
   </select>
   <button type="submit">Filter</button>
-  <a href="/admin/sessions">Clear</a>
+  <a href="{{base}}/sessions">Clear</a>
 </form>
 {{if .Tokens}}
 <div class="table-wrap">
@@ -22,7 +22,7 @@
       <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
       <td>{{template "entityLink" .EntityID}}</td>
       <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
-      <td><a class="mono" href="/admin/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
+      <td><a class="mono" href="{{base}}/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
       <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
       <td title="{{ts .ExpiresAt}}">{{ago .ExpiresAt}}</td>
       <td>{{with .UsedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>

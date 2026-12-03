@@ -7,7 +7,7 @@
   {{range .Tables}}
     <tr>
       <td class="muted">{{.Schema}}</td>
-      <td><a class="mono" href="/admin/tables/{{.Schema}}/{{.Name}}">{{.Name}}</a></td>
+      <td><a class="mono" href="{{base}}/tables/{{.Schema}}/{{.Name}}">{{.Name}}</a></td>
       <td class="num">{{.Columns}}</td>
       <td class="num">{{if .RowsEstimated}}~{{if lt .Rows 0}}?{{else}}{{.Rows}}{{end}}{{else}}{{.Rows}}{{end}}</td>
     </tr>

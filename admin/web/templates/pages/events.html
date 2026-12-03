@@ -8,7 +8,7 @@
   <input name="entity" value="{{.Filter.EntityID}}" placeholder="Entity ID">
   <input name="email" value="{{.Filter.Email}}" placeholder="Email contains">
   <button type="submit">Filter</button>
-  <a href="/admin/events">Clear</a>
+  <a href="{{base}}/events">Clear</a>
 </form>
 {{template "eventsTable" .Events}}
 {{template "pager" .}}

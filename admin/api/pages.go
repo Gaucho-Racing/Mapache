@@ -73,7 +73,7 @@ func setDisabled(c *gin.Context, disabled bool) {
 		renderError(c, err)
 		return
 	}
-	c.Redirect(http.StatusSeeOther, "/admin/entities/"+entityID)
+	c.Redirect(http.StatusSeeOther, link("/entities/"+entityID))
 }
 
 func Sessions(c *gin.Context) {
@@ -102,8 +102,8 @@ func RevokeFamily(c *gin.Context) {
 		return
 	}
 	target := c.Query("return")
-	if !strings.HasPrefix(target, "/admin/") || strings.HasPrefix(target, "//") {
-		target = "/admin/sessions?family=" + familyID
+	if !strings.HasPrefix(target, link("/")) || strings.HasPrefix(target, "//") {
+		target = link("/sessions?family=" + familyID)
 	}
 	c.Redirect(http.StatusSeeOther, target)
 }

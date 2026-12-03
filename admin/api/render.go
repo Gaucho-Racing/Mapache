@@ -25,11 +25,15 @@ type navItem struct {
 }
 
 var nav = []navItem{
-	{"overview", "Overview", "/admin/"},
-	{"entities", "Entities", "/admin/entities"},
-	{"sessions", "Sessions", "/admin/sessions"},
-	{"events", "Events", "/admin/events"},
-	{"tables", "Tables", "/admin/tables"},
+	{"overview", "Overview", "/"},
+	{"entities", "Entities", "/entities"},
+	{"sessions", "Sessions", "/sessions"},
+	{"events", "Events", "/events"},
+	{"tables", "Tables", "/tables"},
+}
+
+func link(path string) string {
+	return config.BasePath + path
 }
 
 // pages maps a page name to the layout, partials and that page parsed
@@ -39,6 +43,7 @@ var pages map[string]*template.Template
 func loadTemplates() {
 	funcs := template.FuncMap{
 		"navItems": func() []navItem { return nav },
+		"base":     func() string { return config.BasePath },
 		"env":      func() string { return config.Env },
 		"ts":       formatTime,
 		"ago":      ago,
@@ -89,7 +94,7 @@ func pagerURLs(c *gin.Context, page int, more bool) (prev, next string) {
 		q := u.Query()
 		q.Set("page", strconv.Itoa(p))
 		u.RawQuery = q.Encode()
-		return u.RequestURI()
+		return link(u.RequestURI())
 	}
 	if page > 1 {
 		prev = link(page - 1)
@@ -186,9 +191,9 @@ func idLink(s string) string {
 	}
 	switch {
 	case strings.HasPrefix(s, "usr_"), strings.HasPrefix(s, "sa_"):
-		return "/admin/entities/" + s
+		return link("/entities/" + s)
 	case strings.HasPrefix(s, "rtf_"):
-		return "/admin/sessions?family=" + s
+		return link("/sessions?family=" + s)
 	}
 	return ""
 }
