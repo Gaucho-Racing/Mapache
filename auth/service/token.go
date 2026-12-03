@@ -23,7 +23,7 @@ var signingKey ed25519.PrivateKey
 var keyID string
 
 type Claims struct {
-	EntityType model.EntityType `json:"ent"`
+	EntityType model.EntityType `json:"type"`
 	SessionID  string           `json:"sid"`
 	jwt.RegisteredClaims
 }

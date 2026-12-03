@@ -43,7 +43,7 @@ type TokenInspection struct {
 	Session *Session
 }
 
-var claimOrder = []string{"iss", "sub", "aud", "ent", "sid", "iat", "nbf", "exp", "jti"}
+var claimOrder = []string{"iss", "sub", "aud", "type", "sid", "iat", "nbf", "exp", "jti"}
 
 var httpClient = &http.Client{Timeout: 5 * time.Second}
 
