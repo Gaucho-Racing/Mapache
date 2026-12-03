@@ -1,0 +1,79 @@
+# Mapache v4
+
+Gaucho Racing's telemetry platform, rewritten from scratch. Pre-release alpha: breaking changes are fine and expected until the first `v*` tag. v3 lives in Gaucho-Racing/Mapache-Legacy and gets no new work.
+
+## Layout
+
+A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; services depend on `pkg` through `replace ../pkg`.
+
+| Module | Role |
+| --- | --- |
+| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (JWT constants shared by issuer and verifiers), `dbversion` (schema version checks), `logger` |
+| `migrator/` | goose CLI and the only owner of the schema. SQL lives in `migrator/migrations/postgres/` |
+| `auth/` | Authentication only: register, login, refresh, logout, password change, JWKS. No profile data |
+| `admin/` | Internal admin UI. Reads and writes every table directly with SQL and renders server-side HTML |
+| `e2e/` | Black-box test suite run against the full stack |
+
+Each service follows the same shape: `main.go`, `config/` (env vars as package vars), `database/`, `service/` (business logic, no gin), `api/` (gin handlers and routes).
+
+`kerbecs.yaml` is the gateway config. Clients only ever talk to kerbecs:
+- `/api/auth/*` → auth, with `/api` stripped and JSON wrapped in the kerbecs envelope
+- `/api/auth/jwks.json` → auth, passthrough (JWKS must stay a bare key set)
+- `/admin`, `/admin/*` → admin, with `/admin` stripped, passthrough
+
+Services never include their gateway mount in their own routes. Admin's routes live at `/`, and `BASE_PATH` only prefixes the links it generates. In production admin will be served from its own host.
+
+## Domain rules
+
+- **IDs** come from `pkg/id`: `<prefix>_<ulid>`. Prefixes: `ent` entity, `ses` session, `aev` auth event, `mpat` access token jti, `mprt` refresh token. Tables enforce the prefix with a `CHECK`. `usr_` is reserved for a future users service profile; reference people by entity ID.
+- **Entities** (`auth.entities`) are users or service accounts. Every entity has a unique `citext` email. Only users can have password credentials, enforced by a composite foreign key on `(entity_id, entity_type)`.
+- **Access tokens** are EdDSA JWTs, 15 minutes, never stored. Claims: `iss=mapache-auth`, `sub=<ent_ id>`, `aud=[mapache]`, `type` (`user` | `service_account`), `sid`, `iat`, `nbf`, `exp`, `jti=mpat_…`. Verifiers use the JWKS and the constants in `pkg/authtoken`.
+- **Sessions** (`auth.sessions`) are first-class and last at most 7 days from login. Refresh never extends them.
+- **Refresh tokens** are opaque `mprt_<ulid>.<secret>` strings. Only a SHA-256 hash is stored, and each token is single use. Presenting a used token revokes the whole session with reason `reuse`.
+- **Revocation** always sets `revoked_at` + `revoked_reason` (`logout`, `reuse`, `password_change`, `disabled`, `admin`) and writes exactly one `session_revoked` auth event. Route any new revocation path through the same pattern.
+- Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
+
+## Database and migrations
+
+- Postgres 17 with gorm + pgx. Never use `AutoMigrate`. Schema changes are always a new goose migration in `migrator/`, with the matching `pkg/model` struct updated in the same change.
+- Migrations are applied by hand, never by a service on boot. Each service declares `config.SchemaVersion` and its `/<service>/ping` returns 503 until the database reaches it, so bump it when a service starts depending on a new migration.
+- Until the first tagged release, existing migrations may be edited in place. Reset a local database with `DROP SCHEMA auth CASCADE; DELETE FROM goose_db_version WHERE version_id > 0;` then `migrator up`.
+- In gorm raw SQL with named parameters, cast with `CAST(@x AS text)`. `@x::text` breaks named-parameter parsing.
+
+## Configuration
+
+- Env vars are read in each service's `config` package. Shared ones: `ENV` (`PROD` switches to JSON logs and gin release mode), `PORT`, `DATABASE_URL`.
+- URLs for calling another service are named `<SERVICE>_SERVICE_URL`, e.g. `AUTH_SERVICE_URL`.
+- Auth signs with `AUTH_SIGNING_KEY`, a base64 Ed25519 seed (`openssl rand -base64 32`).
+
+## Testing
+
+Mapache tests behavior end to end. Do not add unit tests to services or `pkg`. The only exception is `migrator/migrate`, which runs migrations up and down and checks models against the real schema (it needs `TEST_DATABASE_URL`).
+
+New behavior gets coverage in `e2e/`:
+- Tests call the gateway exactly as a client would, through `call`/`postForm`, and unwrap the envelope with `decode`.
+- Reading Postgres directly is only for asserting state the API does not expose (revocation reasons, events) or for setup the API cannot do (forcing an expiry).
+- Every test creates its own users with `registerUser`, so tests are independent and can rerun against a stack that was left up.
+
+Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose project (gateway on `localhost:20310`, Postgres on `localhost:15432`), applies migrations, and runs `go test` in `e2e/`. Extra args go to `go test`, and `--clean` tears the stack and its volume down afterwards.
+
+## Local development
+
+```sh
+docker compose up -d postgres
+docker compose run --rm --build migrator up
+docker compose up -d --build auth admin kerbecs
+```
+
+Gateway: `http://localhost:10310` (admin UI at `/admin/`). Restart kerbecs after editing `kerbecs.yaml`.
+
+## Before pushing
+
+For every module touched: `gofmt -l .` must print nothing, `go vet ./...` must pass. Run `scripts/e2e.sh --clean` for any change to a service, `pkg`, migrations or `kerbecs.yaml`. CI runs one workflow per module plus `e2e.yml`, and `build.yml` waits on all of them.
+
+## Conventions
+
+- Work happens on `<gh-username>/<feature>` branches merged through PRs to `main`.
+- Conventional Commits. PR descriptions are a plain bullet list of changes.
+- Keep comments rare and only for non-obvious reasoning.
+- Dockerfiles build from the repo root with `GOWORK=off`, copying only `pkg` and the service's module.
