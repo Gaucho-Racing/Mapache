@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -174,39 +173,46 @@ func newEmail() string {
 func registerUser(t *testing.T) entity {
 	t.Helper()
 	var e entity
-	call(t, http.MethodPost, "/api/auth/register", map[string]string{"email": newEmail(), "password": testPassword}, "").
-		expect(t, http.StatusCreated).decode(t, &e)
+	r := call(t, http.MethodPost, "/api/auth/register", map[string]string{"email": newEmail(), "password": testPassword}, "").
+		expect(t, http.StatusCreated)
+	assertNoSecrets(t, r)
+	r.decode(t, &e)
 	return e
 }
 
 func loginAs(t *testing.T, email, password string) session {
 	t.Helper()
 	var s session
-	call(t, http.MethodPost, "/api/auth/login", map[string]string{"email": email, "password": password}, "").
-		expect(t, http.StatusOK).decode(t, &s)
+	r := call(t, http.MethodPost, "/api/auth/login", map[string]string{"email": email, "password": password}, "").
+		expect(t, http.StatusOK)
+	assertNoSecrets(t, r)
+	r.decode(t, &s)
 	return s
 }
 
 func refresh(t *testing.T, refreshToken string) response {
 	t.Helper()
-	return call(t, http.MethodPost, "/api/auth/refresh", map[string]string{"refresh_token": refreshToken}, "")
+	r := call(t, http.MethodPost, "/api/auth/refresh", map[string]string{"refresh_token": refreshToken}, "")
+	assertNoSecrets(t, r)
+	return r
 }
 
 func claimsOf(t *testing.T, token string) map[string]any {
 	t.Helper()
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		t.Fatalf("access token has %d parts", len(parts))
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		t.Fatalf("decode payload: %v", err)
-	}
-	var claims map[string]any
-	if err := json.Unmarshal(raw, &claims); err != nil {
-		t.Fatalf("parse payload: %v", err)
-	}
+	_, claims, _ := splitJWT(t, token)
 	return claims
+}
+
+// assertNoSecrets guards against password hashes or stored refresh token
+// hashes ever being serialized into an auth response.
+func assertNoSecrets(t *testing.T, r response) {
+	t.Helper()
+	body := strings.ToLower(string(r.Body))
+	for _, leak := range []string{"hash", "$argon2"} {
+		if strings.Contains(body, leak) {
+			t.Fatalf("response leaks %q: %s", leak, r.Body)
+		}
+	}
 }
 
 func revokedReason(t *testing.T, sessionID string) string {

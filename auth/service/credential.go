@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/gaucho-racing/mapache/auth/database"
 	"github.com/gaucho-racing/mapache/pkg/id"
@@ -79,7 +80,7 @@ func ChangePassword(entityID, currentPassword, newPassword, ip, userAgent string
 		return err
 	}
 	return database.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&credential).Updates(map[string]any{"hash": hash, "updated_at": now()}).Error; err != nil {
+		if err := tx.Model(&credential).Updates(map[string]any{"hash": hash, "updated_at": time.Now()}).Error; err != nil {
 			return fmt.Errorf("store password: %w", err)
 		}
 		var sessions []model.Session

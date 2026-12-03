@@ -2,8 +2,11 @@ package e2e
 
 import (
 	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -110,40 +113,111 @@ func TestAccessTokenVerifiesAgainstJWKS(t *testing.T) {
 	e := registerUser(t)
 	s := loginAs(t, e.Email, testPassword)
 
+	header, _, signature := splitJWT(t, s.AccessToken)
+	if header["alg"] != "EdDSA" {
+		t.Fatalf("alg = %v, want EdDSA", header["alg"])
+	}
+	parts := strings.Split(s.AccessToken, ".")
+	if !ed25519.Verify(publishedKey(t, header["kid"]), []byte(parts[0]+"."+parts[1]), signature) {
+		t.Fatal("access token signature does not verify against the published key")
+	}
+}
+
+func TestForgedAccessTokensAreRejected(t *testing.T) {
+	e := registerUser(t)
+	s := loginAs(t, e.Email, testPassword)
+	header, claims, _ := splitJWT(t, s.AccessToken)
+	published := publishedKey(t, header["kid"])
+	_, otherKey, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	forgeries := map[string]string{
+		"signed by another key": signJWT(t, header, claims, func(in []byte) []byte { return ed25519.Sign(otherKey, in) }),
+		"alg none":              signJWT(t, withAlg(header, "none"), claims, func([]byte) []byte { return nil }),
+		"HS256 keyed with the public key": signJWT(t, withAlg(header, "HS256"), claims, func(in []byte) []byte {
+			mac := hmac.New(sha256.New, published)
+			mac.Write(in)
+			return mac.Sum(nil)
+		}),
+	}
+	for name, token := range forgeries {
+		t.Run(name, func(t *testing.T) {
+			r := call(t, http.MethodPut, "/api/auth/password",
+				map[string]string{"current_password": testPassword, "new_password": "a-brand-new-password"}, token)
+			if msg := r.expect(t, http.StatusUnauthorized).message(t); msg != "invalid access token" {
+				t.Errorf("message = %q", msg)
+			}
+		})
+	}
+	loginAs(t, e.Email, testPassword)
+}
+
+func publishedKey(t *testing.T, kid any) ed25519.PublicKey {
+	t.Helper()
 	r := call(t, http.MethodGet, "/api/auth/jwks.json", nil, "").expect(t, http.StatusOK)
 	var jwks struct {
 		Keys []struct {
-			Kty, Crv, X, Kid, Alg string
+			Kty, Crv, X, Kid string
 		} `json:"keys"`
 	}
 	if err := json.Unmarshal(r.Body, &jwks); err != nil || len(jwks.Keys) == 0 {
 		t.Fatalf("JWKS must be a bare key set, got %s", r.Body)
 	}
+	for _, k := range jwks.Keys {
+		if k.Kid != kid {
+			continue
+		}
+		pub, err := base64.RawURLEncoding.DecodeString(k.X)
+		if err != nil || k.Kty != "OKP" || k.Crv != "Ed25519" || len(pub) != ed25519.PublicKeySize {
+			t.Fatalf("unexpected key %+v", k)
+		}
+		return pub
+	}
+	t.Fatalf("kid %v is not in the JWKS", kid)
+	return nil
+}
 
-	parts := strings.Split(s.AccessToken, ".")
-	rawHeader, _ := base64.RawURLEncoding.DecodeString(parts[0])
-	var header struct{ Alg, Kid string }
-	if err := json.Unmarshal(rawHeader, &header); err != nil {
-		t.Fatal(err)
+func splitJWT(t *testing.T, token string) (header, claims map[string]any, signature []byte) {
+	t.Helper()
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("token has %d parts", len(parts))
+	}
+	for i, dst := range []*map[string]any{&header, &claims} {
+		raw, err := base64.RawURLEncoding.DecodeString(parts[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, dst); err != nil {
+			t.Fatal(err)
+		}
 	}
 	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range jwks.Keys {
-		if k.Kid != header.Kid {
-			continue
+	return header, claims, signature
+}
+
+func signJWT(t *testing.T, header, claims map[string]any, sign func([]byte) []byte) string {
+	t.Helper()
+	segment := func(v any) string {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
 		}
-		pub, err := base64.RawURLEncoding.DecodeString(k.X)
-		if err != nil || k.Kty != "OKP" || k.Crv != "Ed25519" || header.Alg != "EdDSA" {
-			t.Fatalf("unexpected key %+v for header %+v", k, header)
-		}
-		if !ed25519.Verify(pub, []byte(parts[0]+"."+parts[1]), signature) {
-			t.Fatal("access token signature does not verify against the published key")
-		}
-		return
+		return base64.RawURLEncoding.EncodeToString(raw)
 	}
-	t.Fatalf("kid %q is not in the JWKS", header.Kid)
+	signingInput := segment(header) + "." + segment(claims)
+	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sign([]byte(signingInput)))
+}
+
+func withAlg(header map[string]any, alg string) map[string]any {
+	out := maps.Clone(header)
+	out["alg"] = alg
+	return out
 }
 
 func TestRefreshRotatesWithinSession(t *testing.T) {
