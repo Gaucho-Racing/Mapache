@@ -29,12 +29,13 @@ services:
       postgres:
         condition: service_healthy
 
-  # /readyz stays 503 until the migrations it needs have been applied.
+  # /auth/ping stays 503 until the migrations it needs have been applied.
   auth:
     build:
       context: .
       dockerfile: auth/Dockerfile
     environment:
+      ENV: DEV
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
     ports:
       - "127.0.0.1:8080:8080"
