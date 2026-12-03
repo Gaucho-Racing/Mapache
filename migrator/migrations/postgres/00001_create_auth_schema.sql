@@ -15,21 +15,14 @@ CREATE TABLE auth.entities (
     CONSTRAINT entities_id_type_key UNIQUE (id, type)
 );
 
-CREATE TABLE auth.users (
-    id            text        PRIMARY KEY REFERENCES auth.entities (id) ON DELETE CASCADE,
-    email         citext      NOT NULL UNIQUE,
-    name          text        NOT NULL,
-    avatar_url    text,
-    last_login_at timestamptz,
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    updated_at    timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT users_id_is_user CHECK (id LIKE 'usr\_%')
-);
-
-CREATE TABLE auth.user_passwords (
-    user_id    text        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
-    hash       text        NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now()
+CREATE TABLE auth.password_credentials (
+    entity_id   text        PRIMARY KEY,
+    entity_type text        NOT NULL DEFAULT 'user' CHECK (entity_type = 'user'),
+    email       citext      NOT NULL UNIQUE,
+    hash        text        NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (entity_id, entity_type) REFERENCES auth.entities (id, type) ON DELETE CASCADE
 );
 
 CREATE TABLE auth.auth_events (

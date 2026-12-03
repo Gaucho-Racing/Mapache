@@ -12,16 +12,16 @@ import (
 
 const testPassword = "hunter2-but-longer"
 
-func setup(t *testing.T) *model.User {
+func setup(t *testing.T) *model.PasswordCredential {
 	t.Helper()
 	database.DB = testdb.New(t)
 	InitializeKeys()
 	t.Cleanup(func() { now = time.Now })
-	user, err := CreateUser("driver@gauchoracing.com", "Test Driver", testPassword)
+	credential, err := Register("driver@gauchoracing.com", testPassword)
 	if err != nil {
-		t.Fatalf("CreateUser: %v", err)
+		t.Fatalf("Register: %v", err)
 	}
-	return user
+	return credential
 }
 
 func login(t *testing.T) *Session {
@@ -49,31 +49,36 @@ func TestPasswordHash(t *testing.T) {
 	}
 }
 
-func TestCreateUserValidates(t *testing.T) {
+func TestRegisterValidates(t *testing.T) {
 	setup(t)
 	cases := []struct {
-		email, name, pw string
-		want            error
+		email, pw string
+		want      error
 	}{
-		{"not-an-email", "X", testPassword, ErrInvalidEmail},
-		{"new@gauchoracing.com", " ", testPassword, ErrInvalidName},
-		{"new@gauchoracing.com", "X", "short", ErrPasswordLen},
-		{"DRIVER@gauchoracing.com", "X", testPassword, ErrEmailTaken},
+		{"not-an-email", testPassword, ErrInvalidEmail},
+		{"Driver <new@gauchoracing.com>", testPassword, ErrInvalidEmail},
+		{"new@gauchoracing.com", "short", ErrPasswordLen},
+		{"DRIVER@gauchoracing.com", testPassword, ErrEmailTaken},
 	}
 	for _, tc := range cases {
-		if _, err := CreateUser(tc.email, tc.name, tc.pw); !errors.Is(err, tc.want) {
-			t.Errorf("CreateUser(%q) = %v, want %v", tc.email, err, tc.want)
+		if _, err := Register(tc.email, tc.pw); !errors.Is(err, tc.want) {
+			t.Errorf("Register(%q) = %v, want %v", tc.email, err, tc.want)
 		}
+	}
+	var entities int64
+	database.DB.Model(&model.Entity{}).Count(&entities)
+	if entities != 1 {
+		t.Errorf("entities = %d, want 1; a failed registration left an orphan", entities)
 	}
 }
 
 func TestLogin(t *testing.T) {
-	user := setup(t)
+	credential := setup(t)
 	claims, err := ValidateJWT(login(t).AccessToken)
 	if err != nil {
 		t.Fatalf("ValidateJWT: %v", err)
 	}
-	if claims.Subject != user.ID || claims.EntityType != model.EntityTypeUser {
+	if claims.Subject != credential.EntityID || claims.EntityType != model.EntityTypeUser {
 		t.Fatalf("claims = %+v", claims)
 	}
 	if _, err := Login("driver@gauchoracing.com", "wrong-password", "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
@@ -92,9 +97,9 @@ func TestLogin(t *testing.T) {
 }
 
 func TestLoginRejectsDisabled(t *testing.T) {
-	user := setup(t)
-	database.DB.Model(&model.Entity{}).Where("id = ?", user.ID).Update("disabled_at", time.Now())
-	if _, err := Login(user.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrDisabled) {
+	credential := setup(t)
+	database.DB.Model(&model.Entity{}).Where("id = ?", credential.EntityID).Update("disabled_at", time.Now())
+	if _, err := Login(credential.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("Login = %v, want ErrDisabled", err)
 	}
 }
@@ -157,42 +162,22 @@ func TestLogout(t *testing.T) {
 	}
 }
 
-func TestUpdateUser(t *testing.T) {
-	user := setup(t)
-	name, avatar := "  Renamed  ", "https://example.com/a.png"
-	updated, err := UpdateUser(user.ID, UserUpdate{Name: &name, AvatarURL: &avatar})
-	if err != nil {
-		t.Fatalf("UpdateUser: %v", err)
-	}
-	if updated.Name != "Renamed" || updated.AvatarURL == nil || *updated.AvatarURL != avatar {
-		t.Fatalf("updated = %+v", updated)
-	}
-	empty := ""
-	if _, err := UpdateUser(user.ID, UserUpdate{Name: &empty}); !errors.Is(err, ErrInvalidName) {
-		t.Fatalf("empty name: %v", err)
-	}
-	reloaded, _ := GetUser(user.ID)
-	if reloaded.Name != "Renamed" {
-		t.Fatalf("name not persisted: %q", reloaded.Name)
-	}
-}
-
 func TestChangePasswordRevokesSessions(t *testing.T) {
-	user := setup(t)
+	credential := setup(t)
 	session := login(t)
-	if err := ChangePassword(user.ID, "wrong-password", "brand-new-password"); !errors.Is(err, ErrWrongPassword) {
+	if err := ChangePassword(credential.EntityID, "wrong-password", "brand-new-password"); !errors.Is(err, ErrWrongPassword) {
 		t.Fatalf("wrong current password: %v", err)
 	}
-	if err := ChangePassword(user.ID, testPassword, "brand-new-password"); err != nil {
+	if err := ChangePassword(credential.EntityID, testPassword, "brand-new-password"); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("old session still refreshes: %v", err)
 	}
-	if _, err := Login(user.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := Login(credential.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("old password still works: %v", err)
 	}
-	if _, err := Login(user.Email, "brand-new-password", "203.0.113.7", "test"); err != nil {
+	if _, err := Login(credential.Email, "brand-new-password", "203.0.113.7", "test"); err != nil {
 		t.Fatalf("new password: %v", err)
 	}
 }

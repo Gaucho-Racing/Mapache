@@ -44,25 +44,24 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 	email = strings.TrimSpace(email)
 	var row struct {
 		ID         string
-		Hash       *string
+		Hash       string
 		DisabledAt *time.Time
 	}
 	err := database.DB.Raw(`
-		SELECT u.id, p.hash, e.disabled_at
-		FROM auth.users u
-		JOIN auth.entities e ON e.id = u.id
-		LEFT JOIN auth.user_passwords p ON p.user_id = u.id
-		WHERE u.email = ?`, email).Scan(&row).Error
+		SELECT e.id, p.hash, e.disabled_at
+		FROM auth.password_credentials p
+		JOIN auth.entities e ON e.id = p.entity_id
+		WHERE p.email = ?`, email).Scan(&row).Error
 	if err != nil {
-		return nil, fmt.Errorf("look up user: %w", err)
+		return nil, fmt.Errorf("look up credential: %w", err)
 	}
 
-	if row.ID == "" || row.Hash == nil {
+	if row.ID == "" {
 		_, _ = VerifyPassword(password, dummyHash)
 		recordEvent(database.DB, nil, model.AuthEventLoginFailed, &email, nil, ip, userAgent)
 		return nil, ErrInvalidCredentials
 	}
-	ok, err := VerifyPassword(password, *row.Hash)
+	ok, err := VerifyPassword(password, row.Hash)
 	if err != nil {
 		return nil, fmt.Errorf("verify password for %s: %w", row.ID, err)
 	}
@@ -81,9 +80,6 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 		session, err = newSession(tx, row.ID, model.EntityTypeUser, id.New(id.TokenFamily))
 		if err != nil {
 			return err
-		}
-		if err := tx.Model(&model.User{}).Where("id = ?", row.ID).Update("last_login_at", now()).Error; err != nil {
-			return fmt.Errorf("update last login: %w", err)
 		}
 		return insertEvent(tx, &row.ID, model.AuthEventLoginSucceeded, &email, session.jti, ip, userAgent)
 	})

@@ -204,7 +204,7 @@ func TestEntityConstraints(t *testing.T) {
 	userID := id.New(id.User)
 	saID := id.New(id.ServiceAccount)
 	mustExec(t, db, `INSERT INTO auth.entities (id, type) VALUES ($1, 'user'), ($2, 'service_account')`, userID, saID)
-	mustExec(t, db, `INSERT INTO auth.users (id, email, name) VALUES ($1, 'Driver@GauchoRacing.com', 'Driver')`, userID)
+	mustExec(t, db, `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'Driver@GauchoRacing.com', 'x')`, userID)
 
 	rejected := []struct {
 		name  string
@@ -213,9 +213,10 @@ func TestEntityConstraints(t *testing.T) {
 	}{
 		{"entity prefix must match type", `INSERT INTO auth.entities (id, type) VALUES ($1, 'service_account')`, []any{id.New(id.User)}},
 		{"entity type must be known", `INSERT INTO auth.entities (id, type) VALUES ($1, 'robot')`, []any{id.New(id.User)}},
-		{"user must reference an existing entity", `INSERT INTO auth.users (id, email, name) VALUES ($1, 'ghost@example.com', 'Ghost')`, []any{id.New(id.User)}},
-		{"user cannot be a service account entity", `INSERT INTO auth.users (id, email, name) VALUES ($1, 'bot@example.com', 'Bot')`, []any{saID}},
-		{"email is unique ignoring case", `INSERT INTO auth.users (id, email, name) VALUES ($1, 'driver@gauchoracing.com', 'Dup')`, []any{insertEntity(t, db)}},
+		{"password credential must reference an existing entity", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'ghost@example.com', 'x')`, []any{id.New(id.User)}},
+		{"service accounts cannot have a password", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'bot@example.com', 'x')`, []any{saID}},
+		{"service accounts cannot claim the user type", `INSERT INTO auth.password_credentials (entity_id, entity_type, email, hash) VALUES ($1, 'service_account', 'bot@example.com', 'x')`, []any{saID}},
+		{"email is unique ignoring case", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'driver@gauchoracing.com', 'x')`, []any{insertEntity(t, db)}},
 		{"auth event kind must be known", `INSERT INTO auth.auth_events (id, event, method, ip) VALUES ($1, 'teleported', 'password', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
 	}
 	for _, tc := range rejected {
@@ -226,11 +227,11 @@ func TestEntityConstraints(t *testing.T) {
 
 	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, userID)
 	var n int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM auth.users WHERE id = $1`, userID).Scan(&n); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM auth.password_credentials WHERE entity_id = $1`, userID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
-		t.Errorf("deleting the entity left %d user row(s), want cascade", n)
+		t.Errorf("deleting the entity left %d password credential(s), want cascade", n)
 	}
 }
 
