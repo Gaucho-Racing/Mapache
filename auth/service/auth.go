@@ -29,6 +29,8 @@ var (
 
 var now = time.Now
 
+var passwordMethod = model.AuthMethodPassword
+
 // dummyHash is checked when no account matches, so a login for an unknown
 // email takes as long as a wrong password.
 var dummyHash, _ = HashPassword("mapache-timing-equalizer")
@@ -60,7 +62,7 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 
 	if row.ID == "" {
 		_, _ = VerifyPassword(password, dummyHash)
-		recordEvent(database.DB, event{Kind: model.AuthEventLoginFailed, Email: &email, IP: ip, UserAgent: userAgent})
+		recordEvent(database.DB, event{Kind: model.AuthEventLoginFailed, Method: &passwordMethod, Email: &email, IP: ip, UserAgent: userAgent})
 		return nil, ErrInvalidCredentials
 	}
 	ok, err := VerifyPassword(password, row.Hash)
@@ -68,11 +70,11 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 		return nil, fmt.Errorf("verify password for %s: %w", row.ID, err)
 	}
 	if !ok {
-		recordEvent(database.DB, event{EntityID: &row.ID, Kind: model.AuthEventLoginFailed, Email: &email, IP: ip, UserAgent: userAgent})
+		recordEvent(database.DB, event{EntityID: &row.ID, Kind: model.AuthEventLoginFailed, Method: &passwordMethod, Email: &email, IP: ip, UserAgent: userAgent})
 		return nil, ErrInvalidCredentials
 	}
 	if row.DisabledAt != nil {
-		recordEvent(database.DB, event{EntityID: &row.ID, Kind: model.AuthEventLoginFailed, Email: &email, IP: ip, UserAgent: userAgent})
+		recordEvent(database.DB, event{EntityID: &row.ID, Kind: model.AuthEventLoginFailed, Method: &passwordMethod, Email: &email, IP: ip, UserAgent: userAgent})
 		return nil, ErrDisabled
 	}
 
@@ -96,7 +98,7 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 		}
 		return insertEvent(tx, event{
 			EntityID: &row.ID, SessionID: &session.ID, Kind: model.AuthEventLoginSucceeded,
-			Email: &email, JTI: &issued.jti, IP: ip, UserAgent: userAgent,
+			Method: &passwordMethod, Email: &email, JTI: &issued.jti, IP: ip, UserAgent: userAgent,
 		})
 	})
 	if err != nil {
@@ -138,7 +140,7 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 		if rt.UsedAt != nil {
 			slog.Warn("refresh token reuse detected, revoking session", "entity_id", session.EntityID, "session_id", session.ID, "ip", ip)
 			rejected = ErrInvalidRefreshToken
-			return revokeSession(tx, session.ID)
+			return revokeSession(tx, &session, model.RevokeReasonReuse, ip, userAgent)
 		}
 
 		var entity model.Entity
@@ -147,7 +149,7 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 		}
 		if entity.DisabledAt != nil {
 			rejected = ErrDisabled
-			return revokeSession(tx, session.ID)
+			return revokeSession(tx, &session, model.RevokeReasonDisabled, ip, userAgent)
 		}
 
 		if err := tx.Model(&rt).Update("used_at", now()).Error; err != nil {
@@ -198,16 +200,7 @@ func Logout(raw, ip, userAgent string) error {
 		if err := tx.Where("id = ?", rt.SessionID).Take(&session).Error; err != nil {
 			return fmt.Errorf("load session %s: %w", rt.SessionID, err)
 		}
-		if session.RevokedAt != nil {
-			return nil
-		}
-		if err := revokeSession(tx, session.ID); err != nil {
-			return err
-		}
-		return insertEvent(tx, event{
-			EntityID: &session.EntityID, SessionID: &session.ID, Kind: model.AuthEventLoggedOut,
-			IP: ip, UserAgent: userAgent,
-		})
+		return revokeSession(tx, &session, model.RevokeReasonLogout, ip, userAgent)
 	})
 }
 
@@ -250,14 +243,22 @@ func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityTyp
 	}, nil
 }
 
-func revokeSession(tx *gorm.DB, sessionID string) error {
-	err := tx.Model(&model.Session{}).
-		Where("id = ? AND revoked_at IS NULL", sessionID).
-		Update("revoked_at", now()).Error
-	if err != nil {
-		return fmt.Errorf("revoke session %s: %w", sessionID, err)
+// revokeSession records a session_revoked event whenever it actually revokes,
+// so every way a session can end shows up in the audit log.
+func revokeSession(tx *gorm.DB, session *model.Session, reason model.RevokeReason, ip, userAgent string) error {
+	res := tx.Model(&model.Session{}).
+		Where("id = ? AND revoked_at IS NULL", session.ID).
+		Updates(map[string]any{"revoked_at": now(), "revoked_reason": reason})
+	if res.Error != nil {
+		return fmt.Errorf("revoke session %s: %w", session.ID, res.Error)
 	}
-	return nil
+	if res.RowsAffected == 0 {
+		return nil
+	}
+	return insertEvent(tx, event{
+		EntityID: &session.EntityID, SessionID: &session.ID, Kind: model.AuthEventSessionRevoked,
+		Reason: &reason, IP: ip, UserAgent: userAgent,
+	})
 }
 
 func secretMatches(secret string, stored []byte) bool {
@@ -269,6 +270,8 @@ type event struct {
 	EntityID  *string
 	SessionID *string
 	Kind      model.AuthEventKind
+	Method    *model.AuthMethod
+	Reason    *model.RevokeReason
 	Email     *string
 	JTI       *string
 	IP        string
@@ -281,7 +284,8 @@ func insertEvent(tx *gorm.DB, e event) error {
 		EntityID:  e.EntityID,
 		SessionID: e.SessionID,
 		Event:     e.Kind,
-		Method:    model.AuthMethodPassword,
+		Method:    e.Method,
+		Reason:    e.Reason,
 		Email:     e.Email,
 		TokenJTI:  e.JTI,
 		IP:        e.IP,

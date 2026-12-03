@@ -13,7 +13,7 @@ var EventKinds = []model.AuthEventKind{
 	model.AuthEventLoginSucceeded,
 	model.AuthEventLoginFailed,
 	model.AuthEventRefreshed,
-	model.AuthEventLoggedOut,
+	model.AuthEventSessionRevoked,
 }
 
 type EventFilter struct {

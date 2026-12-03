@@ -29,13 +29,16 @@ CREATE TABLE auth.auth_events (
     id         text        PRIMARY KEY,
     entity_id  text        REFERENCES auth.entities (id),
     session_id text,
-    event      text        NOT NULL CHECK (event IN ('login_succeeded', 'login_failed', 'refreshed', 'logged_out')),
-    method     text        NOT NULL CHECK (method IN ('password')),
+    event      text        NOT NULL CHECK (event IN ('login_succeeded', 'login_failed', 'refreshed', 'session_revoked')),
+    method     text        CHECK (method IN ('password')),
+    reason     text        CHECK (reason IN ('logout', 'reuse', 'password_change', 'disabled', 'admin')),
     email      citext,
     token_jti  text,
     ip         inet        NOT NULL,
     user_agent text        NOT NULL DEFAULT '',
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT auth_events_login_has_method CHECK ((event IN ('login_succeeded', 'login_failed')) = (method IS NOT NULL)),
+    CONSTRAINT auth_events_revocation_has_reason CHECK ((event = 'session_revoked') = (reason IS NOT NULL))
 );
 
 CREATE INDEX auth_events_entity_id_created_at_idx ON auth.auth_events (entity_id, created_at DESC);

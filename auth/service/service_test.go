@@ -33,6 +33,22 @@ func login(t *testing.T) *Session {
 	return s
 }
 
+func assertRevoked(t *testing.T, sessionID string, reason model.RevokeReason) {
+	t.Helper()
+	var session model.Session
+	if err := database.DB.Where("id = ?", sessionID).Take(&session).Error; err != nil {
+		t.Fatalf("load session: %v", err)
+	}
+	if session.RevokedReason == nil || *session.RevokedReason != reason {
+		t.Errorf("session %s revoked_reason = %v, want %s", sessionID, session.RevokedReason, reason)
+	}
+	var events []model.AuthEvent
+	database.DB.Where("session_id = ? AND event = ?", sessionID, model.AuthEventSessionRevoked).Find(&events)
+	if len(events) != 1 || events[0].Reason == nil || *events[0].Reason != reason {
+		t.Errorf("session %s revocation events = %+v, want one with reason %s", sessionID, events, reason)
+	}
+}
+
 func TestPasswordHash(t *testing.T) {
 	h, err := HashPassword("correct horse")
 	if err != nil {
@@ -163,6 +179,7 @@ func TestRefreshReuseRevokesSession(t *testing.T) {
 	if _, err := Refresh(legit.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("token from revoked session: %v", err)
 	}
+	assertRevoked(t, stolen.SessionID, model.RevokeReasonReuse)
 }
 
 func TestRefreshRejectsBadAndExpired(t *testing.T) {
@@ -188,6 +205,10 @@ func TestLogout(t *testing.T) {
 	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("Refresh after logout = %v", err)
 	}
+	if err := Logout(session.RefreshToken, "203.0.113.7", "test"); err != nil {
+		t.Fatalf("second Logout: %v", err)
+	}
+	assertRevoked(t, session.SessionID, model.RevokeReasonLogout)
 	if err := Logout("garbage", "203.0.113.7", "test"); err != nil {
 		t.Fatalf("Logout(garbage): %v", err)
 	}
@@ -196,15 +217,16 @@ func TestLogout(t *testing.T) {
 func TestChangePasswordRevokesSessions(t *testing.T) {
 	credential := setup(t)
 	session := login(t)
-	if err := ChangePassword(credential.EntityID, "wrong-password", "brand-new-password"); !errors.Is(err, ErrWrongPassword) {
+	if err := ChangePassword(credential.EntityID, "wrong-password", "brand-new-password", "203.0.113.7", "test"); !errors.Is(err, ErrWrongPassword) {
 		t.Fatalf("wrong current password: %v", err)
 	}
-	if err := ChangePassword(credential.EntityID, testPassword, "brand-new-password"); err != nil {
+	if err := ChangePassword(credential.EntityID, testPassword, "brand-new-password", "203.0.113.7", "test"); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("old session still refreshes: %v", err)
 	}
+	assertRevoked(t, session.SessionID, model.RevokeReasonPasswordChange)
 	if _, err := Login(credential.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("old password still works: %v", err)
 	}

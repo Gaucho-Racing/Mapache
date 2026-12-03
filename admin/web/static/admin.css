@@ -97,7 +97,7 @@ table.rows td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--gray-bg); color: var(--gray); }
 .badge-active, .badge-login_succeeded { background: var(--green-bg); color: var(--green); }
-.badge-revoked, .badge-login_failed { background: var(--red-bg); color: var(--red); }
+.badge-revoked, .badge-login_failed, .badge-session_revoked { background: var(--red-bg); color: var(--red); }
 .badge-rotated, .badge-refreshed { background: var(--blue-bg); color: var(--blue); }
 .badge-expired { background: var(--amber-bg); color: var(--amber); }
 

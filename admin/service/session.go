@@ -7,22 +7,27 @@ import (
 	"time"
 
 	"github.com/gaucho-racing/mapache/admin/database"
+	"github.com/gaucho-racing/mapache/pkg/id"
+	"github.com/gaucho-racing/mapache/pkg/model"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var SessionStatuses = []string{"active", "revoked", "expired"}
 
 type Session struct {
-	ID         string
-	EntityID   string
-	Email      *string
-	IP         string
-	UserAgent  string
-	Status     string
-	Tokens     int64
-	CreatedAt  time.Time
-	LastSeenAt time.Time
-	ExpiresAt  time.Time
-	RevokedAt  *time.Time
+	ID            string
+	EntityID      string
+	Email         *string
+	IP            string
+	UserAgent     string
+	Status        string
+	Tokens        int64
+	CreatedAt     time.Time
+	LastSeenAt    time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+	RevokedReason *string
 }
 
 type SessionFilter struct {
@@ -32,7 +37,7 @@ type SessionFilter struct {
 
 const sessionSelect = `
 	SELECT * FROM (
-		SELECT s.id, s.entity_id, p.email, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at,
+		SELECT s.id, s.entity_id, p.email, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.revoked_reason,
 			(SELECT count(*) FROM auth.refresh_tokens r WHERE r.session_id = s.id) AS tokens,
 			CASE
 				WHEN s.revoked_at IS NOT NULL THEN 'revoked'
@@ -88,11 +93,39 @@ func ListRefreshTokens(ctx context.Context, sessionID string) ([]RefreshToken, e
 	return rows, nil
 }
 
-func RevokeSession(ctx context.Context, sessionID string) error {
-	res := database.DB.WithContext(ctx).
-		Exec(`UPDATE auth.sessions SET revoked_at = now() WHERE id = ? AND revoked_at IS NULL`, sessionID)
-	if res.Error != nil {
-		return fmt.Errorf("revoke session %s: %w", sessionID, res.Error)
+func RevokeSession(ctx context.Context, sessionID, ip, userAgent string) error {
+	return database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return revokeSessions(tx, "id = ?", sessionID, model.RevokeReasonAdmin, ip, userAgent)
+	})
+}
+
+// revokeSessions mirrors auth's revocation: every session it ends gets a
+// session_revoked event, so the audit log covers admin actions too.
+func revokeSessions(tx *gorm.DB, where string, arg any, reason model.RevokeReason, ip, userAgent string) error {
+	var sessions []model.Session
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where(where+" AND revoked_at IS NULL", arg).Find(&sessions).Error
+	if err != nil {
+		return fmt.Errorf("load sessions to revoke: %w", err)
+	}
+	for _, s := range sessions {
+		err := tx.Model(&model.Session{}).Where("id = ?", s.ID).
+			Updates(map[string]any{"revoked_at": gorm.Expr("now()"), "revoked_reason": reason}).Error
+		if err != nil {
+			return fmt.Errorf("revoke session %s: %w", s.ID, err)
+		}
+		err = tx.Create(&model.AuthEvent{
+			ID:        id.New(id.AuthEvent),
+			EntityID:  &s.EntityID,
+			SessionID: &s.ID,
+			Event:     model.AuthEventSessionRevoked,
+			Reason:    &reason,
+			IP:        ip,
+			UserAgent: userAgent,
+		}).Error
+		if err != nil {
+			return fmt.Errorf("record revocation of %s: %w", s.ID, err)
+		}
 	}
 	return nil
 }

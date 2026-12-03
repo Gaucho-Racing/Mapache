@@ -10,7 +10,7 @@
   {{end}}
 </div>
 <dl class="props">
-  <dt>Status</dt><dd><span class="badge badge-{{$s.Status}}">{{$s.Status}}</span>{{with $s.RevokedAt}} <span class="muted" title="{{ts .}}">{{ago .}}</span>{{end}}</dd>
+  <dt>Status</dt><dd><span class="badge badge-{{$s.Status}}">{{$s.Status}}</span>{{with $s.RevokedReason}} {{.}}{{end}}{{with $s.RevokedAt}} <span class="muted" title="{{ts .}}">{{ago .}}</span>{{end}}</dd>
   <dt>Entity</dt><dd>{{template "entityLink" $s.EntityID}}{{with $s.Email}} <span class="muted">{{.}}</span>{{end}}</dd>
   <dt>Started</dt><dd title="{{ts $s.CreatedAt}}">{{ago $s.CreatedAt}}</dd>
   <dt>Last seen</dt><dd title="{{ts $s.LastSeenAt}}">{{ago $s.LastSeenAt}}</dd>

@@ -220,6 +220,9 @@ func TestEntityConstraints(t *testing.T) {
 		{"session id must have the session prefix", `INSERT INTO auth.sessions (id, entity_id, ip, expires_at) VALUES ($1, $2, '127.0.0.1', now())`, []any{id.New(id.RefreshToken), saID}},
 		{"refresh token must belong to a session", `INSERT INTO auth.refresh_tokens (id, session_id, token_hash) VALUES ($1, $2, '\x00')`, []any{id.New(id.RefreshToken), id.New(id.Session)}},
 		{"auth event kind must be known", `INSERT INTO auth.auth_events (id, event, method, ip) VALUES ($1, 'teleported', 'password', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
+		{"login events need a method", `INSERT INTO auth.auth_events (id, event, ip) VALUES ($1, 'login_succeeded', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
+		{"revocations need a reason", `INSERT INTO auth.auth_events (id, event, ip) VALUES ($1, 'session_revoked', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
+		{"only revocations have a reason", `INSERT INTO auth.auth_events (id, event, reason, ip) VALUES ($1, 'refreshed', 'admin', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
 	}
 	for _, tc := range rejected {
 		if _, err := db.ExecContext(ctx, tc.query, tc.args...); err == nil {

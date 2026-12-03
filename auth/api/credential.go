@@ -46,7 +46,7 @@ func ChangePassword(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "current_password and new_password are required"})
 		return
 	}
-	err := service.ChangePassword(entityID, req.CurrentPassword, req.NewPassword)
+	err := service.ChangePassword(entityID, req.CurrentPassword, req.NewPassword, c.ClientIP(), c.Request.UserAgent())
 	switch {
 	case errors.Is(err, service.ErrWrongPassword):
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})

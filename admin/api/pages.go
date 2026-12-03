@@ -69,7 +69,7 @@ func EnableEntity(c *gin.Context) { setDisabled(c, false) }
 
 func setDisabled(c *gin.Context, disabled bool) {
 	entityID := c.Param("entityID")
-	if err := service.SetDisabled(c.Request.Context(), entityID, disabled); err != nil {
+	if err := service.SetDisabled(c.Request.Context(), entityID, disabled, c.ClientIP(), c.Request.UserAgent()); err != nil {
 		renderError(c, err)
 		return
 	}
@@ -119,7 +119,7 @@ func Session(c *gin.Context) {
 
 func RevokeSession(c *gin.Context) {
 	sessionID := c.Param("sessionID")
-	if err := service.RevokeSession(c.Request.Context(), sessionID); err != nil {
+	if err := service.RevokeSession(c.Request.Context(), sessionID, c.ClientIP(), c.Request.UserAgent()); err != nil {
 		renderError(c, err)
 		return
 	}

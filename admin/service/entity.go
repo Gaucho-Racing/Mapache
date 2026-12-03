@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gaucho-racing/mapache/admin/database"
+	"github.com/gaucho-racing/mapache/pkg/model"
 	"gorm.io/gorm"
 )
 
@@ -60,7 +61,7 @@ func GetEntity(ctx context.Context, entityID string) (*Entity, error) {
 
 // SetDisabled also revokes the entity's sessions when disabling, so none
 // outlives the change by more than an access token's lifetime.
-func SetDisabled(ctx context.Context, entityID string, disabled bool) error {
+func SetDisabled(ctx context.Context, entityID string, disabled bool, ip, userAgent string) error {
 	return database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var disabledAt any
 		if disabled {
@@ -76,10 +77,6 @@ func SetDisabled(ctx context.Context, entityID string, disabled bool) error {
 		if !disabled {
 			return nil
 		}
-		err := tx.Exec(`UPDATE auth.sessions SET revoked_at = now() WHERE entity_id = ? AND revoked_at IS NULL`, entityID).Error
-		if err != nil {
-			return fmt.Errorf("revoke sessions for %s: %w", entityID, err)
-		}
-		return nil
+		return revokeSessions(tx, "entity_id = ?", entityID, model.RevokeReasonDisabled, ip, userAgent)
 	})
 }

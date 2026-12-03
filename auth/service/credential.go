@@ -59,7 +59,7 @@ func Register(email, password string) (*model.PasswordCredential, error) {
 
 // ChangePassword also revokes every session the entity has, so other devices
 // have to log in again with the new password.
-func ChangePassword(entityID, currentPassword, newPassword string) error {
+func ChangePassword(entityID, currentPassword, newPassword, ip, userAgent string) error {
 	if !validPasswordLength(newPassword) {
 		return ErrPasswordLen
 	}
@@ -86,11 +86,14 @@ func ChangePassword(entityID, currentPassword, newPassword string) error {
 		if err := tx.Model(&credential).Updates(map[string]any{"hash": hash, "updated_at": now()}).Error; err != nil {
 			return fmt.Errorf("store password: %w", err)
 		}
-		err := tx.Model(&model.Session{}).
-			Where("entity_id = ? AND revoked_at IS NULL", entityID).
-			Update("revoked_at", now()).Error
-		if err != nil {
-			return fmt.Errorf("revoke sessions for %s: %w", entityID, err)
+		var sessions []model.Session
+		if err := tx.Where("entity_id = ? AND revoked_at IS NULL", entityID).Find(&sessions).Error; err != nil {
+			return fmt.Errorf("load sessions for %s: %w", entityID, err)
+		}
+		for i := range sessions {
+			if err := revokeSession(tx, &sessions[i], model.RevokeReasonPasswordChange, ip, userAgent); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

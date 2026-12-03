@@ -11,7 +11,7 @@
   {{range .Sessions}}
     <tr>
       <td>{{template "sessionLink" .ID}}</td>
-      <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
+      <td><span class="badge badge-{{.Status}}">{{.Status}}</span>{{with .RevokedReason}} <span class="muted">{{.}}</span>{{end}}</td>
       {{if $.ShowEntity}}<td>{{template "entityLink" .EntityID}}</td>
       <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>{{end}}
       <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
@@ -52,11 +52,11 @@
   {{range .}}
     <tr>
       <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
-      <td><span class="badge badge-{{.Event}}">{{.Event}}</span></td>
+      <td><span class="badge badge-{{.Event}}">{{.Event}}</span>{{with .Reason}} <span class="muted">{{.}}</span>{{end}}</td>
       <td>{{with .EntityID}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td>{{with .SessionID}}{{template "sessionLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
-      <td>{{.Method}}</td>
+      <td>{{with .Method}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td class="mono">{{.IP}}</td>
       <td class="truncate" title="{{.UserAgent}}">{{.UserAgent}}</td>
       <td class="mono">{{with .TokenJTI}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
