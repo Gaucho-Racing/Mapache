@@ -7,7 +7,6 @@ WORKDIR /src
 ENV GOWORK=off
 
 COPY pkg/go.mod pkg/go.sum pkg/
-COPY migrator/go.mod migrator/go.sum migrator/
 COPY auth/go.mod auth/go.sum auth/
 RUN cd auth && go mod download
 

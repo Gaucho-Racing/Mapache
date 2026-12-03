@@ -40,6 +40,15 @@ upstreams:
       - http://admin:8081
 
 routes:
+  # JWKS consumers expect the bare key set, so it skips the envelope.
+  - name: auth-jwks
+    match:
+      path: /api/auth/jwks.json
+    upstream: auth
+    rewrite:
+      strip_prefix: /api
+    envelope: passthrough
+
   - name: auth
     match:
       path: /api/auth/*
