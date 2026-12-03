@@ -156,3 +156,43 @@ func TestLogout(t *testing.T) {
 		t.Fatalf("Logout(garbage): %v", err)
 	}
 }
+
+func TestUpdateUser(t *testing.T) {
+	user := setup(t)
+	name, avatar := "  Renamed  ", "https://example.com/a.png"
+	updated, err := UpdateUser(user.ID, UserUpdate{Name: &name, AvatarURL: &avatar})
+	if err != nil {
+		t.Fatalf("UpdateUser: %v", err)
+	}
+	if updated.Name != "Renamed" || updated.AvatarURL == nil || *updated.AvatarURL != avatar {
+		t.Fatalf("updated = %+v", updated)
+	}
+	empty := ""
+	if _, err := UpdateUser(user.ID, UserUpdate{Name: &empty}); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("empty name: %v", err)
+	}
+	reloaded, _ := GetUser(user.ID)
+	if reloaded.Name != "Renamed" {
+		t.Fatalf("name not persisted: %q", reloaded.Name)
+	}
+}
+
+func TestChangePasswordRevokesSessions(t *testing.T) {
+	user := setup(t)
+	session := login(t)
+	if err := ChangePassword(user.ID, "wrong-password", "brand-new-password"); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("wrong current password: %v", err)
+	}
+	if err := ChangePassword(user.ID, testPassword, "brand-new-password"); err != nil {
+		t.Fatalf("ChangePassword: %v", err)
+	}
+	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
+		t.Fatalf("old session still refreshes: %v", err)
+	}
+	if _, err := Login(user.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("old password still works: %v", err)
+	}
+	if _, err := Login(user.Email, "brand-new-password", "203.0.113.7", "test"); err != nil {
+		t.Fatalf("new password: %v", err)
+	}
+}

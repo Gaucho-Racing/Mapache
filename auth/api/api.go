@@ -46,7 +46,12 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/auth/refresh", Refresh)
 	router.POST("/auth/logout", Logout)
 	router.GET("/auth/jwks.json", JWKS)
+	router.GET("/users", GetAllUsers)
+	router.POST("/users", CreateUser)
 	router.GET("/users/@me", GetCurrentUser)
+	router.GET("/users/:userID", GetUser)
+	router.PATCH("/users/:userID", UpdateUser)
+	router.PUT("/users/:userID/password", ChangePassword)
 }
 
 func AuthChecker() gin.HandlerFunc {
@@ -85,6 +90,10 @@ func Require(c *gin.Context, condition bool) {
 	if !condition {
 		panic("Unauthorized")
 	}
+}
+
+func RequestUserHasID(c *gin.Context, id string) bool {
+	return id != "" && GetRequestEntityID(c) == id
 }
 
 func GetRequestEntityID(c *gin.Context) string {
