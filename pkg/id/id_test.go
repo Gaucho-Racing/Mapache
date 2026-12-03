@@ -6,7 +6,7 @@ import (
 )
 
 func TestNewRoundTripsPrefix(t *testing.T) {
-	for _, p := range []Prefix{User, ServiceAccount, AuthEvent} {
+	for _, p := range []Prefix{Entity, AuthEvent, AccessToken, RefreshToken, Session} {
 		s := New(p)
 		if !strings.HasPrefix(s, string(p)+"_") {
 			t.Fatalf("New(%q) = %q, want %q_ prefix", p, s, p)
@@ -22,14 +22,14 @@ func TestNewRoundTripsPrefix(t *testing.T) {
 }
 
 func TestNewIsTimeOrdered(t *testing.T) {
-	a, b := New(User), New(User)
+	a, b := New(Entity), New(Entity)
 	if a >= b {
 		t.Fatalf("expected %q < %q", a, b)
 	}
 }
 
 func TestPrefixOfRejectsMalformed(t *testing.T) {
-	for _, s := range []string{"", "usr", "usr_", "usr_not-a-ulid", "01jgy5fz7rqv8s3n0x4m6k2w1h"} {
+	for _, s := range []string{"", "ent", "ent_", "ent_not-a-ulid", "01jgy5fz7rqv8s3n0x4m6k2w1h"} {
 		if _, err := PrefixOf(s); err == nil {
 			t.Fatalf("PrefixOf(%q) succeeded, want error", s)
 		}

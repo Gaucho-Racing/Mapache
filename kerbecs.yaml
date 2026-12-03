@@ -1,0 +1,65 @@
+gateway:
+  name: mapache-gateway
+  version: 4.0.0
+  env: ${ENV:DEV}
+  timeouts:
+    dial: 5s
+    headers: 30s
+    idle: 90s
+    overall: 0
+
+listeners:
+  gateway:
+    port: ${PORT:10310}
+    # Each service sets its own CORS headers; doing it here too duplicates
+    # Access-Control-Allow-Origin, which browsers reject.
+    cors:
+      enabled: false
+  admin:
+    port: ${ADMIN_PORT:10300}
+    auth:
+      type: basic
+      username: ${KERBECS_USER:admin}
+      password: ${KERBECS_PASSWORD:admin}
+
+providers:
+  static:
+    watch: true
+
+upstreams:
+  auth:
+    name: mapache-auth
+    version: 4.0.0
+    instances:
+      - http://auth:8080
+
+  admin:
+    name: mapache-admin
+    version: 4.0.0
+    instances:
+      - http://admin:8081
+
+routes:
+  - name: auth
+    match:
+      path: /api/auth/*
+    upstream: auth
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  - name: admin-root
+    match:
+      path: /admin
+    upstream: admin
+    rewrite:
+      strip_prefix: /admin
+    envelope: passthrough
+
+  - name: admin
+    match:
+      path: /admin/*
+    upstream: admin
+    rewrite:
+      strip_prefix: /admin
+    envelope: passthrough

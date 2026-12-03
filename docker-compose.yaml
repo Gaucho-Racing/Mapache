@@ -29,5 +29,47 @@ services:
       postgres:
         condition: service_healthy
 
+  # /auth/ping stays 503 until the migrations it needs have been applied.
+  auth:
+    build:
+      context: .
+      dockerfile: auth/Dockerfile
+    environment:
+      ENV: DEV
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
+  # its links match that mount, so it isn't published on its own port.
+  admin:
+    build:
+      context: .
+      dockerfile: admin/Dockerfile
+    environment:
+      ENV: DEV
+      BASE_PATH: /admin
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      AUTH_SERVICE_URL: http://auth:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  kerbecs:
+    image: bk1031/kerbecs:latest
+    environment:
+      ENV: DEV
+      KERBECS_CONFIG: /etc/kerbecs/kerbecs.yaml
+    volumes:
+      - ./kerbecs.yaml:/etc/kerbecs/kerbecs.yaml:ro
+    ports:
+      - "127.0.0.1:10310:10310"
+    depends_on:
+      - auth
+      - admin
+
 volumes:
   pgdata:

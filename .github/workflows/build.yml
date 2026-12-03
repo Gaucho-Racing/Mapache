@@ -86,3 +86,5 @@ jobs:
 
           wait_for_workflow "pkg" "pkg.yml"
           wait_for_workflow "migrator" "migrator.yml"
+          wait_for_workflow "auth" "auth.yml"
+          wait_for_workflow "admin" "admin.yml"

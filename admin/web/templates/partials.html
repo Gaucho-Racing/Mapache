@@ -1,0 +1,71 @@
+{{define "entityLink"}}<a class="mono" href="{{base}}/entities/{{.}}">{{.}}</a>{{end}}
+
+{{define "sessionLink"}}<a class="mono" href="{{base}}/sessions/{{.}}">{{.}}</a>{{end}}
+
+{{define "sessionsTable"}}
+{{if .Sessions}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Session</th><th>Status</th>{{if .ShowEntity}}<th>Entity</th><th>Email</th>{{end}}<th>Started</th><th>Last seen</th><th>Expires</th><th>IP</th><th>User agent</th><th class="num">Tokens</th><th></th></tr></thead>
+  <tbody>
+  {{range .Sessions}}
+    <tr>
+      <td>{{template "sessionLink" .ID}}</td>
+      <td><span class="badge badge-{{.Status}}">{{.Status}}</span>{{with .RevokedReason}} <span class="muted">{{.}}</span>{{end}}</td>
+      {{if $.ShowEntity}}<td>{{template "entityLink" .EntityID}}</td>
+      <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>{{end}}
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+      <td title="{{ts .LastSeenAt}}">{{ago .LastSeenAt}}</td>
+      <td title="{{ts .ExpiresAt}}">{{ago .ExpiresAt}}</td>
+      <td class="mono">{{.IP}}</td>
+      <td class="truncate" title="{{.UserAgent}}">{{.UserAgent}}</td>
+      <td class="num">{{.Tokens}}</td>
+      <td>{{if eq .Status "active"}}
+        <form method="post" action="{{base}}/sessions/{{.ID}}/revoke?return={{$.Return}}">
+          <button type="submit" class="small danger">Revoke</button>
+        </form>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No sessions.</p>
+{{end}}
+{{end}}
+
+{{define "pager"}}
+{{if or .PrevURL .NextURL}}
+<div class="pager">
+  {{if .PrevURL}}<a href="{{.PrevURL}}">← Newer</a>{{else}}<span></span>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}">Older →</a>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "eventsTable"}}
+{{if .}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>When</th><th>Event</th><th>Entity</th><th>Session</th><th>Email</th><th>Method</th><th>IP</th><th>User agent</th><th>Access token</th></tr></thead>
+  <tbody>
+  {{range .}}
+    <tr>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+      <td><span class="badge badge-{{.Event}}">{{.Event}}</span>{{with .Reason}} <span class="muted">{{.}}</span>{{end}}</td>
+      <td>{{with .EntityID}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .SessionID}}{{template "sessionLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Method}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="mono">{{.IP}}</td>
+      <td class="truncate" title="{{.UserAgent}}">{{.UserAgent}}</td>
+      <td class="mono">{{with .TokenJTI}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No events.</p>
+{{end}}
+{{end}}

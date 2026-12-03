@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Sessions</h1>
+<form class="filters" method="get">
+  <input name="entity" value="{{.Filter.EntityID}}" placeholder="Entity ID">
+  <select name="status">
+    <option value="">Any status</option>
+    {{range .Statuses}}<option value="{{.}}"{{if eq . $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <button type="submit">Filter</button>
+  <a href="{{base}}/sessions">Clear</a>
+</form>
+{{template "sessionsTable" (dict "Sessions" .Sessions "ShowEntity" true "Return" (print base "/sessions"))}}
+{{template "pager" .}}
+{{end}}

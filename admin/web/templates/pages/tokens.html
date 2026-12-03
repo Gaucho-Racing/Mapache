@@ -1,0 +1,64 @@
+{{define "content"}}
+<h1>Tokens</h1>
+<p class="hint">Paste an access token to decode it and verify it against auth's published signing key.</p>
+<form class="token-form" method="post">
+  <textarea name="token" rows="4" spellcheck="false" placeholder="eyJhbGciOiJFZERTQSIs… (a Bearer prefix is fine)" autofocus>{{.Token}}</textarea>
+  <button type="submit">Inspect</button>
+</form>
+
+{{with .Inspection}}
+{{if .Error}}
+<p class="verdict verdict-bad">{{.Error}}</p>
+{{else}}
+<p class="verdict {{if .Valid}}verdict-ok{{else}}verdict-bad{{end}}">
+  {{if .Valid}}Valid: auth would accept this token.{{else}}Invalid: auth would reject this token.{{end}}
+</p>
+
+{{if .Session}}{{if ne .Session.Status "active"}}
+<p class="verdict verdict-warn">
+  Its session is {{.Session.Status}}{{with .Session.RevokedReason}} ({{.}}){{end}}. The session can't be refreshed, but this access token still verifies until it expires.
+</p>
+{{end}}{{end}}
+
+<h2>Checks</h2>
+<div class="table-wrap">
+<table>
+  <tbody>
+  {{range .Checks}}
+    <tr>
+      <td class="check">{{if .OK}}<span class="badge badge-active">pass</span>{{else}}<span class="badge badge-revoked">fail</span>{{end}}</td>
+      <td>{{.Name}}</td>
+      <td class="muted">{{.Detail}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Claims</h2>
+<div class="table-wrap">
+<table>
+  <tbody>
+  {{$i := .}}
+  {{range .Claims}}
+    <tr>
+      <td class="mono">{{.Name}}</td>
+      <td class="mono">{{if .Link}}<a href="{{base}}{{.Link}}">{{.Value}}</a>{{else}}{{.Value}}{{end}}</td>
+      <td class="muted">
+        {{with .Time}}{{ts .}} · {{ago .}}{{end}}
+        {{if eq .Name "sub"}}{{with $i.Entity}}{{.Type}}{{with .Email}} · {{.}}{{end}}{{if .DisabledAt}} · <span class="badge badge-revoked">disabled</span>{{end}}{{else}}not found{{end}}{{end}}
+        {{if eq .Name "sid"}}{{with $i.Session}}<span class="badge badge-{{.Status}}">{{.Status}}</span>{{with .RevokedReason}} {{.}}{{end}}{{else}}not found{{end}}{{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<div class="segments">
+  <div><h2>Header</h2><pre>{{.Header}}</pre></div>
+  <div><h2>Payload</h2><pre>{{.Payload}}</pre></div>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Auth events</h1>
+<form class="filters" method="get">
+  <select name="event">
+    <option value="">Any event</option>
+    {{range .Kinds}}<option value="{{.}}"{{if eq (print .) $.Filter.Event}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <input name="entity" value="{{.Filter.EntityID}}" placeholder="Entity ID">
+  <input name="session" value="{{.Filter.SessionID}}" placeholder="Session ID">
+  <input name="email" value="{{.Filter.Email}}" placeholder="Email contains">
+  <button type="submit">Filter</button>
+  <a href="{{base}}/events">Clear</a>
+</form>
+{{template "eventsTable" .Events}}
+{{template "pager" .}}
+{{end}}

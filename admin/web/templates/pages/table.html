@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$t := .Table}}
+<p class="crumbs"><a href="{{base}}/tables">Tables</a> / {{$t.Schema}} /</p>
+<h1 class="mono">{{$t.Name}}</h1>
+<p class="hint">{{if $t.RowsEstimated}}~{{end}}{{$t.Rows}} rows</p>
+
+<details open>
+  <summary>Columns ({{len $t.Columns}})</summary>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Type</th><th>Nullable</th><th>Default</th></tr></thead>
+    <tbody>
+    {{range $t.Columns}}
+      <tr>
+        <td class="mono">{{.Name}}{{if .PrimaryKey}} <span class="badge">PK</span>{{end}}</td>
+        <td class="mono">{{.Type}}</td>
+        <td>{{if .Nullable}}yes{{else}}<span class="muted">no</span>{{end}}</td>
+        <td class="mono">{{with .Default}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</details>
+
+{{if $t.Constraints}}
+<details>
+  <summary>Constraints ({{len $t.Constraints}})</summary>
+  <ul class="defs">{{range $t.Constraints}}<li><span class="mono">{{.Name}}</span><code>{{.Definition}}</code></li>{{end}}</ul>
+</details>
+{{end}}
+
+{{if $t.Indexes}}
+<details>
+  <summary>Indexes ({{len $t.Indexes}})</summary>
+  <ul class="defs">{{range $t.Indexes}}<li><span class="mono">{{.Name}}</span><code>{{.Definition}}</code></li>{{end}}</ul>
+</details>
+{{end}}
+
+<h2>Rows</h2>
+{{if .Page.Rows}}
+<div class="table-wrap">
+<table class="rows">
+  <thead><tr>{{range .Page.Columns}}<th class="mono">{{.}}</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Page.Rows}}
+    <tr>{{range .}}{{$c := cell .}}<td class="mono" title="{{$c.Full}}">{{if $c.Null}}<span class="muted">NULL</span>{{else if $c.Link}}<a href="{{$c.Link}}">{{$c.Text}}</a>{{else}}{{$c.Text}}{{end}}</td>{{end}}</tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">Empty table.</p>
+{{end}}
+{{end}}

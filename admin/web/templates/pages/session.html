@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$s := .Session}}
+<p class="crumbs"><a href="{{base}}/sessions">Sessions</a> /</p>
+<div class="title-row">
+  <h1 class="mono">{{$s.ID}}</h1>
+  {{if eq $s.Status "active"}}
+  <form method="post" action="{{base}}/sessions/{{$s.ID}}/revoke">
+    <button type="submit" class="danger" onclick="return confirm('Revoke this session?')">Revoke</button>
+  </form>
+  {{end}}
+</div>
+<dl class="props">
+  <dt>Status</dt><dd><span class="badge badge-{{$s.Status}}">{{$s.Status}}</span>{{with $s.RevokedReason}} {{.}}{{end}}{{with $s.RevokedAt}} <span class="muted" title="{{ts .}}">{{ago .}}</span>{{end}}</dd>
+  <dt>Entity</dt><dd>{{template "entityLink" $s.EntityID}}{{with $s.Email}} <span class="muted">{{.}}</span>{{end}}</dd>
+  <dt>Started</dt><dd title="{{ts $s.CreatedAt}}">{{ago $s.CreatedAt}}</dd>
+  <dt>Last seen</dt><dd title="{{ts $s.LastSeenAt}}">{{ago $s.LastSeenAt}}</dd>
+  <dt>Expires</dt><dd title="{{ts $s.ExpiresAt}}">{{ago $s.ExpiresAt}}</dd>
+  <dt>IP at login</dt><dd class="mono">{{$s.IP}}</dd>
+  <dt>User agent</dt><dd>{{$s.UserAgent}}</dd>
+</dl>
+
+<h2>Refresh tokens</h2>
+<p class="hint">Each refresh uses up the current token and issues the next. Only the newest can be used.</p>
+{{if .Tokens}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Token</th><th>State</th><th>Issued</th><th>Used</th></tr></thead>
+  <tbody>
+  {{range .Tokens}}
+    <tr>
+      <td class="mono">{{.ID}}</td>
+      <td>{{if .UsedAt}}<span class="badge badge-rotated">used</span>{{else}}<span class="badge">current</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+      <td>{{with .UsedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No refresh tokens.</p>
+{{end}}
+
+<h2>Events <a class="more" href="{{base}}/events?session={{$s.ID}}">All →</a></h2>
+{{template "eventsTable" .Events}}
+{{end}}

@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$e := .Entity}}
+<p class="crumbs"><a href="{{base}}/entities">Entities</a> /</p>
+<div class="title-row">
+  <h1 class="mono">{{$e.ID}}</h1>
+  <form method="post" action="{{base}}/entities/{{$e.ID}}/{{if $e.DisabledAt}}enable{{else}}disable{{end}}">
+    {{if $e.DisabledAt}}
+      <button type="submit">Enable</button>
+    {{else}}
+      <button type="submit" class="danger" onclick="return confirm('Disable this account and revoke all of its sessions?')">Disable</button>
+    {{end}}
+  </form>
+</div>
+<dl class="props">
+  <dt>Type</dt><dd>{{$e.Type}}</dd>
+  <dt>Email</dt><dd>{{$e.Email}}</dd>
+  <dt>Status</dt><dd>{{with $e.DisabledAt}}<span class="badge badge-revoked">disabled</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</dd>
+  <dt>Created</dt><dd title="{{ts $e.CreatedAt}}">{{ago $e.CreatedAt}}</dd>
+  <dt>Password</dt><dd>{{with $e.PasswordUpdatedAt}}set, changed <span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Last login</dt><dd>{{with $e.LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</dd>
+</dl>
+
+<h2>Sessions <a class="more" href="{{base}}/sessions?entity={{$e.ID}}">All →</a></h2>
+{{template "sessionsTable" (dict "Sessions" .Sessions "ShowEntity" false "Return" (print base "/entities/" $e.ID))}}
+
+<h2>Recent events <a class="more" href="{{base}}/events?entity={{$e.ID}}">All →</a></h2>
+{{template "eventsTable" .Events}}
+{{end}}

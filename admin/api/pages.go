@@ -1,0 +1,190 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gaucho-racing/mapache/admin/service"
+	"github.com/gin-gonic/gin"
+)
+
+func Overview(c *gin.Context) {
+	ctx := c.Request.Context()
+	overview, err := service.GetOverview(ctx)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	events, _, err := service.ListEvents(ctx, service.EventFilter{}, 1)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	if len(events) > 20 {
+		events = events[:20]
+	}
+	render(c, http.StatusOK, "overview", gin.H{"Title": "Overview", "Nav": "overview", "Overview": overview, "Events": events})
+}
+
+func Entities(c *gin.Context) {
+	query := strings.TrimSpace(c.Query("q"))
+	page := pageNumber(c)
+	entities, more, err := service.ListEntities(c.Request.Context(), query, page)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	prev, next := pagerURLs(c, page, more)
+	render(c, http.StatusOK, "entities", gin.H{
+		"Title": "Entities", "Nav": "entities", "Query": query, "Entities": entities, "PrevURL": prev, "NextURL": next,
+	})
+}
+
+func Entity(c *gin.Context) {
+	ctx := c.Request.Context()
+	entityID := c.Param("entityID")
+	entity, err := service.GetEntity(ctx, entityID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	sessions, _, err := service.ListSessions(ctx, service.SessionFilter{EntityID: entityID}, 1)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	events, _, err := service.ListEvents(ctx, service.EventFilter{EntityID: entityID}, 1)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "entity", gin.H{
+		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Sessions": sessions, "Events": events,
+	})
+}
+
+func DisableEntity(c *gin.Context) { setDisabled(c, true) }
+
+func EnableEntity(c *gin.Context) { setDisabled(c, false) }
+
+func setDisabled(c *gin.Context, disabled bool) {
+	entityID := c.Param("entityID")
+	if err := service.SetDisabled(c.Request.Context(), entityID, disabled, c.ClientIP(), c.Request.UserAgent()); err != nil {
+		renderError(c, err)
+		return
+	}
+	c.Redirect(http.StatusSeeOther, link("/entities/"+entityID))
+}
+
+func Sessions(c *gin.Context) {
+	filter := service.SessionFilter{
+		EntityID: strings.TrimSpace(c.Query("entity")),
+		Status:   c.Query("status"),
+	}
+	page := pageNumber(c)
+	sessions, more, err := service.ListSessions(c.Request.Context(), filter, page)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	prev, next := pagerURLs(c, page, more)
+	render(c, http.StatusOK, "sessions", gin.H{
+		"Title": "Sessions", "Nav": "sessions", "Filter": filter, "Statuses": service.SessionStatuses,
+		"Sessions": sessions, "PrevURL": prev, "NextURL": next,
+	})
+}
+
+func Session(c *gin.Context) {
+	ctx := c.Request.Context()
+	sessionID := c.Param("sessionID")
+	session, err := service.GetSession(ctx, sessionID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	tokens, err := service.ListRefreshTokens(ctx, sessionID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	events, _, err := service.ListEvents(ctx, service.EventFilter{SessionID: sessionID}, 1)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "session", gin.H{
+		"Title": session.ID, "Nav": "sessions", "Session": session, "Tokens": tokens, "Events": events,
+	})
+}
+
+func RevokeSession(c *gin.Context) {
+	sessionID := c.Param("sessionID")
+	if err := service.RevokeSession(c.Request.Context(), sessionID, c.ClientIP(), c.Request.UserAgent()); err != nil {
+		renderError(c, err)
+		return
+	}
+	target := c.Query("return")
+	if !strings.HasPrefix(target, link("/")) || strings.HasPrefix(target, "//") {
+		target = link("/sessions/" + sessionID)
+	}
+	c.Redirect(http.StatusSeeOther, target)
+}
+
+func Events(c *gin.Context) {
+	filter := service.EventFilter{
+		Event:     c.Query("event"),
+		EntityID:  strings.TrimSpace(c.Query("entity")),
+		SessionID: strings.TrimSpace(c.Query("session")),
+		Email:     strings.TrimSpace(c.Query("email")),
+	}
+	page := pageNumber(c)
+	events, more, err := service.ListEvents(c.Request.Context(), filter, page)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	prev, next := pagerURLs(c, page, more)
+	render(c, http.StatusOK, "events", gin.H{
+		"Title": "Events", "Nav": "events", "Filter": filter, "Kinds": service.EventKinds,
+		"Events": events, "PrevURL": prev, "NextURL": next,
+	})
+}
+
+func Tables(c *gin.Context) {
+	tables, err := service.ListTables(c.Request.Context())
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "tables", gin.H{"Title": "Tables", "Nav": "tables", "Tables": tables})
+}
+
+func Table(c *gin.Context) {
+	ctx := c.Request.Context()
+	table, err := service.GetTable(ctx, c.Param("schema"), c.Param("table"))
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	page := pageNumber(c)
+	rows, err := service.GetRows(ctx, table, page)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	prev, next := pagerURLs(c, page, rows.More)
+	render(c, http.StatusOK, "table", gin.H{
+		"Title": table.Schema + "." + table.Name, "Nav": "tables", "Table": table, "Page": rows,
+		"PrevURL": prev, "NextURL": next,
+	})
+}
+
+// Tokens takes tokens by POST only, so they never land in URLs or access logs.
+func Tokens(c *gin.Context) {
+	data := gin.H{"Title": "Tokens", "Nav": "tokens"}
+	if raw := c.PostForm("token"); strings.TrimSpace(raw) != "" {
+		data["Token"] = raw
+		data["Inspection"] = service.InspectToken(c.Request.Context(), raw)
+	}
+	render(c, http.StatusOK, "tokens", data)
+}

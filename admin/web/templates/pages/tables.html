@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1>Tables</h1>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Schema</th><th>Table</th><th class="num">Columns</th><th class="num">Rows</th></tr></thead>
+  <tbody>
+  {{range .Tables}}
+    <tr>
+      <td class="muted">{{.Schema}}</td>
+      <td><a class="mono" href="{{base}}/tables/{{.Schema}}/{{.Name}}">{{.Name}}</a></td>
+      <td class="num">{{.Columns}}</td>
+      <td class="num">{{if .RowsEstimated}}~{{if lt .Rows 0}}?{{else}}{{.Rows}}{{end}}{{else}}{{.Rows}}{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

@@ -5,8 +5,9 @@ package model
 func All() []any {
 	return []any{
 		&Entity{},
-		&User{},
-		&UserPassword{},
+		&PasswordCredential{},
 		&AuthEvent{},
+		&Session{},
+		&RefreshToken{},
 	}
 }
