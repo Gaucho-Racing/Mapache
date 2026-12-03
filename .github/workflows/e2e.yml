@@ -9,7 +9,7 @@ on:
       - "v*"
 
 jobs:
-  e2e:
+  test:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
