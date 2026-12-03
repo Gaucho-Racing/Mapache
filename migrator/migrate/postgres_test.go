@@ -203,20 +203,22 @@ func TestEntityConstraints(t *testing.T) {
 
 	userID := id.New(id.User)
 	saID := id.New(id.ServiceAccount)
-	mustExec(t, db, `INSERT INTO auth.entities (id, type) VALUES ($1, 'user'), ($2, 'service_account')`, userID, saID)
-	mustExec(t, db, `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'Driver@GauchoRacing.com', 'x')`, userID)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'Driver@GauchoRacing.com'), ($2, 'service_account', $3)`,
+		userID, saID, saID+"@service-accounts.mapache.racing")
+	mustExec(t, db, `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, userID)
 
 	rejected := []struct {
 		name  string
 		query string
 		args  []any
 	}{
-		{"entity prefix must match type", `INSERT INTO auth.entities (id, type) VALUES ($1, 'service_account')`, []any{id.New(id.User)}},
-		{"entity type must be known", `INSERT INTO auth.entities (id, type) VALUES ($1, 'robot')`, []any{id.New(id.User)}},
-		{"password credential must reference an existing entity", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'ghost@example.com', 'x')`, []any{id.New(id.User)}},
-		{"service accounts cannot have a password", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'bot@example.com', 'x')`, []any{saID}},
-		{"service accounts cannot claim the user type", `INSERT INTO auth.password_credentials (entity_id, entity_type, email, hash) VALUES ($1, 'service_account', 'bot@example.com', 'x')`, []any{saID}},
-		{"email is unique ignoring case", `INSERT INTO auth.password_credentials (entity_id, email, hash) VALUES ($1, 'driver@gauchoracing.com', 'x')`, []any{insertEntity(t, db)}},
+		{"entity prefix must match type", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'service_account', 'a@example.com')`, []any{id.New(id.User)}},
+		{"entity type must be known", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'robot', 'b@example.com')`, []any{id.New(id.User)}},
+		{"entity needs an email", `INSERT INTO auth.entities (id, type) VALUES ($1, 'user')`, []any{id.New(id.User)}},
+		{"email is unique ignoring case", `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'driver@gauchoracing.com')`, []any{id.New(id.User)}},
+		{"password credential must reference an existing entity", `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, []any{id.New(id.User)}},
+		{"service accounts cannot have a password", `INSERT INTO auth.password_credentials (entity_id, hash) VALUES ($1, 'x')`, []any{saID}},
+		{"service accounts cannot claim the user type", `INSERT INTO auth.password_credentials (entity_id, entity_type, hash) VALUES ($1, 'service_account', 'x')`, []any{saID}},
 		{"session id must have the session prefix", `INSERT INTO auth.sessions (id, entity_id, ip, expires_at) VALUES ($1, $2, '127.0.0.1', now())`, []any{id.New(id.RefreshToken), saID}},
 		{"refresh token must belong to a session", `INSERT INTO auth.refresh_tokens (id, session_id, token_hash) VALUES ($1, $2, '\x00')`, []any{id.New(id.RefreshToken), id.New(id.Session)}},
 		{"auth event kind must be known", `INSERT INTO auth.auth_events (id, event, method, ip) VALUES ($1, 'teleported', 'password', '127.0.0.1')`, []any{id.New(id.AuthEvent)}},
@@ -238,13 +240,6 @@ func TestEntityConstraints(t *testing.T) {
 	if n != 0 {
 		t.Errorf("deleting the entity left %d password credential(s), want cascade", n)
 	}
-}
-
-func insertEntity(t *testing.T, db *sql.DB) string {
-	t.Helper()
-	uid := id.New(id.User)
-	mustExec(t, db, `INSERT INTO auth.entities (id, type) VALUES ($1, 'user')`, uid)
-	return uid
 }
 
 func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {

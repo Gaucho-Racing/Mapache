@@ -13,16 +13,16 @@ import (
 
 const testPassword = "hunter2-but-longer"
 
-func setup(t *testing.T) *model.PasswordCredential {
+func setup(t *testing.T) *model.Entity {
 	t.Helper()
 	database.DB = testdb.New(t)
 	InitializeKeys()
 	t.Cleanup(func() { now = time.Now })
-	credential, err := Register("driver@gauchoracing.com", testPassword)
+	entity, err := Register("driver@gauchoracing.com", testPassword)
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	return credential
+	return entity
 }
 
 func login(t *testing.T) *Session {
@@ -90,7 +90,7 @@ func TestRegisterValidates(t *testing.T) {
 }
 
 func TestLogin(t *testing.T) {
-	credential := setup(t)
+	entity := setup(t)
 	session := login(t)
 	claims, err := ValidateJWT(session.AccessToken)
 	if err != nil {
@@ -99,14 +99,14 @@ func TestLogin(t *testing.T) {
 	if !strings.HasPrefix(session.RefreshToken, "mprt_") || !strings.HasPrefix(claims.ID, "mpat_") {
 		t.Fatalf("token prefixes: refresh %q, jti %q", session.RefreshToken[:5], claims.ID)
 	}
-	if claims.Subject != credential.EntityID || claims.EntityType != model.EntityTypeUser || claims.SessionID != session.SessionID {
+	if claims.Subject != entity.ID || claims.EntityType != model.EntityTypeUser || claims.SessionID != session.SessionID {
 		t.Fatalf("claims = %+v", claims)
 	}
 	var stored model.Session
 	if err := database.DB.Where("id = ?", session.SessionID).Take(&stored).Error; err != nil {
 		t.Fatalf("load session: %v", err)
 	}
-	if stored.EntityID != credential.EntityID || stored.IP != "203.0.113.7" || !stored.ExpiresAt.Equal(session.RefreshExpiresAt) {
+	if stored.EntityID != entity.ID || stored.IP != "203.0.113.7" || !stored.ExpiresAt.Equal(session.RefreshExpiresAt) {
 		t.Fatalf("stored session = %+v", stored)
 	}
 	if _, err := Login("driver@gauchoracing.com", "wrong-password", "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
@@ -125,9 +125,9 @@ func TestLogin(t *testing.T) {
 }
 
 func TestLoginRejectsDisabled(t *testing.T) {
-	credential := setup(t)
-	database.DB.Model(&model.Entity{}).Where("id = ?", credential.EntityID).Update("disabled_at", time.Now())
-	if _, err := Login(credential.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrDisabled) {
+	entity := setup(t)
+	database.DB.Model(&model.Entity{}).Where("id = ?", entity.ID).Update("disabled_at", time.Now())
+	if _, err := Login(entity.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("Login = %v, want ErrDisabled", err)
 	}
 }
@@ -219,22 +219,22 @@ func TestLogout(t *testing.T) {
 }
 
 func TestChangePasswordRevokesSessions(t *testing.T) {
-	credential := setup(t)
+	entity := setup(t)
 	session := login(t)
-	if err := ChangePassword(credential.EntityID, "wrong-password", "brand-new-password", "203.0.113.7", "test"); !errors.Is(err, ErrWrongPassword) {
+	if err := ChangePassword(entity.ID, "wrong-password", "brand-new-password", "203.0.113.7", "test"); !errors.Is(err, ErrWrongPassword) {
 		t.Fatalf("wrong current password: %v", err)
 	}
-	if err := ChangePassword(credential.EntityID, testPassword, "brand-new-password", "203.0.113.7", "test"); err != nil {
+	if err := ChangePassword(entity.ID, testPassword, "brand-new-password", "203.0.113.7", "test"); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("old session still refreshes: %v", err)
 	}
 	assertRevoked(t, session.SessionID, model.RevokeReasonPasswordChange)
-	if _, err := Login(credential.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := Login(entity.Email, testPassword, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("old password still works: %v", err)
 	}
-	if _, err := Login(credential.Email, "brand-new-password", "203.0.113.7", "test"); err != nil {
+	if _, err := Login(entity.Email, "brand-new-password", "203.0.113.7", "test"); err != nil {
 		t.Fatalf("new password: %v", err)
 	}
 }

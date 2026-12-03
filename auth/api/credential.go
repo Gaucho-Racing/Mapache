@@ -25,7 +25,7 @@ func Register(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "email and password are required"})
 		return
 	}
-	credential, err := service.Register(req.Email, req.Password)
+	entity, err := service.Register(req.Email, req.Password)
 	switch {
 	case errors.Is(err, service.ErrEmailTaken):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
@@ -34,7 +34,7 @@ func Register(c *gin.Context) {
 	case err != nil:
 		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 	default:
-		c.JSON(http.StatusCreated, credential)
+		c.JSON(http.StatusCreated, entity)
 	}
 }
 

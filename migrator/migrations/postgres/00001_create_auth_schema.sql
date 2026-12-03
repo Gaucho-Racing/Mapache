@@ -6,6 +6,7 @@ CREATE SCHEMA auth;
 CREATE TABLE auth.entities (
     id          text        PRIMARY KEY,
     type        text        NOT NULL CHECK (type IN ('user', 'service_account')),
+    email       citext      NOT NULL UNIQUE,
     disabled_at timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT entities_id_matches_type CHECK (
@@ -18,7 +19,6 @@ CREATE TABLE auth.entities (
 CREATE TABLE auth.password_credentials (
     entity_id   text        PRIMARY KEY,
     entity_type text        NOT NULL DEFAULT 'user' CHECK (entity_type = 'user'),
-    email       citext      NOT NULL UNIQUE,
     hash        text        NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),

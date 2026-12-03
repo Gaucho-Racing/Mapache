@@ -55,7 +55,7 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 		SELECT e.id, p.hash, e.disabled_at
 		FROM auth.password_credentials p
 		JOIN auth.entities e ON e.id = p.entity_id
-		WHERE p.email = ?`, email).Scan(&row).Error
+		WHERE e.email = ?`, email).Scan(&row).Error
 	if err != nil {
 		return nil, fmt.Errorf("look up credential: %w", err)
 	}

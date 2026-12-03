@@ -14,7 +14,7 @@ import (
 type Entity struct {
 	ID                string
 	Type              string
-	Email             *string
+	Email             string
 	DisabledAt        *time.Time
 	CreatedAt         time.Time
 	PasswordUpdatedAt *time.Time
@@ -23,7 +23,7 @@ type Entity struct {
 }
 
 const entitySelect = `
-	SELECT e.id, e.type, p.email, e.disabled_at, e.created_at,
+	SELECT e.id, e.type, e.email, e.disabled_at, e.created_at,
 		p.updated_at AS password_updated_at,
 		(SELECT count(*) FROM auth.sessions s
 			WHERE s.entity_id = e.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS active_sessions,
@@ -35,7 +35,7 @@ const entitySelect = `
 func ListEntities(ctx context.Context, search string, page int) ([]Entity, bool, error) {
 	var rows []Entity
 	err := database.DB.WithContext(ctx).Raw(entitySelect+`
-		WHERE @q = '' OR e.id ILIKE '%' || @q || '%' OR p.email ILIKE '%' || @q || '%'
+		WHERE @q = '' OR e.id ILIKE '%' || @q || '%' OR e.email ILIKE '%' || @q || '%'
 		ORDER BY e.created_at DESC
 		LIMIT @limit OFFSET @offset`,
 		sql.Named("q", search), sql.Named("limit", PageSize+1), sql.Named("offset", offset(page))).

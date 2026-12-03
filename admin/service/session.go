@@ -18,7 +18,7 @@ var SessionStatuses = []string{"active", "revoked", "expired"}
 type Session struct {
 	ID            string
 	EntityID      string
-	Email         *string
+	Email         string
 	IP            string
 	UserAgent     string
 	Status        string
@@ -37,7 +37,7 @@ type SessionFilter struct {
 
 const sessionSelect = `
 	SELECT * FROM (
-		SELECT s.id, s.entity_id, p.email, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.revoked_reason,
+		SELECT s.id, s.entity_id, e.email, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.revoked_reason,
 			(SELECT count(*) FROM auth.refresh_tokens r WHERE r.session_id = s.id) AS tokens,
 			CASE
 				WHEN s.revoked_at IS NOT NULL THEN 'revoked'
@@ -45,7 +45,7 @@ const sessionSelect = `
 				ELSE 'active'
 			END AS status
 		FROM auth.sessions s
-		LEFT JOIN auth.password_credentials p ON p.entity_id = s.entity_id
+		JOIN auth.entities e ON e.id = s.entity_id
 	) t`
 
 func ListSessions(ctx context.Context, f SessionFilter, page int) ([]Session, bool, error) {

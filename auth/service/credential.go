@@ -20,7 +20,7 @@ var (
 	ErrNoPasswordSet = errors.New("account has no password")
 )
 
-func Register(email, password string) (*model.PasswordCredential, error) {
+func Register(email, password string) (*model.Entity, error) {
 	addr, err := mail.ParseAddress(strings.TrimSpace(email))
 	if err != nil || addr.Name != "" {
 		return nil, ErrInvalidEmail
@@ -33,20 +33,16 @@ func Register(email, password string) (*model.PasswordCredential, error) {
 		return nil, err
 	}
 
-	credential := &model.PasswordCredential{
-		EntityID:   id.New(id.User),
-		EntityType: model.EntityTypeUser,
-		Email:      addr.Address,
-		Hash:       hash,
-	}
+	entity := &model.Entity{ID: id.New(id.User), Type: model.EntityTypeUser, Email: addr.Address}
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&model.Entity{ID: credential.EntityID, Type: model.EntityTypeUser}).Error; err != nil {
-			return fmt.Errorf("create entity: %w", err)
-		}
-		if err := tx.Create(credential).Error; err != nil {
+		if err := tx.Create(entity).Error; err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				return ErrEmailTaken
 			}
+			return fmt.Errorf("create entity: %w", err)
+		}
+		credential := &model.PasswordCredential{EntityID: entity.ID, EntityType: model.EntityTypeUser, Hash: hash}
+		if err := tx.Create(credential).Error; err != nil {
 			return fmt.Errorf("create password credential: %w", err)
 		}
 		return nil
@@ -54,7 +50,7 @@ func Register(email, password string) (*model.PasswordCredential, error) {
 	if err != nil {
 		return nil, err
 	}
-	return credential, nil
+	return entity, nil
 }
 
 // ChangePassword also revokes every session the entity has, so other devices

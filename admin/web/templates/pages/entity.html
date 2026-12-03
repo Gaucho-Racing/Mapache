@@ -13,10 +13,10 @@
 </div>
 <dl class="props">
   <dt>Type</dt><dd>{{$e.Type}}</dd>
-  <dt>Email</dt><dd>{{with $e.Email}}{{.}}{{else}}<span class="muted">no password credential</span>{{end}}</dd>
+  <dt>Email</dt><dd>{{$e.Email}}</dd>
   <dt>Status</dt><dd>{{with $e.DisabledAt}}<span class="badge badge-revoked">disabled</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</dd>
   <dt>Created</dt><dd title="{{ts $e.CreatedAt}}">{{ago $e.CreatedAt}}</dd>
-  <dt>Password changed</dt><dd>{{with $e.PasswordUpdatedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</dd>
+  <dt>Password</dt><dd>{{with $e.PasswordUpdatedAt}}set, changed <span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">none</span>{{end}}</dd>
   <dt>Last login</dt><dd>{{with $e.LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</dd>
 </dl>
 
