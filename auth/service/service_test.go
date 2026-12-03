@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +96,9 @@ func TestLogin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateJWT: %v", err)
 	}
+	if !strings.HasPrefix(session.RefreshToken, "mprt_") || !strings.HasPrefix(claims.ID, "mpat_") {
+		t.Fatalf("token prefixes: refresh %q, jti %q", session.RefreshToken[:5], claims.ID)
+	}
 	if claims.Subject != credential.EntityID || claims.EntityType != model.EntityTypeUser || claims.SessionID != session.SessionID {
 		t.Fatalf("claims = %+v", claims)
 	}
@@ -185,7 +189,7 @@ func TestRefreshReuseRevokesSession(t *testing.T) {
 func TestRefreshRejectsBadAndExpired(t *testing.T) {
 	setup(t)
 	session := login(t)
-	for _, raw := range []string{"", "garbage", "rt_nope.secret", session.RefreshToken + "x"} {
+	for _, raw := range []string{"", "garbage", "mprt_nope.secret", session.RefreshToken + "x"} {
 		if _, err := Refresh(raw, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 			t.Errorf("Refresh(%q) = %v", raw, err)
 		}

@@ -12,8 +12,8 @@ const (
 	User           Prefix = "usr"
 	ServiceAccount Prefix = "sa"
 	AuthEvent      Prefix = "aev"
-	AccessToken    Prefix = "at"
-	RefreshToken   Prefix = "rt"
+	AccessToken    Prefix = "mpat"
+	RefreshToken   Prefix = "mprt"
 	Session        Prefix = "ses"
 )
 

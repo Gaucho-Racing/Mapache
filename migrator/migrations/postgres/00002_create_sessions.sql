@@ -15,7 +15,7 @@ CREATE TABLE auth.sessions (
 CREATE INDEX sessions_entity_id_idx ON auth.sessions (entity_id);
 
 CREATE TABLE auth.refresh_tokens (
-    id         text        PRIMARY KEY CHECK (id LIKE 'rt\_%'),
+    id         text        PRIMARY KEY CHECK (id LIKE 'mprt\_%'),
     session_id text        NOT NULL REFERENCES auth.sessions (id) ON DELETE CASCADE,
     token_hash bytea       NOT NULL,
     used_at    timestamptz,
