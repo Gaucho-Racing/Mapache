@@ -18,7 +18,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const RefreshTTL = 30 * 24 * time.Hour
+// SessionTTL is how long a login lasts. Refreshing never extends it: every
+// token rotated from a login expires when the login does.
+const SessionTTL = 7 * 24 * time.Hour
 
 var (
 	ErrInvalidCredentials  = errors.New("invalid email or password")
@@ -77,7 +79,7 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 	var session *issuedSession
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		session, err = newSession(tx, row.ID, model.EntityTypeUser, id.New(id.TokenFamily))
+		session, err = newSession(tx, row.ID, model.EntityTypeUser, id.New(id.TokenFamily), now().Add(SessionTTL).Truncate(time.Second))
 		if err != nil {
 			return err
 		}
@@ -132,7 +134,7 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 		if err := tx.Model(&rt).Update("used_at", now()).Error; err != nil {
 			return fmt.Errorf("mark refresh token used: %w", err)
 		}
-		issued, err := newSession(tx, entity.ID, entity.Type, rt.FamilyID)
+		issued, err := newSession(tx, entity.ID, entity.Type, rt.FamilyID, rt.ExpiresAt)
 		if err != nil {
 			return err
 		}
@@ -181,7 +183,7 @@ type issuedSession struct {
 
 // Refresh tokens are "<token id>.<secret>". Only a SHA-256 of the secret is
 // stored; it is 256 random bits, so a slow hash adds nothing.
-func newSession(tx *gorm.DB, entityID string, entityType model.EntityType, familyID string) (*issuedSession, error) {
+func newSession(tx *gorm.DB, entityID string, entityType model.EntityType, familyID string, expiresAt time.Time) (*issuedSession, error) {
 	access, jti, accessExpires, err := IssueAccessToken(entityID, entityType)
 	if err != nil {
 		return nil, err
@@ -197,7 +199,7 @@ func newSession(tx *gorm.DB, entityID string, entityType model.EntityType, famil
 		EntityID:  entityID,
 		FamilyID:  familyID,
 		TokenHash: sum[:],
-		ExpiresAt: now().Add(RefreshTTL),
+		ExpiresAt: expiresAt,
 	}
 	if err := tx.Create(&rt).Error; err != nil {
 		return nil, fmt.Errorf("store refresh token: %w", err)

@@ -114,8 +114,28 @@ func TestRefreshRotates(t *testing.T) {
 	if second.RefreshToken == first.RefreshToken {
 		t.Fatal("refresh token was not rotated")
 	}
+	if !second.RefreshExpiresAt.Equal(first.RefreshExpiresAt) {
+		t.Fatalf("refresh moved session expiry from %v to %v", first.RefreshExpiresAt, second.RefreshExpiresAt)
+	}
 	if _, err := Refresh(second.RefreshToken, "203.0.113.7", "test"); err != nil {
 		t.Fatalf("Refresh with rotated token: %v", err)
+	}
+}
+
+func TestSessionEndsAtCapDespiteRefreshing(t *testing.T) {
+	setup(t)
+	session := login(t)
+	for _, day := range []int{2, 4, 6} {
+		now = func() time.Time { return time.Now().Add(time.Duration(day) * 24 * time.Hour) }
+		next, err := Refresh(session.RefreshToken, "203.0.113.7", "test")
+		if err != nil {
+			t.Fatalf("Refresh on day %d: %v", day, err)
+		}
+		session = next
+	}
+	now = func() time.Time { return time.Now().Add(SessionTTL + time.Minute) }
+	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
+		t.Fatalf("Refresh after the cap = %v, want ErrInvalidRefreshToken", err)
 	}
 }
 
@@ -142,7 +162,7 @@ func TestRefreshRejectsBadAndExpired(t *testing.T) {
 			t.Errorf("Refresh(%q) = %v", raw, err)
 		}
 	}
-	now = func() time.Time { return time.Now().Add(RefreshTTL + time.Minute) }
+	now = func() time.Time { return time.Now().Add(SessionTTL + time.Minute) }
 	if _, err := Refresh(session.RefreshToken, "203.0.113.7", "test"); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("expired token: %v", err)
 	}
