@@ -1,0 +1,36 @@
+{{define "entityLink"}}<a class="mono" href="/admin/entities/{{.}}">{{.}}</a>{{end}}
+
+{{define "pager"}}
+{{if or .PrevURL .NextURL}}
+<div class="pager">
+  {{if .PrevURL}}<a href="{{.PrevURL}}">← Newer</a>{{else}}<span></span>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}">Older →</a>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "eventsTable"}}
+{{if .}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>When</th><th>Event</th><th>Entity</th><th>Email</th><th>Method</th><th>IP</th><th>User agent</th><th>Access token</th></tr></thead>
+  <tbody>
+  {{range .}}
+    <tr>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+      <td><span class="badge badge-{{.Event}}">{{.Event}}</span></td>
+      <td>{{with .EntityID}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{.Method}}</td>
+      <td class="mono">{{.IP}}</td>
+      <td class="truncate" title="{{.UserAgent}}">{{.UserAgent}}</td>
+      <td class="mono">{{with .TokenJTI}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No events.</p>
+{{end}}
+{{end}}

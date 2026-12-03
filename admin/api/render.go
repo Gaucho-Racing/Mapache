@@ -1,0 +1,194 @@
+package api
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gaucho-racing/mapache/admin/config"
+	"github.com/gaucho-racing/mapache/admin/service"
+	"github.com/gaucho-racing/mapache/admin/web"
+	"github.com/gin-gonic/gin"
+)
+
+type navItem struct {
+	Key, Label, Path string
+}
+
+var nav = []navItem{
+	{"overview", "Overview", "/admin/"},
+	{"entities", "Entities", "/admin/entities"},
+	{"sessions", "Sessions", "/admin/sessions"},
+	{"events", "Events", "/admin/events"},
+	{"tables", "Tables", "/admin/tables"},
+}
+
+// pages maps a page name to the layout, partials and that page parsed
+// together, since every page defines its own "content" template.
+var pages map[string]*template.Template
+
+func loadTemplates() {
+	funcs := template.FuncMap{
+		"navItems": func() []navItem { return nav },
+		"env":      func() string { return config.Env },
+		"ts":       formatTime,
+		"ago":      ago,
+		"cell":     formatCell,
+	}
+	files, err := fs.Glob(web.FS, "templates/pages/*.html")
+	if err != nil {
+		panic(err)
+	}
+	pages = make(map[string]*template.Template, len(files))
+	for _, file := range files {
+		name := strings.TrimSuffix(path.Base(file), ".html")
+		pages[name] = template.Must(template.New(name).Funcs(funcs).
+			ParseFS(web.FS, "templates/layout.html", "templates/partials.html", file))
+	}
+}
+
+func render(c *gin.Context, status int, page string, data gin.H) {
+	var buf bytes.Buffer
+	if err := pages[page].ExecuteTemplate(&buf, "layout", data); err != nil {
+		slog.Error("failed to render page", "page", page, "error", err)
+		c.String(http.StatusInternalServerError, "failed to render page")
+		return
+	}
+	c.Data(status, "text/html; charset=utf-8", buf.Bytes())
+}
+
+func renderError(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrNotFound) {
+		render(c, http.StatusNotFound, "error", gin.H{"Title": "Not found", "Message": "Nothing exists at " + c.Request.URL.Path})
+		return
+	}
+	slog.Error("admin request failed", "path", c.Request.URL.Path, "error", err)
+	render(c, http.StatusInternalServerError, "error", gin.H{"Title": "Something went wrong", "Message": err.Error()})
+}
+
+func pageNumber(c *gin.Context) int {
+	page, err := strconv.Atoi(c.Query("page"))
+	if err != nil || page < 1 {
+		return 1
+	}
+	return page
+}
+
+func pagerURLs(c *gin.Context, page int, more bool) (prev, next string) {
+	link := func(p int) string {
+		u := *c.Request.URL
+		q := u.Query()
+		q.Set("page", strconv.Itoa(p))
+		u.RawQuery = q.Encode()
+		return u.RequestURI()
+	}
+	if page > 1 {
+		prev = link(page - 1)
+	}
+	if more {
+		next = link(page + 1)
+	}
+	return prev, next
+}
+
+func formatTime(v any) string {
+	switch t := v.(type) {
+	case time.Time:
+		return t.UTC().Format("2006-01-02 15:04:05 UTC")
+	case *time.Time:
+		if t != nil {
+			return formatTime(*t)
+		}
+	}
+	return ""
+}
+
+func ago(v any) string {
+	var t time.Time
+	switch tv := v.(type) {
+	case time.Time:
+		t = tv
+	case *time.Time:
+		if tv == nil {
+			return ""
+		}
+		t = *tv
+	default:
+		return ""
+	}
+	d := time.Since(t)
+	future := d < 0
+	if future {
+		d = -d
+	}
+	var s string
+	switch {
+	case d < time.Minute:
+		s = fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		s = fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		s = fmt.Sprintf("%dh", int(d.Hours()))
+	case d < 60*24*time.Hour:
+		s = fmt.Sprintf("%dd", int(d.Hours()/24))
+	default:
+		return t.UTC().Format("2006-01-02")
+	}
+	if future {
+		return "in " + s
+	}
+	return s + " ago"
+}
+
+type cell struct {
+	Text string
+	Full string
+	Null bool
+	Link string
+}
+
+const maxBytesShown = 12
+
+func formatCell(v any) cell {
+	switch val := v.(type) {
+	case nil:
+		return cell{Null: true}
+	case []byte:
+		full := `\x` + hex.EncodeToString(val)
+		text := full
+		if len(val) > maxBytesShown {
+			text = `\x` + hex.EncodeToString(val[:maxBytesShown]) + "…"
+		}
+		return cell{Text: text, Full: full}
+	case time.Time:
+		return cell{Text: formatTime(val), Full: formatTime(val)}
+	case string:
+		return cell{Text: val, Full: val, Link: idLink(val)}
+	default:
+		s := fmt.Sprint(val)
+		return cell{Text: s, Full: s}
+	}
+}
+
+// idLink turns prefixed IDs found in raw rows into links to their pages.
+func idLink(s string) string {
+	if strings.ContainsAny(s, " /") {
+		return ""
+	}
+	switch {
+	case strings.HasPrefix(s, "usr_"), strings.HasPrefix(s, "sa_"):
+		return "/admin/entities/" + s
+	case strings.HasPrefix(s, "rtf_"):
+		return "/admin/sessions?family=" + s
+	}
+	return ""
+}

@@ -1,0 +1,52 @@
+{{define "content"}}
+{{$e := .Entity}}
+<p class="crumbs"><a href="/admin/entities">Entities</a> /</p>
+<div class="title-row">
+  <h1 class="mono">{{$e.ID}}</h1>
+  <form method="post" action="/admin/entities/{{$e.ID}}/{{if $e.DisabledAt}}enable{{else}}disable{{end}}">
+    {{if $e.DisabledAt}}
+      <button type="submit">Enable</button>
+    {{else}}
+      <button type="submit" class="danger" onclick="return confirm('Disable this account and revoke all of its sessions?')">Disable</button>
+    {{end}}
+  </form>
+</div>
+<dl class="props">
+  <dt>Type</dt><dd>{{$e.Type}}</dd>
+  <dt>Email</dt><dd>{{with $e.Email}}{{.}}{{else}}<span class="muted">no password credential</span>{{end}}</dd>
+  <dt>Status</dt><dd>{{with $e.DisabledAt}}<span class="badge badge-revoked">disabled</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</dd>
+  <dt>Created</dt><dd title="{{ts $e.CreatedAt}}">{{ago $e.CreatedAt}}</dd>
+  <dt>Password changed</dt><dd>{{with $e.PasswordUpdatedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</dd>
+  <dt>Last login</dt><dd>{{with $e.LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</dd>
+</dl>
+
+<h2>Sessions</h2>
+{{if .Families}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Family</th><th>Status</th><th>Tokens</th><th>Started</th><th>Last rotated</th><th>Expires</th><th></th></tr></thead>
+  <tbody>
+  {{range .Families}}
+    <tr>
+      <td><a class="mono" href="/admin/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
+      <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
+      <td>{{.Tokens}}</td>
+      <td title="{{ts .StartedAt}}">{{ago .StartedAt}}</td>
+      <td title="{{ts .LastRotatedAt}}">{{ago .LastRotatedAt}}</td>
+      <td title="{{ts .ExpiresAt}}">{{ago .ExpiresAt}}</td>
+      <td>{{if eq .Status "active"}}
+        <form method="post" action="/admin/sessions/families/{{.FamilyID}}/revoke?return=/admin/entities/{{$e.ID}}">
+          <button type="submit" class="small danger">Revoke</button>
+        </form>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No sessions.</p>
+{{end}}
+
+<h2>Recent events <a class="more" href="/admin/events?entity={{$e.ID}}">All →</a></h2>
+{{template "eventsTable" .Events}}
+{{end}}

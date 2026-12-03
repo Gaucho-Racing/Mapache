@@ -1,0 +1,31 @@
+{{define "content"}}
+<h1>Entities</h1>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{.Query}}" placeholder="Search by ID or email" autofocus>
+  <button type="submit">Search</button>
+  {{if .Query}}<a href="/admin/entities">Clear</a>{{end}}
+</form>
+{{if .Entities}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>ID</th><th>Type</th><th>Email</th><th>Status</th><th>Active sessions</th><th>Last login</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Entities}}
+    <tr>
+      <td>{{template "entityLink" .ID}}</td>
+      <td>{{.Type}}</td>
+      <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{if .DisabledAt}}<span class="badge badge-revoked">disabled</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</td>
+      <td>{{.ActiveSessions}}</td>
+      <td>{{with .LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">No entities{{if .Query}} match “{{.Query}}”{{end}}.</p>
+{{end}}
+{{end}}

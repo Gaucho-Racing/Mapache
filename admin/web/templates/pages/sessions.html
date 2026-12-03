@@ -1,0 +1,39 @@
+{{define "content"}}
+<h1>Sessions</h1>
+<p class="hint">Every refresh token. Each login starts a family; refreshing rotates the token, so a family is a chain of tokens with at most one active.</p>
+<form class="filters" method="get">
+  <input name="entity" value="{{.Filter.EntityID}}" placeholder="Entity ID">
+  <input name="family" value="{{.Filter.FamilyID}}" placeholder="Family ID">
+  <select name="status">
+    <option value="">Any status</option>
+    {{range .Statuses}}<option value="{{.}}"{{if eq . $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <button type="submit">Filter</button>
+  <a href="/admin/sessions">Clear</a>
+</form>
+{{if .Tokens}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Token</th><th>Status</th><th>Entity</th><th>Email</th><th>Family</th><th>Created</th><th>Expires</th><th>Rotated</th><th>Revoked</th></tr></thead>
+  <tbody>
+  {{range .Tokens}}
+    <tr>
+      <td class="mono">{{.ID}}</td>
+      <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
+      <td>{{template "entityLink" .EntityID}}</td>
+      <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td><a class="mono" href="/admin/sessions?family={{.FamilyID}}">{{.FamilyID}}</a></td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+      <td title="{{ts .ExpiresAt}}">{{ago .ExpiresAt}}</td>
+      <td>{{with .UsedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .RevokedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">No refresh tokens match.</p>
+{{end}}
+{{end}}
