@@ -2,11 +2,13 @@ import { Link } from '@tanstack/react-router'
 import {
   Activity,
   Car,
+  Check,
   ChevronsUpDown,
   Database,
   Flag,
   Gauge,
   LogOut,
+  Plus,
   Search,
   Settings,
   type LucideIcon,
@@ -61,6 +63,11 @@ const groups: { label: string; items: NavItem[] }[] = [
   },
 ]
 
+const organizations = [
+  { id: 'gr', name: 'Gaucho Racing', initials: 'GR' },
+  { id: 'sandbox', name: 'Mapache Sandbox', initials: 'MS' },
+]
+
 const vehicles = [
   { id: 'gr26', name: 'GR26', season: '2026 season' },
   { id: 'gr25', name: 'GR25', season: '2025 season' },
@@ -75,18 +82,30 @@ export function AppSidebar() {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              size="lg"
+              tooltip="Mapache"
+              className="hover:bg-transparent active:bg-transparent"
+            >
+              <Link to="/">
+                <div className="flex aspect-square size-8 shrink-0 items-center justify-center">
+                  <img src="/mapache.png" alt="" className="h-6 w-auto" />
+                </div>
+                <span className="truncate font-display text-lg font-semibold tracking-wide">Mapache</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-                  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-linear-to-br from-gr-pink to-gr-purple">
-                    <img src="/mapache.png" alt="" className="h-3.5 w-auto brightness-0 invert" />
-                  </div>
-                  <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate font-display text-base leading-tight font-semibold tracking-wide">
-                      Mapache
-                    </span>
-                    <span className="truncate font-mono text-[11px] text-muted-foreground">GR26 · 2026</span>
-                  </div>
+                <SidebarMenuButton
+                  tooltip={`Vehicle: ${vehicles[0].name}`}
+                  className="border bg-panel-raised data-[state=open]:bg-sidebar-accent"
+                >
+                  <Car />
+                  <span className="font-medium">{vehicles[0].name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{vehicles[0].season}</span>
                   <ChevronsUpDown className="ml-auto" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
@@ -149,17 +168,38 @@ export function AppSidebar() {
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">Alex Rivera</span>
-                    <span className="truncate text-xs text-muted-foreground">Data acquisition</span>
+                    <span className="truncate text-xs text-muted-foreground">{organizations[0].name}</span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" side="top" align="start">
+              <DropdownMenuContent className="w-64" side="top" align="start">
+                <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
+                  <span className="text-sm font-medium">Alex Rivera</span>
+                  <span className="text-xs text-muted-foreground">Data acquisition</span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Organizations</DropdownMenuLabel>
+                {organizations.map((org, i) => (
+                  <DropdownMenuItem key={org.id}>
+                    <span className="flex size-6 items-center justify-center rounded-md border bg-panel-raised text-[10px] font-semibold">
+                      {org.initials}
+                    </span>
+                    <span className="flex-1">{org.name}</span>
+                    {i === 0 && <Check className="stroke-3" />}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuItem className="text-muted-foreground">
+                  <span className="flex size-6 items-center justify-center rounded-md border border-dashed">
+                    <Plus />
+                  </span>
+                  Create organization
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <Settings />
                   Account settings
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <LogOut />
                   Sign out

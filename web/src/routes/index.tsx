@@ -45,9 +45,7 @@ function Landing() {
       <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5 font-semibold">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-linear-to-br from-gr-pink to-gr-purple">
-              <img src="/mapache.png" alt="" className="h-3.5 w-auto brightness-0 invert" />
-            </span>
+            <img src="/mapache.png" alt="" className="h-7 w-auto" />
             <span className="font-display text-lg tracking-wide">Mapache</span>
           </a>
           <nav className="ml-auto flex items-center gap-1 text-sm">
