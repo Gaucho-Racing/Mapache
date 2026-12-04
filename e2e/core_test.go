@@ -119,16 +119,20 @@ func TestProfile(t *testing.T) {
 		expect(t, http.StatusBadRequest)
 
 	var profile struct {
-		EntityID  string  `json:"entity_id"`
-		Email     string  `json:"email"`
+		EntityID string `json:"entity_id"`
+		Entity   struct {
+			ID    string `json:"id"`
+			Type  string `json:"type"`
+			Email string `json:"email"`
+		} `json:"entity"`
 		FirstName string  `json:"first_name"`
 		LastName  string  `json:"last_name"`
 		AvatarURL *string `json:"avatar_url"`
 	}
 	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": " Alex ", "last_name": "Rivera"}, u.Token).
 		expect(t, http.StatusOK).decode(t, &profile)
-	if profile.EntityID != u.ID || profile.Email != u.Email || profile.FirstName != "Alex" || profile.AvatarURL != nil {
-		t.Fatalf("profile = %+v, want %s with email %s, trimmed names and no avatar", profile, u.ID, u.Email)
+	if profile.EntityID != u.ID || profile.Entity.ID != u.ID || profile.Entity.Type != "user" || profile.Entity.Email != u.Email || profile.FirstName != "Alex" || profile.AvatarURL != nil {
+		t.Fatalf("profile = %+v, want %s with its user entity (%s), trimmed names and no avatar", profile, u.ID, u.Email)
 	}
 	call(t, http.MethodGet, "/api/core/users/@me", nil, u.Token).expect(t, http.StatusOK)
 
