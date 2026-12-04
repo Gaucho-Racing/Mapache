@@ -27,7 +27,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 
 ## Domain rules
 
-- **IDs** come from `pkg/id`: `<prefix>_<ulid>`. Prefixes: `ent` entity, `ses` session, `aev` auth event, `mpat` access token jti, `mprt` refresh token, `org` organization, `inv` invite. Tables enforce the prefix with a `CHECK`. Reference people by entity ID; user profiles are keyed by it rather than having their own ID.
+- **IDs** come from `pkg/id`: `<prefix>_<ulid>`. Prefixes: `ent` entity, `ses` session, `aev` auth event, `mpat` access token jti, `mprt` refresh token, `org` organization, `rol` role, `inv` invite. Tables enforce the prefix with a `CHECK`. Reference people by entity ID; user profiles are keyed by it rather than having their own ID.
 - **Entities** (`auth.entities`) are users or service accounts. Every entity has a unique `citext` email. Only users can have password credentials, enforced by a composite foreign key on `(entity_id, entity_type)`.
 - **Access tokens** are EdDSA JWTs with header `typ: at+jwt` (RFC 9068), 15 minutes, never stored. Verifiers must reject any other `typ`. Claims: `iss=mapache-auth`, `sub=<ent_ id>`, `aud=[mapache]`, `type` (`user` | `service_account`), `sid`, `iat`, `nbf`, `exp`, `jti=mpat_…`. Verifiers use the JWKS and the constants in `pkg/authtoken`.
 - **Token responses** from login and refresh follow the OAuth 2.0 shape: `access_token`, `token_type`, `expires_in`, `refresh_token`, plus `refresh_expires_at` (the absolute session end) and `session_id`.
@@ -35,7 +35,8 @@ Services never include their gateway mount in their own routes. Admin's routes l
 - **Refresh tokens** are opaque `mprt_<ulid>.<secret>` strings. Only a SHA-256 hash is stored, and each token is single use. Presenting a used token revokes the whole session with reason `reuse`.
 - **Revocation** always sets `revoked_at` + `revoked_reason` (`logout`, `reuse`, `password_change`, `disabled`, `admin`) and writes exactly one `session_revoked` auth event. Route any new revocation path through the same pattern.
 - **Control plane vs data plane:** the `core` Postgres schema owns low-volume config that describes what exists: user profiles (`core.users`), organizations, memberships, invites, and later vehicles and CAN DB versions. Telemetry written at data rate belongs to separate data-plane services, never `core`. Credentials, sessions and tokens stay in `auth`.
-- **Memberships** give an entity one role per organization: `owner`, `admin`, `member` or `viewer`. Only users can be owners, and a service account belongs to exactly one organization. Keeping at least one owner per organization is enforced in application code.
+- **Memberships** place an entity in an organization; a service account belongs to exactly one organization.
+- **Roles** are per-organization, user-facing bundles of permissions, and a member can hold any number of them. Access is always evaluated against the union of permissions across a member's roles, never against role names. Permission keys are a catalog defined in code and validated by the service, not by the database. Each organization has one `system` role (Owner) that implicitly grants every permission and cannot be edited or deleted; keeping at least one member with it is enforced in application code. Invites carry the roles they grant.
 - **Invites** are accepted by presenting a secret token, of which only a SHA-256 hash is stored, never by matching email (auth does not verify emails). An organization has at most one pending invite per email; accepting or revoking one records it rather than deleting it.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
 

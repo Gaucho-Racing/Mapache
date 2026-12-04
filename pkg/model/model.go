@@ -11,7 +11,11 @@ func All() []any {
 		&RefreshToken{},
 		&User{},
 		&Organization{},
+		&Role{},
+		&RolePermission{},
 		&Membership{},
+		&MembershipRole{},
 		&Invite{},
+		&InviteRole{},
 	}
 }

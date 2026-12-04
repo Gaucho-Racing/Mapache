@@ -16,6 +16,7 @@ const (
 	Session      Prefix = "ses"
 	Organization Prefix = "org"
 	Invite       Prefix = "inv"
+	Role         Prefix = "rol"
 )
 
 func New(p Prefix) string {
