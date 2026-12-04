@@ -2,14 +2,12 @@
 CREATE SCHEMA core;
 
 CREATE TABLE core.users (
-    entity_id   text        PRIMARY KEY,
-    entity_type text        NOT NULL DEFAULT 'user' CHECK (entity_type = 'user'),
-    first_name  text        NOT NULL CHECK (length(btrim(first_name)) BETWEEN 1 AND 100),
-    last_name   text        NOT NULL CHECK (length(btrim(last_name)) BETWEEN 1 AND 100),
-    avatar_url  text,
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    updated_at  timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (entity_id, entity_type) REFERENCES auth.entities (id, type) ON DELETE CASCADE
+    entity_id  text        PRIMARY KEY REFERENCES auth.entities (id) ON DELETE CASCADE,
+    first_name text        NOT NULL CHECK (length(btrim(first_name)) BETWEEN 1 AND 100),
+    last_name  text        NOT NULL CHECK (length(btrim(last_name)) BETWEEN 1 AND 100),
+    avatar_url text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE core.organizations (

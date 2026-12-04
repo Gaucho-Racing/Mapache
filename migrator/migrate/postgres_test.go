@@ -268,7 +268,6 @@ func TestCoreConstraints(t *testing.T) {
 		args  []any
 	}{
 		{"profile must belong to an existing entity", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'A', 'B')`, []any{id.New(id.Entity)}},
-		{"service accounts cannot have a profile", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'A', 'B')`, []any{saID}},
 		{"profile names cannot be blank", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, '  ', 'B')`, []any{otherUserID}},
 		{"organization id must have the org prefix", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'prefix-test', 'X')`, []any{id.New(id.Entity)}},
 		{"slug is unique ignoring case", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'Gaucho-Racing', 'X')`, []any{id.New(id.Organization)}},
