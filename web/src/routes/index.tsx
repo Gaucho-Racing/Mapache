@@ -46,7 +46,7 @@ function Landing() {
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5 font-semibold">
             <img src="/mapache.png" alt="" className="h-7 w-auto" />
-            <span className="font-display text-lg tracking-wide">Mapache</span>
+            <span className="font-display text-lg font-semibold tracking-[0.12em] uppercase">Mapache</span>
           </a>
           <nav className="ml-auto flex items-center gap-1 text-sm">
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
