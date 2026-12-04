@@ -66,6 +66,8 @@ func InspectToken(ctx context.Context, raw string) *TokenInspection {
 	now := time.Now()
 	alg, _ := token.Header["alg"].(string)
 	kid, _ := token.Header["kid"].(string)
+	typ, _ := token.Header["typ"].(string)
+	result.Checks = append(result.Checks, Check{"Token type", typ == authtoken.Type, fmt.Sprintf("typ is %q, want %q", typ, authtoken.Type)})
 	result.Checks = append(result.Checks, Check{"Algorithm", alg == authtoken.Algorithm, fmt.Sprintf("alg is %q, want %q", alg, authtoken.Algorithm)})
 	result.Checks = append(result.Checks, signatureChecks(ctx, raw, kid)...)
 	result.Checks = append(result.Checks, claimChecks(claims, now)...)

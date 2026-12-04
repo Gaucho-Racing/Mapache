@@ -85,6 +85,11 @@ func TestAdminTokenInspector(t *testing.T) {
 	if page := inspect("Bearer " + s.AccessToken); !strings.Contains(page, "Valid: auth would accept") || !strings.Contains(page, s.SessionID) {
 		t.Error("valid token not reported as valid with its session")
 	}
+	header, claims, signature := splitJWT(t, s.AccessToken)
+	header["typ"] = "JWT"
+	if page := inspect(signJWT(t, header, claims, func([]byte) []byte { return signature })); !strings.Contains(page, "typ is &#34;JWT&#34;, want &#34;at&#43;jwt&#34;") {
+		t.Error("inspector does not flag a token without the at+jwt type")
+	}
 	tampered := s.AccessToken[:len(s.AccessToken)-4] + "AAAA"
 	if page := inspect(tampered); !strings.Contains(page, "Invalid: auth would reject") {
 		t.Error("tampered token not reported as invalid")

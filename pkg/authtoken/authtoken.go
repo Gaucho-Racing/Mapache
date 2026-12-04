@@ -5,6 +5,10 @@ package authtoken
 import "time"
 
 const (
+	// Type is the JWT typ header for access tokens (RFC 9068). Verifiers must
+	// require it so other tokens signed by the same key, like future OIDC ID
+	// tokens, can never be used as access tokens.
+	Type      = "at+jwt"
 	Algorithm = "EdDSA"
 	Issuer    = "mapache-auth"
 	Audience  = "mapache"

@@ -157,7 +157,7 @@ type session struct {
 	SessionID        string    `json:"session_id"`
 	AccessToken      string    `json:"access_token"`
 	TokenType        string    `json:"token_type"`
-	ExpiresAt        time.Time `json:"expires_at"`
+	ExpiresIn        int64     `json:"expires_in"`
 	RefreshToken     string    `json:"refresh_token"`
 	RefreshExpiresAt time.Time `json:"refresh_expires_at"`
 }

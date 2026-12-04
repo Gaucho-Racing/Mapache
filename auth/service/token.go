@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -18,6 +19,8 @@ import (
 )
 
 const AccessTTL = 15 * time.Minute
+
+var errWrongTokenType = errors.New("token is not an access token")
 
 var signingKey ed25519.PrivateKey
 var keyID string
@@ -62,7 +65,7 @@ func setSigningKey(key ed25519.PrivateKey) {
 	keyID = base64.RawURLEncoding.EncodeToString(sum[:8])
 }
 
-func IssueAccessToken(entityID string, entityType model.EntityType, sessionID string) (token string, jti string, expiresAt time.Time, err error) {
+func IssueAccessToken(entityID string, entityType model.EntityType, sessionID string) (token string, jti string, err error) {
 	issuedAt := time.Now().UTC().Truncate(time.Second)
 	jti = id.New(id.AccessToken)
 	claims := Claims{
@@ -80,17 +83,23 @@ func IssueAccessToken(entityID string, entityType model.EntityType, sessionID st
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	t.Header["kid"] = keyID
+	t.Header["typ"] = authtoken.Type
 	token, err = t.SignedString(signingKey)
 	if err != nil {
-		return "", "", time.Time{}, fmt.Errorf("sign access token: %w", err)
+		return "", "", fmt.Errorf("sign access token: %w", err)
 	}
-	return token, jti, claims.ExpiresAt.Time, nil
+	return token, jti, nil
 }
 
 func ValidateJWT(token string) (*Claims, error) {
 	var claims Claims
 	_, err := jwt.ParseWithClaims(token, &claims,
-		func(*jwt.Token) (any, error) { return signingKey.Public(), nil },
+		func(t *jwt.Token) (any, error) {
+			if typ, _ := t.Header["typ"].(string); typ != authtoken.Type {
+				return nil, errWrongTokenType
+			}
+			return signingKey.Public(), nil
+		},
 		jwt.WithValidMethods([]string{authtoken.Algorithm}),
 		jwt.WithIssuer(authtoken.Issuer),
 		jwt.WithAudience(authtoken.Audience),
