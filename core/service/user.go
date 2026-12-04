@@ -26,6 +26,9 @@ func GetProfile(entityID string) (*model.User, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get profile: %w", err)
 	}
+	if err := database.DB.Raw(`SELECT email FROM auth.entities WHERE id = ?`, entityID).Scan(&user.Email).Error; err != nil {
+		return nil, fmt.Errorf("get profile email: %w", err)
+	}
 	return &user, nil
 }
 

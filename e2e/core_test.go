@@ -120,14 +120,15 @@ func TestProfile(t *testing.T) {
 
 	var profile struct {
 		EntityID  string  `json:"entity_id"`
+		Email     string  `json:"email"`
 		FirstName string  `json:"first_name"`
 		LastName  string  `json:"last_name"`
 		AvatarURL *string `json:"avatar_url"`
 	}
 	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": " Alex ", "last_name": "Rivera"}, u.Token).
 		expect(t, http.StatusOK).decode(t, &profile)
-	if profile.EntityID != u.ID || profile.FirstName != "Alex" || profile.AvatarURL != nil {
-		t.Fatalf("profile = %+v, want trimmed names for %s and no avatar", profile, u.ID)
+	if profile.EntityID != u.ID || profile.Email != u.Email || profile.FirstName != "Alex" || profile.AvatarURL != nil {
+		t.Fatalf("profile = %+v, want %s with email %s, trimmed names and no avatar", profile, u.ID, u.Email)
 	}
 	call(t, http.MethodGet, "/api/core/users/@me", nil, u.Token).expect(t, http.StatusOK)
 
