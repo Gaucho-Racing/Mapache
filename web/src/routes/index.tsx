@@ -53,7 +53,7 @@ function Landing() {
 
       <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <a href="/" className="flex items-center gap-2 font-semibold">
-          <img src="/mapache.png" alt="" className="size-8" />
+          <img src="/mapache.png" alt="" className="h-7 w-auto" />
           Mapache
         </a>
         <nav className="flex items-center gap-1 text-sm">
