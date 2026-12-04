@@ -7,7 +7,7 @@
   },
   "overrides": [
     {
-      "files": ["src/routes/**", "src/lib/theme.tsx", "src/lib/design.tsx"],
+      "files": ["src/routes/**", "src/lib/theme.tsx"],
       "rules": { "react/only-export-components": "off" }
     },
     {

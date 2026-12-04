@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
-import { DesignProvider } from '@/lib/design'
 import { ThemeProvider } from '@/lib/theme'
 import '@/lib/fonts'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -23,11 +22,9 @@ declare module '@tanstack/react-router' {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <DesignProvider>
-        <TooltipProvider delayDuration={150}>
-          <RouterProvider router={router} />
-        </TooltipProvider>
-      </DesignProvider>
+      <TooltipProvider delayDuration={150}>
+        <RouterProvider router={router} />
+      </TooltipProvider>
     </ThemeProvider>
   </StrictMode>,
 )

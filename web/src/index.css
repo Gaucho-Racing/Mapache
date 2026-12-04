@@ -5,35 +5,43 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-app-sans);
-  --font-mono: var(--font-app-mono);
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --font-display: 'Chakra Petch', 'Geist Variable', ui-sans-serif, sans-serif;
+
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+
   --color-gr-pink: #e105a3;
   --color-gr-purple: #8412fc;
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-panel: var(--panel);
+  --color-panel-raised: var(--panel-raised);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--panel-raised);
+  --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--panel-raised);
+  --color-secondary-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--status-critical);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--border-strong);
+  --color-ring: var(--hud);
+  --color-hud: var(--hud);
+
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
@@ -42,43 +50,33 @@
   --color-status-warning: var(--status-warning);
   --color-status-serious: var(--status-serious);
   --color-status-critical: var(--status-critical);
+  --color-timing-best: var(--timing-best);
+  --color-timing-personal: var(--timing-personal);
+  --color-timing-slower: var(--timing-slower);
   --color-text-good: var(--text-good);
   --color-chart-grid: var(--chart-grid);
   --color-chart-axis: var(--chart-axis);
-  --color-chart-1: var(--series-1);
-  --color-chart-2: var(--series-2);
-  --color-chart-3: var(--series-3);
-  --color-chart-4: var(--series-4);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --radius: 0px;
+
+  /* Surfaces, back to front: page, panel, raised (popovers, inputs). */
+  --background: #eceef1;
+  --panel: #ffffff;
+  --panel-raised: #f6f7f9;
+  --foreground: #0b0c0f;
+  --muted: #eef0f3;
+  --muted-foreground: #5d6370;
+  --subtle-foreground: #8b919c;
+  --border: rgb(11 12 15 / 0.1);
+  --border-strong: rgb(11 12 15 / 0.18);
+  --primary: #0b0c0f;
+  --primary-foreground: #ffffff;
+  /* The single HUD accent: active states, focus, corner ticks. Brand magenta. */
+  --hud: #c8048f;
+  --grid-line: rgb(11 12 15 / 0.05);
+
   /* Chart series: categorical, assigned in this order and never cycled. */
   --series-1: #257de0;
   --series-2: #f47230;
@@ -89,9 +87,13 @@
   --status-warning: #fbb315;
   --status-serious: #f18a59;
   --status-critical: #dc3c3d;
+  /* Motorsport timing convention: fastest overall, personal best, slower. */
+  --timing-best: #8412fc;
+  --timing-personal: #0a9a20;
+  --timing-slower: #c98a00;
   --text-good: #006c10;
-  --chart-grid: #e7e7e7;
-  --chart-axis: #c2c2c2;
+  --chart-grid: rgb(11 12 15 / 0.07);
+  --chart-axis: rgb(11 12 15 / 0.22);
   /* Sequential magnitude ramp, low to high. */
   --seq-1: #cce3fd;
   --seq-2: #9dc8f7;
@@ -100,42 +102,33 @@
   --seq-5: #2370cd;
   --seq-6: #1757ac;
   --seq-7: #0e3d7e;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #8412fc;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
 }
 
 .dark {
-  --background: oklch(0 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: #050506;
+  --panel: #0c0d10;
+  --panel-raised: #14161b;
+  --foreground: #f2f3f5;
+  --muted: #181a20;
+  --muted-foreground: #8d93a0;
+  --subtle-foreground: #5b616d;
+  --border: rgb(255 255 255 / 0.07);
+  --border-strong: rgb(255 255 255 / 0.14);
+  --primary: #f2f3f5;
+  --primary-foreground: #050506;
+  --hud: #ff2bb8;
+  --grid-line: rgb(255 255 255 / 0.035);
+
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
   --series-4: #d28e05;
+  --timing-best: #b26bff;
+  --timing-personal: #3ad35a;
+  --timing-slower: #f5c02e;
   --text-good: #53c556;
-  --chart-grid: #303030;
-  --chart-axis: #474747;
+  --chart-grid: rgb(255 255 255 / 0.06);
+  --chart-axis: rgb(255 255 255 / 0.18);
   --seq-1: #0e3d7e;
   --seq-2: #1757ac;
   --seq-3: #2370cd;
@@ -143,14 +136,6 @@
   --seq-5: #6aabf1;
   --seq-6: #9dc8f7;
   --seq-7: #cce3fd;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: #a855f7;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
@@ -158,49 +143,53 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased;
   }
 }
+
+/* Engineering-paper grid behind the whole app. */
+@utility bg-grid {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* HUD frame: accent ticks on two opposite corners of a bordered element. */
+@utility hud-corners {
+  position: relative;
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    border-color: var(--hud);
+  }
+  &::before {
+    top: -1px;
+    left: -1px;
+    border-top-width: 2px;
+    border-left-width: 2px;
+  }
+  &::after {
+    right: -1px;
+    bottom: -1px;
+    border-right-width: 2px;
+    border-bottom-width: 2px;
+  }
+}
+
+/* Livery stripes for accent bands. */
+@utility bg-stripes {
+  background-image: repeating-linear-gradient(-45deg, currentColor 0 2px, transparent 2px 9px);
+}
+
 @utility text-brand {
   @apply bg-linear-to-r from-gr-pink to-gr-purple bg-clip-text text-transparent;
 }
 
-:root {
-  --font-preview-system: ui-sans-serif, system-ui, sans-serif;
-  --font-preview-geist: 'Geist Variable';
-  --font-preview-inter: 'Inter Variable';
-  --font-preview-plex: 'IBM Plex Sans Variable';
-  --font-preview-barlow: 'Barlow';
-  --font-preview-titillium: 'Titillium Web';
-  --font-preview-space: 'Space Grotesk Variable';
-  --font-app-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-app-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-:root[data-font='geist'] {
-  --font-app-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-app-mono: 'Geist Mono Variable', ui-monospace, monospace;
-}
-:root[data-font='inter'] {
-  --font-app-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-app-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-}
-:root[data-font='plex'] {
-  --font-app-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-app-mono: 'IBM Plex Mono', ui-monospace, monospace;
-}
-:root[data-font='barlow'] {
-  --font-app-sans: 'Barlow', ui-sans-serif, system-ui, sans-serif;
-  --font-app-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-}
-:root[data-font='titillium'] {
-  --font-app-sans: 'Titillium Web', ui-sans-serif, system-ui, sans-serif;
-  --font-app-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-}
-:root[data-font='space'] {
-  --font-app-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-app-mono: 'Space Mono', ui-monospace, monospace;
-}
-
-:root[data-corners='square'] {
-  --radius: 0px;
+@utility label-mono {
+  @apply font-mono text-[10.5px] font-medium tracking-[0.14em] text-muted-foreground uppercase;
 }

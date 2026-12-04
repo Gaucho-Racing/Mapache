@@ -43,12 +43,6 @@ export function lastSeconds<T>(values: T[], seconds: number) {
   return values.slice(-seconds * HZ)
 }
 
-export type Lap = { lap: number; seconds: number }
-
-export const laps: Lap[] = [79.8, 78.4, 77.9, 78.6, 77.2, 77.6, 78.9, 77.4, 77.8, 78.1, 77.5, 77.9, 78.3].map(
-  (seconds, i) => ({ lap: i + 1, seconds }),
-)
-
 export const cellSegments = 6
 export const cellsPerSegment = 16
 
@@ -62,53 +56,6 @@ export const cellTemps = Array.from({ length: cellSegments * cellsPerSegment }, 
 })
 
 export const maxCellTemp = Math.max(...cellTemps)
-
-const trend = (from: number, to: number, jitter: number) =>
-  Array.from({ length: 24 }, (_, i) => from + ((to - from) * i) / 23 + noise(jitter))
-
-export type Stat = {
-  label: string
-  value: string
-  unit: string
-  delta: string
-  deltaGood: boolean
-  trend: number[]
-}
-
-export const stats: Stat[] = [
-  {
-    label: 'Speed',
-    value: speed[speed.length - 1].toFixed(1),
-    unit: 'mph',
-    delta: '+2.4 vs last lap avg',
-    deltaGood: true,
-    trend: speed.slice(-48).filter((_, i) => i % 2 === 0),
-  },
-  {
-    label: 'Pack state of charge',
-    value: '68',
-    unit: '%',
-    delta: '−12% this session',
-    deltaGood: false,
-    trend: trend(80, 68, 0.3),
-  },
-  {
-    label: 'Max cell temp',
-    value: maxCellTemp.toFixed(1),
-    unit: '°C',
-    delta: '+3.1 °C this session',
-    deltaGood: false,
-    trend: [...trend(38, maxCellTemp, 0.25).slice(0, -1), maxCellTemp],
-  },
-  {
-    label: 'Motor power',
-    value: '42.6',
-    unit: 'kW',
-    delta: 'Peak 71.3 kW',
-    deltaGood: true,
-    trend: trend(30, 42.6, 6),
-  },
-]
 
 export type Severity = 'critical' | 'serious' | 'warning' | 'good'
 
@@ -178,3 +125,98 @@ export const sessions: SessionRow[] = [
     date: 'Nov 29',
   },
 ]
+
+export type TimingClass = 'best' | 'personal' | 'slower'
+
+export const live = {
+  vehicle: 'GR26',
+  session: 'Endurance practice',
+  driver: 'A. Rivera',
+  lap: 24,
+  lastLap: '1:17.9',
+  bestLap: '1:17.2',
+  delta: -0.31,
+  rpm: 5240,
+  maxRpm: 6500,
+  gear: 3,
+  motorTemp: 68.4,
+  inverterTemp: 52.1,
+  packVoltage: 512.6,
+  packCurrent: -84.2,
+  soc: 68,
+  linkQuality: 4,
+  latencyMs: 112,
+}
+
+export const sectors: { label: string; time: string; timing: TimingClass | null }[] = [
+  { label: 'S1', time: '24.81', timing: 'best' },
+  { label: 'S2', time: '26.12', timing: 'personal' },
+  { label: 'S3', time: '—', timing: null },
+]
+
+export type LapRow = { lap: number; time: string; sectors: [string, TimingClass][]; timing: TimingClass }
+
+export const lapTable: LapRow[] = [
+  {
+    lap: 23,
+    time: '1:17.9',
+    timing: 'slower',
+    sectors: [
+      ['24.92', 'personal'],
+      ['26.31', 'slower'],
+      ['26.67', 'slower'],
+    ],
+  },
+  {
+    lap: 22,
+    time: '1:17.5',
+    timing: 'personal',
+    sectors: [
+      ['25.04', 'slower'],
+      ['26.18', 'personal'],
+      ['26.28', 'personal'],
+    ],
+  },
+  {
+    lap: 21,
+    time: '1:18.3',
+    timing: 'slower',
+    sectors: [
+      ['25.31', 'slower'],
+      ['26.40', 'slower'],
+      ['26.59', 'slower'],
+    ],
+  },
+  {
+    lap: 20,
+    time: '1:17.2',
+    timing: 'best',
+    sectors: [
+      ['24.88', 'best'],
+      ['26.09', 'best'],
+      ['26.23', 'best'],
+    ],
+  },
+  {
+    lap: 19,
+    time: '1:17.8',
+    timing: 'slower',
+    sectors: [
+      ['25.10', 'slower'],
+      ['26.22', 'personal'],
+      ['26.48', 'slower'],
+    ],
+  },
+]
+
+// Recent lateral/longitudinal acceleration samples (g), newest last.
+export const gTrace = Array.from({ length: 60 }, (_, i) => {
+  const t = SESSION_ELAPSED_SECONDS - 30 + i * 0.5
+  const accel = (smoothSpeed(t + 0.5) - smoothSpeed(t)) * HZ
+  return {
+    lat: 1.25 * Math.sin((t / LAP_SECONDS) * Math.PI * 6 + 0.9) + noise(0.08),
+    long: Math.max(-1.4, Math.min(0.7, accel * 0.09)) + noise(0.05),
+  }
+})
+
+export const power = { drive: 42.6, regen: 8.1, peak: 71.3, perLap: 0.41 }

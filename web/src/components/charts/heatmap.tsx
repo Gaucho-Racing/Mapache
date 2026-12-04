@@ -23,7 +23,7 @@ export function Heatmap({ values, rows, columns, domain, rowLabel, cellLabel, fo
       <div className="grid gap-[2px]" style={{ gridTemplateColumns: `auto repeat(${columns}, minmax(0, 1fr))` }}>
         {Array.from({ length: rows }, (_, row) => (
           <div key={row} className="contents">
-            <div className="pr-2 text-[11px] leading-5 text-muted-foreground">{rowLabel(row)}</div>
+            <div className="pr-3 label-mono leading-7">{rowLabel(row)}</div>
             {Array.from({ length: columns }, (_, column) => {
               const v = values[row * columns + column]
               return (
@@ -32,7 +32,7 @@ export function Heatmap({ values, rows, columns, domain, rowLabel, cellLabel, fo
                     <button
                       type="button"
                       aria-label={`${cellLabel(row, column)}: ${format(v)}`}
-                      className="h-5 rounded-sm outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+                      className="h-7 rounded-sm outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
                       style={{ background: `var(--seq-${step(v, domain)})` }}
                     />
                   </TooltipTrigger>

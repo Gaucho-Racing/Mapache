@@ -1,6 +1,5 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router'
-import { AppSidebar } from '@/components/app/app-sidebar'
-import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+import { Rail } from '@/components/hud/rail'
 
 export const Route = createFileRoute('/_app')({
   component: AppLayout,
@@ -8,11 +7,11 @@ export const Route = createFileRoute('/_app')({
 
 function AppLayout() {
   return (
-    <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset>
+    <div className="flex min-h-svh bg-grid">
+      <Rail />
+      <div className="min-w-0 flex-1">
         <Outlet />
-      </SidebarInset>
-    </SidebarProvider>
+      </div>
+    </div>
   )
 }
