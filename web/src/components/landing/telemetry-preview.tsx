@@ -15,7 +15,7 @@ const traces: Trace[] = [
   {
     label: 'Speed',
     unit: 'mph',
-    color: 'var(--color-gr-pink)',
+    color: 'var(--series-1)',
     min: 0,
     max: 70,
     sample: (t) => 38 + 22 * Math.sin(t * 9) + 6 * Math.sin(t * 31),
@@ -23,7 +23,7 @@ const traces: Trace[] = [
   {
     label: 'Motor temp',
     unit: '°C',
-    color: 'var(--color-gr-purple)',
+    color: 'var(--series-2)',
     min: 40,
     max: 90,
     sample: (t) => 52 + 24 * t + 3 * Math.sin(t * 23),
@@ -31,7 +31,7 @@ const traces: Trace[] = [
   {
     label: 'Pack SoC',
     unit: '%',
-    color: 'oklch(0.75 0.15 200)',
+    color: 'var(--series-3)',
     min: 0,
     max: 100,
     sample: (t) => 94 - 31 * t - 1.5 * Math.sin(t * 17),

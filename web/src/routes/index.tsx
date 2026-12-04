@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { Activity, ArrowUpRight, Database, Flag, LayoutDashboard, Search, Users, type LucideIcon } from 'lucide-react'
 import { TelemetryPreview } from '@/components/landing/telemetry-preview'
 import { Button } from '@/components/ui/button'
@@ -59,6 +59,9 @@ function Landing() {
         <nav className="flex items-center gap-1 text-sm">
           <Button asChild variant="ghost" size="sm">
             <a href="#features">Features</a>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/dashboard">Dashboard preview</Link>
           </Button>
           <Button asChild variant="ghost" size="sm">
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">

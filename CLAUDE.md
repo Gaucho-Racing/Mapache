@@ -36,6 +36,18 @@ Services never include their gateway mount in their own routes. Admin's routes l
 - **Revocation** always sets `revoked_at` + `revoked_reason` (`logout`, `reuse`, `password_change`, `disabled`, `admin`) and writes exactly one `session_revoked` auth event. Route any new revocation path through the same pattern.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
 
+## Web design language
+
+The dashboard mockup at `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is the reference for how app pages look. Tokens live in `web/src/index.css`.
+
+- **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
+- **Brand vs data:** the GR pink→purple gradient (`gr-pink`, `gr-purple`) is for brand moments only (logo tile, primary marketing CTA, `text-brand`). It is never a chart series or status color.
+- **Chart series:** `series-1` to `series-4`, always assigned in that order and never cycled. Past four series, fold into "Other" or split the chart. The palette is validated for color-vision deficiency in both themes; re-validate if it changes.
+- **Status:** `status-good`, `status-warning`, `status-serious`, `status-critical` are reserved for state, and always ship with an icon and a text label (`components/dashboard/status.tsx`).
+- **Magnitude:** heatmaps use the single-hue sequential ramp `--seq-1` (low) to `--seq-7` (high).
+- **Charts** (`components/charts/`): one y-axis per chart (different units means separate charts); 2px lines; hairline gridlines in `chart-grid`; bars at most 24px wide with 4px rounded tops, growing from zero; a legend whenever there are two or more series; a crosshair readout on line charts and per-mark tooltips on bars and cells. Text uses text colors, never the series color.
+- **Layout:** app pages live under the `_app` layout route (sidebar plus inset). Filters sit in one row above the content they scope. Content goes in shadcn `Card`s; numbers that align in columns use `tabular-nums`.
+
 ## Database and migrations
 
 - Postgres 17 with gorm + pgx. Never use `AutoMigrate`. Schema changes are always a new goose migration in `migrator/`, with the matching `pkg/model` struct updated in the same change.

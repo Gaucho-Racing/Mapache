@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/favicon.png" />
@@ -7,6 +7,15 @@
     <meta name="description" content="Gaucho Racing's telemetry and data analytics platform." />
     <meta name="theme-color" content="#000000" />
     <title>Mapache</title>
+    <script>
+      try {
+        const theme = localStorage.getItem('mapache-theme') ?? 'dark'
+        const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+      } catch {
+        document.documentElement.classList.add('dark')
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
