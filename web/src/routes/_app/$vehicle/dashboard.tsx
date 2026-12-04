@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Check, ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { ThemeToggle } from '@/components/app/theme-toggle'
+import { PageHeader } from '@/components/app/page-header'
 import { Heatmap } from '@/components/charts/heatmap'
 import { LineChart } from '@/components/charts/line-chart'
 import { formatClock } from '@/components/charts/scale'
@@ -23,20 +23,19 @@ import {
   speed,
   throttle,
   time,
-  type SessionRow,
 } from '@/components/dashboard/mock-data'
-import { LiveDot, StatusIcon, StatusLabel } from '@/components/dashboard/status'
+import { SessionStatus, StatusIcon, StatusLabel } from '@/components/dashboard/status'
 import { TrackMap } from '@/components/dashboard/track-map'
 import { PedalBar, Readout, SegmentMeter, ShiftLights, TractionCircle } from '@/components/hud/instruments'
 import { Panel } from '@/components/hud/panel'
+import { Stat, StatGrid } from '@/components/hud/stat'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Separator } from '@/components/ui/separator'
-import { SidebarTrigger } from '@/components/ui/sidebar'
+import { useVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 
-export const Route = createFileRoute('/_app/dashboard')({
+export const Route = createFileRoute('/_app/$vehicle/dashboard')({
   component: Dashboard,
 })
 
@@ -104,11 +103,11 @@ function Dashboard() {
                       <Readout label="Yaw" value="18.2" unit="deg/s" size="sm" />
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
+                  <StatGrid className="grid-cols-3">
                     <Stat label="Motor" value={live.rpm.toLocaleString()} unit="rpm" />
                     <Stat label="Motor temp" value={live.motorTemp.toFixed(1)} unit="°C" />
                     <Stat label="Inverter" value={live.inverterTemp.toFixed(1)} unit="°C" />
-                  </div>
+                  </StatGrid>
                 </div>
                 <div className="flex gap-3">
                   <PedalBar label="Thr" value={throttle[throttle.length - 1]} color="var(--series-1)" />
@@ -123,7 +122,7 @@ function Dashboard() {
               <div className="min-h-44 flex-1">
                 <TrackMap progress={0.52} sectors={sectors.map((s) => s.timing)} />
               </div>
-              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
+              <StatGrid className="grid-cols-3">
                 {sectors.map((s) => (
                   <div key={s.label} className="space-y-1.5 bg-panel px-3 py-2">
                     <div className="text-xs text-muted-foreground">{s.label}</div>
@@ -131,7 +130,7 @@ function Dashboard() {
                     <TimingBar timing={s.timing} />
                   </div>
                 ))}
-              </div>
+              </StatGrid>
             </div>
           </Panel>
 
@@ -146,7 +145,7 @@ function Dashboard() {
                   <span>100</span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border">
+              <StatGrid className="grid-cols-2">
                 <Stat label="Pack" value={live.packVoltage.toFixed(1)} unit="V" />
                 <Stat label="Current" value={live.packCurrent.toFixed(1)} unit="A" />
                 <Stat label="Drive" value={power.drive.toFixed(1)} unit="kW" />
@@ -155,7 +154,7 @@ function Dashboard() {
                 <Stat label="Per lap" value={power.perLap.toFixed(2)} unit="kWh" />
                 <Stat label="Max cell" value={maxCellTemp.toFixed(1)} unit="°C" />
                 <Stat label="Est. laps" value="11" />
-              </div>
+              </StatGrid>
             </div>
           </Panel>
         </div>
@@ -328,37 +327,26 @@ function Dashboard() {
 }
 
 function TimingStrip() {
+  const vehicle = useVehicle()
+
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-      <nav className="flex items-center gap-1.5 text-sm">
-        <span className="text-muted-foreground">{live.vehicle}</span>
-        <span className="text-muted-foreground">/</span>
-        <span className="font-medium">Dashboard</span>
-      </nav>
-      <span className="ml-2 hidden items-center gap-1.5 rounded-full bg-status-good/12 px-2 py-0.5 text-xs font-medium text-status-good sm:flex">
-        <LiveDot className="size-1.5" />
-        Live
-      </span>
-      <div className="ml-auto flex items-center gap-1">
-        <div className="hidden items-stretch divide-x rounded-lg border bg-panel lg:flex">
-          <StripCell label="Lap">{live.lap}</StripCell>
-          <StripCell label="Last">{live.lastLap}</StripCell>
-          <StripCell label="Best">
-            <TimingValue value={live.bestLap} timing="best" />
-          </StripCell>
-          <StripCell label="Delta">
-            <span className={live.delta < 0 ? 'text-timing-personal' : 'text-timing-slower'}>
-              {live.delta < 0 ? '−' : '+'}
-              {Math.abs(live.delta).toFixed(2)}
-            </span>
-          </StripCell>
-          <StripCell label="Elapsed">{formatClock(SESSION_ELAPSED_SECONDS)}</StripCell>
-        </div>
-        <ThemeToggle />
+    <PageHeader title="Dashboard" scope="vehicle">
+      <div className="hidden items-stretch divide-x rounded-lg border bg-panel lg:flex">
+        <StripCell label="Lap">{live.lap}</StripCell>
+        <StripCell label="Last">{live.lastLap}</StripCell>
+        <StripCell label="Best">
+          <TimingValue value={live.bestLap} timing="best" />
+        </StripCell>
+        <StripCell label="Delta">
+          <span className={live.delta < 0 ? 'text-timing-personal' : 'text-timing-slower'}>
+            {live.delta < 0 ? '−' : '+'}
+            {Math.abs(live.delta).toFixed(2)}
+          </span>
+        </StripCell>
+        <StripCell label="Elapsed">{formatClock(SESSION_ELAPSED_SECONDS)}</StripCell>
       </div>
-    </header>
+      {vehicle.status !== 'live' && <span className="text-xs text-muted-foreground">Showing last session</span>}
+    </PageHeader>
   )
 }
 
@@ -371,18 +359,6 @@ function StripCell({ label, children }: { label: string; children: ReactNode }) 
   )
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
-  return (
-    <div className="bg-panel px-3 py-2.5">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="font-display text-xl font-semibold tabular-nums">
-        {value}
-        {unit && <span className="ml-1 font-mono text-[10px] font-normal text-muted-foreground">{unit}</span>}
-      </div>
-    </div>
-  )
-}
-
 function Legend({ className, children }: { className: string; children: ReactNode }) {
   return (
     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -390,24 +366,4 @@ function Legend({ className, children }: { className: string; children: ReactNod
       {children}
     </span>
   )
-}
-
-function SessionStatus({ status }: { status: SessionRow['status'] }) {
-  if (status === 'live') {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-widest text-status-good uppercase">
-        <LiveDot className="size-1.5" />
-        Live
-      </span>
-    )
-  }
-  if (status === 'aborted') {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-widest uppercase">
-        <StatusIcon severity="warning" className="size-3.5" />
-        Aborted
-      </span>
-    )
-  }
-  return <span className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">Complete</span>
 }

@@ -51,7 +51,8 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 - **Magnitude:** heatmaps use the single-hue sequential ramp `--seq-1` (low) to `--seq-7` (high).
 - **Charts** (`components/charts/`): one y-axis per chart, stacking charts that share an x axis with a synced crosshair (`hover`/`onHover`); 2px lines; hairline gridlines; a legend whenever there are two or more series; hover readouts. Text never uses the series color.
 - **Instruments** (`components/hud/instruments.tsx`): shift lights, pedal bars, segment meters, traction circle and readouts. Reuse them rather than restyling ad hoc.
-- **Layout:** app pages live under the `_app` layout (collapsible shadcn sidebar plus inset). A page header holds the sidebar trigger, breadcrumb, live state and the key timing values; then one row of filters above the content they scope.
+- **Layout:** app pages live under the `_app` layout (collapsible shadcn sidebar plus inset). Every page starts with `components/app/page-header.tsx` (sidebar trigger, breadcrumb, page actions); then one row of filters above the content they scope.
+- **Vehicle scope:** pages about one car live under `/$vehicle/…` (dashboard, live, sessions, signals, queries) and read it with `useVehicle()`; org pages (`/vehicles`, `/settings`) are unprefixed. The breadcrumb's vehicle switcher keeps you on the same page, so never hold the vehicle in local state.
 
 ## Database and migrations
 

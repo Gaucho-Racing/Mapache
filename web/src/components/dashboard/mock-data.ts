@@ -74,7 +74,7 @@ export type SessionRow = {
   laps: number
   duration: string
   best: string
-  status: 'live' | 'complete' | 'aborted'
+  status: 'live' | 'processing' | 'complete' | 'aborted'
   date: string
 }
 

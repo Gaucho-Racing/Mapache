@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 const STEPS = 7
@@ -10,6 +11,10 @@ type HeatmapProps = {
   rowLabel: (row: number) => string
   cellLabel: (row: number, column: number) => string
   format: (v: number) => string
+  cellClassName?: string
+  rowLabelClassName?: string
+  // Values at or below the domain minimum render as an empty cell instead of the lowest step.
+  emptyAtMin?: boolean
 }
 
 function step(v: number, [min, max]: [number, number]) {
@@ -17,23 +22,41 @@ function step(v: number, [min, max]: [number, number]) {
   return Math.min(STEPS, Math.max(1, Math.ceil(ratio * STEPS)))
 }
 
-export function Heatmap({ values, rows, columns, domain, rowLabel, cellLabel, format }: HeatmapProps) {
+export function Heatmap({
+  values,
+  rows,
+  columns,
+  domain,
+  rowLabel,
+  cellLabel,
+  format,
+  cellClassName = 'h-7',
+  rowLabelClassName = 'leading-7',
+  emptyAtMin = false,
+}: HeatmapProps) {
   return (
     <div className="space-y-3">
       <div className="grid gap-[2px]" style={{ gridTemplateColumns: `auto repeat(${columns}, minmax(0, 1fr))` }}>
         {Array.from({ length: rows }, (_, row) => (
           <div key={row} className="contents">
-            <div className="pr-3 font-mono text-[11px] leading-7 text-muted-foreground">{rowLabel(row)}</div>
+            <div className={cn('pr-3 font-mono text-[11px] text-muted-foreground', rowLabelClassName)}>
+              {rowLabel(row)}
+            </div>
             {Array.from({ length: columns }, (_, column) => {
               const v = values[row * columns + column]
+              const empty = emptyAtMin && v <= domain[0]
               return (
                 <Tooltip key={column}>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
                       aria-label={`${cellLabel(row, column)}: ${format(v)}`}
-                      className="h-7 rounded-sm outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
-                      style={{ background: `var(--seq-${step(v, domain)})` }}
+                      className={cn(
+                        'rounded-sm outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring',
+                        empty && 'bg-muted',
+                        cellClassName,
+                      )}
+                      style={empty ? undefined : { background: `var(--seq-${step(v, domain)})` }}
                     />
                   </TooltipTrigger>
                   <TooltipContent>

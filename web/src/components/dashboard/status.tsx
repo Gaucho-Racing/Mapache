@@ -1,6 +1,6 @@
-import { CircleCheck, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleCheck, LoaderCircle, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { Severity } from './mock-data'
+import type { SessionRow, Severity } from './mock-data'
 
 const severities: Record<Severity, { label: string; icon: LucideIcon; className: string }> = {
   critical: { label: 'Critical', icon: OctagonAlert, className: 'text-status-critical' },
@@ -25,4 +25,32 @@ export function LiveDot({ className }: { className?: string }) {
       <span className="relative inline-flex size-2 rounded-full bg-status-good" />
     </span>
   )
+}
+
+export function SessionStatus({ status }: { status: SessionRow['status'] }) {
+  if (status === 'live') {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-widest text-status-good uppercase">
+        <LiveDot className="size-1.5" />
+        Live
+      </span>
+    )
+  }
+  if (status === 'aborted') {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-widest uppercase">
+        <StatusIcon severity="warning" className="size-3.5" />
+        Aborted
+      </span>
+    )
+  }
+  if (status === 'processing') {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
+        <LoaderCircle className="size-3.5 animate-spin" />
+        Processing
+      </span>
+    )
+  }
+  return <span className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">Complete</span>
 }

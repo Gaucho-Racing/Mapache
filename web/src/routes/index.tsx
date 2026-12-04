@@ -4,6 +4,7 @@ import { ThemeToggle } from '@/components/app/theme-toggle'
 import { LineChart } from '@/components/charts/line-chart'
 import { lastSeconds, live, sectors, speed, time } from '@/components/dashboard/mock-data'
 import { LiveDot } from '@/components/dashboard/status'
+import { defaultVehicle } from '@/mocks/vehicles'
 import { Readout, ShiftLights } from '@/components/hud/instruments'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
@@ -59,7 +60,7 @@ function Landing() {
             </Button>
             <ThemeToggle />
             <Button asChild size="sm" className="ml-1">
-              <Link to="/dashboard">
+              <Link to="/$vehicle/dashboard" params={{ vehicle: defaultVehicle.id }}>
                 Dashboard <ArrowRight />
               </Link>
             </Button>
@@ -88,7 +89,7 @@ function Landing() {
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button asChild size="lg">
-                  <Link to="/dashboard">
+                  <Link to="/$vehicle/dashboard" params={{ vehicle: defaultVehicle.id }}>
                     Open dashboard <ArrowRight />
                   </Link>
                 </Button>

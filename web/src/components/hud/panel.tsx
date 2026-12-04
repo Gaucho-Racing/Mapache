@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 type PanelProps = {
+  id?: string
   title: string
   channel?: string
   meta?: ReactNode
@@ -11,9 +12,9 @@ type PanelProps = {
   children: ReactNode
 }
 
-export function Panel({ title, channel, meta, actions, className, bodyClassName, children }: PanelProps) {
+export function Panel({ id, title, channel, meta, actions, className, bodyClassName, children }: PanelProps) {
   return (
-    <section className={cn('flex flex-col overflow-hidden rounded-xl border bg-panel shadow-xs', className)}>
+    <section id={id} className={cn('flex flex-col overflow-hidden rounded-xl border bg-panel shadow-xs', className)}>
       <header className="flex h-11 shrink-0 items-center gap-2.5 px-4">
         <h2 className="text-sm font-semibold">{title}</h2>
         {channel && <span className="font-mono text-[11px] text-subtle-foreground">{channel}</span>}

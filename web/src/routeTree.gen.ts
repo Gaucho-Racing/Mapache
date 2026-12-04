@@ -11,7 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
-import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppVehicleRouteImport } from './routes/_app/$vehicle'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppVehiclesRouteImport } from './routes/_app/vehicles'
+import { Route as AppVehicleIndexRouteImport } from './routes/_app/$vehicle/index'
+import { Route as AppVehicleDashboardRouteImport } from './routes/_app/$vehicle/dashboard'
+import { Route as AppVehicleLiveRouteImport } from './routes/_app/$vehicle/live'
+import { Route as AppVehicleQueriesRouteImport } from './routes/_app/$vehicle/queries'
+import { Route as AppVehicleSessionsRouteImport } from './routes/_app/$vehicle/sessions'
+import { Route as AppVehicleSignalsRouteImport } from './routes/_app/$vehicle/signals'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,32 +30,126 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppDashboardRoute = AppDashboardRouteImport.update({
+const AppVehicleRoute = AppVehicleRouteImport.update({
+  id: '/$vehicle',
+  path: '/$vehicle',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVehiclesRoute = AppVehiclesRouteImport.update({
+  id: '/vehicles',
+  path: '/vehicles',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVehicleIndexRoute = AppVehicleIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppVehicleRoute,
+} as any)
+const AppVehicleDashboardRoute = AppVehicleDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => AppRoute,
+  getParentRoute: () => AppVehicleRoute,
+} as any)
+const AppVehicleLiveRoute = AppVehicleLiveRouteImport.update({
+  id: '/live',
+  path: '/live',
+  getParentRoute: () => AppVehicleRoute,
+} as any)
+const AppVehicleQueriesRoute = AppVehicleQueriesRouteImport.update({
+  id: '/queries',
+  path: '/queries',
+  getParentRoute: () => AppVehicleRoute,
+} as any)
+const AppVehicleSessionsRoute = AppVehicleSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => AppVehicleRoute,
+} as any)
+const AppVehicleSignalsRoute = AppVehicleSignalsRouteImport.update({
+  id: '/signals',
+  path: '/signals',
+  getParentRoute: () => AppVehicleRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/dashboard': typeof AppDashboardRoute
+  '/$vehicle': typeof AppVehicleRouteWithChildren
+  '/settings': typeof AppSettingsRoute
+  '/vehicles': typeof AppVehiclesRoute
+  '/$vehicle/dashboard': typeof AppVehicleDashboardRoute
+  '/$vehicle/live': typeof AppVehicleLiveRoute
+  '/$vehicle/queries': typeof AppVehicleQueriesRoute
+  '/$vehicle/sessions': typeof AppVehicleSessionsRoute
+  '/$vehicle/signals': typeof AppVehicleSignalsRoute
+  '/$vehicle/': typeof AppVehicleIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/dashboard': typeof AppDashboardRoute
+  '/settings': typeof AppSettingsRoute
+  '/vehicles': typeof AppVehiclesRoute
+  '/$vehicle/dashboard': typeof AppVehicleDashboardRoute
+  '/$vehicle/live': typeof AppVehicleLiveRoute
+  '/$vehicle/queries': typeof AppVehicleQueriesRoute
+  '/$vehicle/sessions': typeof AppVehicleSessionsRoute
+  '/$vehicle/signals': typeof AppVehicleSignalsRoute
+  '/$vehicle': typeof AppVehicleIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
-  '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/$vehicle': typeof AppVehicleRouteWithChildren
+  '/_app/settings': typeof AppSettingsRoute
+  '/_app/vehicles': typeof AppVehiclesRoute
+  '/_app/$vehicle/dashboard': typeof AppVehicleDashboardRoute
+  '/_app/$vehicle/live': typeof AppVehicleLiveRoute
+  '/_app/$vehicle/queries': typeof AppVehicleQueriesRoute
+  '/_app/$vehicle/sessions': typeof AppVehicleSessionsRoute
+  '/_app/$vehicle/signals': typeof AppVehicleSignalsRoute
+  '/_app/$vehicle/': typeof AppVehicleIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dashboard'
+  fullPaths:
+    | '/'
+    | '/$vehicle'
+    | '/settings'
+    | '/vehicles'
+    | '/$vehicle/dashboard'
+    | '/$vehicle/live'
+    | '/$vehicle/queries'
+    | '/$vehicle/sessions'
+    | '/$vehicle/signals'
+    | '/$vehicle/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard'
-  id: '__root__' | '/' | '/_app' | '/_app/dashboard'
+  to:
+    | '/'
+    | '/settings'
+    | '/vehicles'
+    | '/$vehicle/dashboard'
+    | '/$vehicle/live'
+    | '/$vehicle/queries'
+    | '/$vehicle/sessions'
+    | '/$vehicle/signals'
+    | '/$vehicle'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/_app/$vehicle'
+    | '/_app/settings'
+    | '/_app/vehicles'
+    | '/_app/$vehicle/dashboard'
+    | '/_app/$vehicle/live'
+    | '/_app/$vehicle/queries'
+    | '/_app/$vehicle/sessions'
+    | '/_app/$vehicle/signals'
+    | '/_app/$vehicle/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -71,22 +173,104 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/dashboard': {
-      id: '/_app/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AppDashboardRouteImport
+    '/_app/$vehicle': {
+      id: '/_app/$vehicle'
+      path: '/$vehicle'
+      fullPath: '/$vehicle'
+      preLoaderRoute: typeof AppVehicleRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/vehicles': {
+      id: '/_app/vehicles'
+      path: '/vehicles'
+      fullPath: '/vehicles'
+      preLoaderRoute: typeof AppVehiclesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/$vehicle/': {
+      id: '/_app/$vehicle/'
+      path: '/'
+      fullPath: '/$vehicle/'
+      preLoaderRoute: typeof AppVehicleIndexRouteImport
+      parentRoute: typeof AppVehicleRoute
+    }
+    '/_app/$vehicle/dashboard': {
+      id: '/_app/$vehicle/dashboard'
+      path: '/dashboard'
+      fullPath: '/$vehicle/dashboard'
+      preLoaderRoute: typeof AppVehicleDashboardRouteImport
+      parentRoute: typeof AppVehicleRoute
+    }
+    '/_app/$vehicle/live': {
+      id: '/_app/$vehicle/live'
+      path: '/live'
+      fullPath: '/$vehicle/live'
+      preLoaderRoute: typeof AppVehicleLiveRouteImport
+      parentRoute: typeof AppVehicleRoute
+    }
+    '/_app/$vehicle/queries': {
+      id: '/_app/$vehicle/queries'
+      path: '/queries'
+      fullPath: '/$vehicle/queries'
+      preLoaderRoute: typeof AppVehicleQueriesRouteImport
+      parentRoute: typeof AppVehicleRoute
+    }
+    '/_app/$vehicle/sessions': {
+      id: '/_app/$vehicle/sessions'
+      path: '/sessions'
+      fullPath: '/$vehicle/sessions'
+      preLoaderRoute: typeof AppVehicleSessionsRouteImport
+      parentRoute: typeof AppVehicleRoute
+    }
+    '/_app/$vehicle/signals': {
+      id: '/_app/$vehicle/signals'
+      path: '/signals'
+      fullPath: '/$vehicle/signals'
+      preLoaderRoute: typeof AppVehicleSignalsRouteImport
+      parentRoute: typeof AppVehicleRoute
     }
   }
 }
 
+interface AppVehicleRouteChildren {
+  AppVehicleDashboardRoute: typeof AppVehicleDashboardRoute
+  AppVehicleLiveRoute: typeof AppVehicleLiveRoute
+  AppVehicleQueriesRoute: typeof AppVehicleQueriesRoute
+  AppVehicleSessionsRoute: typeof AppVehicleSessionsRoute
+  AppVehicleSignalsRoute: typeof AppVehicleSignalsRoute
+  AppVehicleIndexRoute: typeof AppVehicleIndexRoute
+}
+
+const AppVehicleRouteChildren: AppVehicleRouteChildren = {
+  AppVehicleDashboardRoute: AppVehicleDashboardRoute,
+  AppVehicleLiveRoute: AppVehicleLiveRoute,
+  AppVehicleQueriesRoute: AppVehicleQueriesRoute,
+  AppVehicleSessionsRoute: AppVehicleSessionsRoute,
+  AppVehicleSignalsRoute: AppVehicleSignalsRoute,
+  AppVehicleIndexRoute: AppVehicleIndexRoute,
+}
+
+const AppVehicleRouteWithChildren = AppVehicleRoute._addFileChildren(
+  AppVehicleRouteChildren,
+)
+
 interface AppRouteChildren {
-  AppDashboardRoute: typeof AppDashboardRoute
+  AppVehicleRoute: typeof AppVehicleRouteWithChildren
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppVehiclesRoute: typeof AppVehiclesRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppDashboardRoute: AppDashboardRoute,
+  AppVehicleRoute: AppVehicleRouteWithChildren,
+  AppSettingsRoute: AppSettingsRoute,
+  AppVehiclesRoute: AppVehiclesRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

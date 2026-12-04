@@ -35,48 +35,47 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar'
+import { useVehicle } from '@/hooks/use-vehicle'
+import { currentUser, organizations } from '@/mocks/org'
 
-type NavItem = { label: string; icon: LucideIcon; to?: '/dashboard'; live?: boolean }
+type VehicleRoute =
+  '/$vehicle/dashboard' | '/$vehicle/live' | '/$vehicle/sessions' | '/$vehicle/signals' | '/$vehicle/queries'
+type OrgRoute = '/vehicles' | '/settings'
+type NavItem = { label: string; icon: LucideIcon; live?: boolean } & (
+  { scope: 'vehicle'; to: VehicleRoute } | { scope: 'org'; to: OrgRoute }
+)
 
 const groups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Monitor',
     items: [
-      { label: 'Dashboard', icon: Gauge, to: '/dashboard' },
-      { label: 'Live', icon: Activity, live: true },
-      { label: 'Sessions', icon: Flag },
+      { label: 'Dashboard', icon: Gauge, scope: 'vehicle', to: '/$vehicle/dashboard' },
+      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$vehicle/live', live: true },
+      { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$vehicle/sessions' },
     ],
   },
   {
     label: 'Analyze',
     items: [
-      { label: 'Signals', icon: Search },
-      { label: 'Queries', icon: Database },
+      { label: 'Signals', icon: Search, scope: 'vehicle', to: '/$vehicle/signals' },
+      { label: 'Queries', icon: Database, scope: 'vehicle', to: '/$vehicle/queries' },
     ],
   },
   {
     label: 'Manage',
     items: [
-      { label: 'Vehicles', icon: Car },
-      { label: 'Settings', icon: Settings },
+      { label: 'Vehicles', icon: Car, scope: 'org', to: '/vehicles' },
+      { label: 'Settings', icon: Settings, scope: 'org', to: '/settings' },
     ],
   },
-]
-
-const organizations = [
-  { id: 'gr', name: 'Gaucho Racing', initials: 'GR' },
-  { id: 'sandbox', name: 'Mapache Sandbox', initials: 'MS' },
-]
-
-const vehicles = [
-  { id: 'gr26', name: 'GR26', season: '2026 season' },
-  { id: 'gr25', name: 'GR25', season: '2025 season' },
 ]
 
 const activeItem =
   'relative bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:-left-2 before:w-0.5 before:rounded-full before:bg-hud [&>svg]:text-hud'
 
 export function AppSidebar() {
+  const vehicle = useVehicle()
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -96,31 +95,6 @@ export function AppSidebar() {
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  tooltip={`Vehicle: ${vehicles[0].name}`}
-                  className="border bg-panel-raised data-[state=open]:bg-sidebar-accent"
-                >
-                  <Car />
-                  <span className="font-medium">{vehicles[0].name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{vehicles[0].season}</span>
-                  <ChevronsUpDown className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" align="start">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">Vehicle</DropdownMenuLabel>
-                {vehicles.map((v) => (
-                  <DropdownMenuItem key={v.id}>
-                    <Car />
-                    <span className="flex-1 font-medium">{v.name}</span>
-                    <span className="text-xs text-muted-foreground">{v.season}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
 
@@ -131,20 +105,20 @@ export function AppSidebar() {
             <SidebarMenu>
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.label}>
-                  {item.to ? (
-                    <SidebarMenuButton asChild tooltip={item.label}>
+                  <SidebarMenuButton asChild tooltip={item.label}>
+                    {item.scope === 'vehicle' ? (
+                      <Link to={item.to} params={{ vehicle: vehicle.id }} activeProps={{ className: activeItem }}>
+                        <item.icon />
+                        <span>{item.label}</span>
+                      </Link>
+                    ) : (
                       <Link to={item.to} activeProps={{ className: activeItem }}>
                         <item.icon />
                         <span>{item.label}</span>
                       </Link>
-                    </SidebarMenuButton>
-                  ) : (
-                    <SidebarMenuButton tooltip={`${item.label} · coming soon`} aria-disabled className="opacity-60">
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  )}
-                  {item.live && (
+                    )}
+                  </SidebarMenuButton>
+                  {item.live && vehicle.status === 'live' && (
                     <SidebarMenuBadge className="gap-1.5 font-mono text-[10px] tracking-wider text-status-good uppercase">
                       <span className="size-1.5 rounded-full bg-status-good" />
                       Live
@@ -164,10 +138,10 @@ export function AppSidebar() {
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
                   <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg text-xs">AR</AvatarFallback>
+                    <AvatarFallback className="rounded-lg text-xs">{currentUser.initials}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">Alex Rivera</span>
+                    <span className="truncate font-medium">{currentUser.name}</span>
                     <span className="truncate text-xs text-muted-foreground">{organizations[0].name}</span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />
@@ -175,8 +149,8 @@ export function AppSidebar() {
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-64" side="top" align="start">
                 <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
-                  <span className="text-sm font-medium">Alex Rivera</span>
-                  <span className="text-xs text-muted-foreground">Data acquisition</span>
+                  <span className="text-sm font-medium">{currentUser.name}</span>
+                  <span className="text-xs text-muted-foreground">{currentUser.title}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-xs text-muted-foreground">Organizations</DropdownMenuLabel>
