@@ -58,6 +58,17 @@ services:
       postgres:
         condition: service_healthy
 
+  # Vite dev server with web/ mounted, served at the gateway root. The e2e
+  # stack builds the production nginx image instead.
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: dev
+    volumes:
+      - ./web:/src
+      - /src/node_modules
+
   kerbecs:
     image: bk1031/kerbecs:latest
     environment:
@@ -70,6 +81,7 @@ services:
     depends_on:
       - auth
       - admin
+      - web
 
 volumes:
   pgdata:

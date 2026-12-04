@@ -1,0 +1,84 @@
+import { Link } from '@tanstack/react-router'
+import { Check, ChevronsUpDown, Settings2 } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ThemeToggle } from '@/components/app/theme-toggle'
+import { VehicleStatus } from '@/components/app/vehicle-status'
+import { LiveDot } from '@/components/dashboard/status'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Separator } from '@/components/ui/separator'
+import { SidebarTrigger } from '@/components/ui/sidebar'
+import { useVehicle } from '@/hooks/use-vehicle'
+import { organization } from '@/mocks/org'
+import { vehicles } from '@/mocks/vehicles'
+
+type PageHeaderProps = {
+  title: string
+  scope: 'vehicle' | 'org'
+  children?: ReactNode
+}
+
+export function PageHeader({ title, scope, children }: PageHeaderProps) {
+  return (
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+      <SidebarTrigger className="-ml-1" />
+      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+      <nav className="flex min-w-0 items-center gap-1.5 text-sm">
+        {scope === 'vehicle' ? (
+          <VehicleSwitcher />
+        ) : (
+          <span className="truncate text-muted-foreground">{organization.name}</span>
+        )}
+        <span className="text-subtle-foreground">/</span>
+        <span className="truncate font-medium">{title}</span>
+      </nav>
+      <div className="ml-auto flex items-center gap-2">
+        {children}
+        <ThemeToggle />
+      </div>
+    </header>
+  )
+}
+
+function VehicleSwitcher() {
+  const current = useVehicle()
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="-ml-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
+        {current.name}
+        {current.status === 'live' && <LiveDot className="size-1.5" />}
+        <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Vehicles</DropdownMenuLabel>
+        {vehicles.map((v) => (
+          <DropdownMenuItem key={v.id} asChild>
+            <Link to="." params={(prev) => ({ ...prev, vehicle: v.id })}>
+              <div className="flex flex-1 flex-col gap-0.5">
+                <span className="font-medium">
+                  {v.name} <span className="font-normal text-muted-foreground">· {v.season}</span>
+                </span>
+                <VehicleStatus vehicle={v} />
+              </div>
+              {v.id === current.id && <Check className="stroke-3" />}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/vehicles">
+            <Settings2 />
+            Manage vehicles
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

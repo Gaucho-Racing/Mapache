@@ -13,6 +13,7 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 | `auth/` | Authentication only: register, login, refresh, logout, password change, JWKS. No profile data |
 | `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations by importing `migrator/migrate` |
 | `e2e/` | Black-box test suite run against the full stack |
+| `web/` | The web app: React + Vite + TypeScript, TanStack Router (file-based routes in `src/routes`), Tailwind v4 and shadcn/ui. Built to static files and served by nginx. Not part of the Go workspace |
 
 Each service follows the same shape: `main.go`, `config/` (env vars as package vars), `database/`, `service/` (business logic, no gin), `api/` (gin handlers and routes).
 
@@ -20,6 +21,7 @@ Each service follows the same shape: `main.go`, `config/` (env vars as package v
 - `/api/auth/*` → auth, with `/api` stripped and JSON wrapped in the kerbecs envelope
 - `/api/auth/jwks.json` → auth, passthrough (JWKS must stay a bare key set)
 - `/admin`, `/admin/*` → admin, with `/admin` stripped, passthrough
+- `/`, `/*` → web, passthrough. This catch-all must stay the last route
 
 Services never include their gateway mount in their own routes. Admin's routes live at `/`, and `BASE_PATH` only prefixes the links it generates. In production admin will be served from its own host.
 
@@ -33,6 +35,24 @@ Services never include their gateway mount in their own routes. Admin's routes l
 - **Refresh tokens** are opaque `mprt_<ulid>.<secret>` strings. Only a SHA-256 hash is stored, and each token is single use. Presenting a used token revokes the whole session with reason `reuse`.
 - **Revocation** always sets `revoked_at` + `revoked_reason` (`logout`, `reuse`, `password_change`, `disabled`, `admin`) and writes exactly one `session_revoked` auth event. Route any new revocation path through the same pattern.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
+
+## Web design language
+
+A clean dashboard with racing details: calm, rounded panels carrying motorsport content (timing strip, sector colors, instruments). `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is the reference; tokens live in `web/src/index.css`.
+
+- **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
+- **Surfaces:** page (`bg-background`) → `panel` → `panel-raised` (popovers, inputs, inset boxes). Corners use the radius tokens (`rounded-lg`, `rounded-xl`); groups of stats are cells in a `gap-px overflow-hidden rounded-lg border bg-border` grid.
+- **Panels:** wrap dashboard content in `components/hud/panel.tsx`: a sentence-case title, an optional mono channel (`BCU · 10 Hz`) and meta on the right.
+- **Type:** Inter for UI and copy; Geist Mono for channel names, timestamps, timing values and numeric tables; Chakra Petch (`font-display`) only for large numeric readouts and the "Mapache" wordmark (bold, mixed case, sized to the logo height). Numbers that change or align use `tabular-nums`. Labels are sentence case, not uppercase.
+- **Accent:** `hud` (brand magenta) is the single UI accent for the active nav item, focus, crosshairs and the live car marker. The GR pink→purple gradient is for brand moments only (the Mapache logo itself, the hero headline) and is never a data color.
+- **Timing:** `timing-best` (purple), `timing-personal` (green), `timing-slower` (yellow) follow the motorsport convention for laps and sectors, via `components/hud/timing.tsx`, always next to the time itself plus a legend.
+- **Chart series:** `series-1` to `series-4`, assigned in that order and never cycled; past four, fold into "Other" or split the chart. Validated for color-vision deficiency in both themes; re-validate if it changes.
+- **Status:** `status-good|warning|serious|critical` are reserved for state and always ship with an icon and a text label (`components/dashboard/status.tsx`). The shift-light strip reuses them as an instrument convention.
+- **Magnitude:** heatmaps use the single-hue sequential ramp `--seq-1` (low) to `--seq-7` (high).
+- **Charts** (`components/charts/`): one y-axis per chart, stacking charts that share an x axis with a synced crosshair (`hover`/`onHover`); 2px lines; hairline gridlines; a legend whenever there are two or more series; hover readouts. Text never uses the series color.
+- **Instruments** (`components/hud/instruments.tsx`): shift lights, pedal bars, segment meters, traction circle and readouts. Reuse them rather than restyling ad hoc.
+- **Layout:** app pages live under the `_app` layout (collapsible shadcn sidebar plus inset). Every page starts with `components/app/page-header.tsx` (sidebar trigger, breadcrumb, page actions); then one row of filters above the content they scope.
+- **Vehicle scope:** pages about one car live under `/$vehicle/…` (dashboard, live, sessions, signals, queries) and read it with `useVehicle()`; org pages (`/vehicles`, `/settings`) are unprefixed. The breadcrumb's vehicle switcher keeps you on the same page, so never hold the vehicle in local state.
 
 ## Database and migrations
 
@@ -63,14 +83,14 @@ Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose projec
 ```sh
 docker compose up -d postgres
 docker compose run --rm --build migrator up
-docker compose up -d --build auth admin kerbecs
+docker compose up -d --build auth admin web kerbecs
 ```
 
 Gateway: `http://localhost:10310` (admin UI at `/admin/`). Restart kerbecs after editing `kerbecs.yaml`.
 
 ## Before pushing
 
-For every module touched: `gofmt -l .` must print nothing, `go vet ./...` must pass. Run `scripts/e2e.sh --clean` for any change to a service, `pkg`, migrations or `kerbecs.yaml`. CI runs one workflow per module plus `e2e.yml`, and `build.yml` waits on all of them.
+For every Go module touched: `gofmt -l .` must print nothing, `go vet ./...` must pass. For `web/`: `npm run check`, `npm run lint` and `npm run build` must pass, and `src/routeTree.gen.ts` (generated by the router plugin) is committed. Run `scripts/e2e.sh --clean` for any change to a service, `pkg`, migrations or `kerbecs.yaml`. CI runs one workflow per module plus `e2e.yml`, and `build.yml` waits on all of them.
 
 ## Conventions
 
@@ -78,3 +98,5 @@ For every module touched: `gofmt -l .` must print nothing, `go vet ./...` must p
 - Conventional Commits. PR descriptions are a plain bullet list of changes.
 - Keep comments rare and only for non-obvious reasoning.
 - Dockerfiles build from the repo root with `GOWORK=off`, copying only `pkg` and the service's module.
+- `web/.npmrc` pins the public npm registry so lockfiles never reference a private mirror.
+- In docker compose, `web` runs the Vite dev server with `web/` mounted, so edits hot-reload through the gateway. The e2e stack and CI build the production nginx image (the Dockerfile's final `prod` stage). Running `npm run dev` in `web/` directly also works; it proxies `/api` to the gateway on `localhost:10310`.
