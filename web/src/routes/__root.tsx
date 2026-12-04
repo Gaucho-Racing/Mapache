@@ -9,15 +9,15 @@ export const Route = createRootRoute({
 
 function NotFound() {
   return (
-    <main className="flex min-h-svh items-center justify-center bg-grid px-4">
-      <div className="hud-corners w-full max-w-md space-y-6 border bg-panel p-8">
-        <p className="flex items-center gap-2 label-mono">
-          <span className="size-1.5 bg-status-critical" />
-          Error 404 · no signal
+    <main className="flex min-h-svh items-center justify-center px-4">
+      <div className="w-full max-w-md space-y-6 rounded-2xl border bg-panel p-8 shadow-xs">
+        <p className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+          <span className="size-1.5 rounded-full bg-status-critical" />
+          404 · no signal
         </p>
-        <h1 className="font-display text-5xl font-bold tracking-tight uppercase">Off track</h1>
+        <h1 className="text-4xl font-semibold tracking-tight">Off track</h1>
         <p className="text-muted-foreground">Nothing lives at this address.</p>
-        <Button asChild variant="outline" className="font-mono text-xs tracking-widest uppercase">
+        <Button asChild variant="outline">
           <Link to="/">
             <ArrowLeft /> Back to Mapache
           </Link>

@@ -23,7 +23,7 @@ export function Heatmap({ values, rows, columns, domain, rowLabel, cellLabel, fo
       <div className="grid gap-[2px]" style={{ gridTemplateColumns: `auto repeat(${columns}, minmax(0, 1fr))` }}>
         {Array.from({ length: rows }, (_, row) => (
           <div key={row} className="contents">
-            <div className="pr-3 label-mono leading-7">{rowLabel(row)}</div>
+            <div className="pr-3 font-mono text-[11px] leading-7 text-muted-foreground">{rowLabel(row)}</div>
             {Array.from({ length: columns }, (_, column) => {
               const v = values[row * columns + column]
               return (

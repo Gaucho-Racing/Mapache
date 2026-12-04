@@ -38,20 +38,20 @@ Services never include their gateway mount in their own routes. Admin's routes l
 
 ## Web design language
 
-The "pit wall" language: a race engineer's timing and telemetry screen. `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is the reference; tokens and utilities live in `web/src/index.css`.
+A clean dashboard with racing details: calm, rounded panels carrying motorsport content (timing strip, sector colors, instruments). `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is the reference; tokens live in `web/src/index.css`.
 
-- **Themes:** dark by default, plus a light "daylight" theme and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
-- **Layers:** page (`bg-background` with the `bg-grid` engineering grid) → `panel` → `panel-raised` (popovers, inputs). Hairline `border`s separate everything; stat groups are cells in a `gap-px bg-border` grid. Corners are always square.
-- **Panels:** wrap content in `components/hud/panel.tsx` (mono label header, optional channel and meta). `framed` adds `hud-corners` accent ticks; use it on one or two hero panels per page, not everywhere.
-- **Type:** Chakra Petch (`font-display`) for headings and big numeric readouts; Geist Mono (`font-mono`, `label-mono` for uppercase micro labels) for channel names, units, timestamps and tables of numbers; Geist for body copy. Numbers that change or align use `tabular-nums`.
-- **Accent:** `hud` (brand magenta) is the single UI accent for active states, focus, crosshairs and corner ticks. The GR pink→purple gradient is for brand moments only (logo tile, the strip under headers, hero headline) and is never a data color.
+- **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
+- **Surfaces:** page (`bg-background`) → `panel` → `panel-raised` (popovers, inputs, inset boxes). Corners use the radius tokens (`rounded-lg`, `rounded-xl`); groups of stats are cells in a `gap-px overflow-hidden rounded-lg border bg-border` grid. The `bg-grid` texture is for marketing hero areas only.
+- **Panels:** wrap dashboard content in `components/hud/panel.tsx`: a sentence-case title, an optional mono channel (`BCU · 10 Hz`) and meta on the right.
+- **Type:** Geist for UI and copy; Geist Mono for channel names, timestamps, timing values and numeric tables; Chakra Petch (`font-display`) only for large numeric readouts. Numbers that change or align use `tabular-nums`. Labels are sentence case, not uppercase.
+- **Accent:** `hud` (brand magenta) is the single UI accent for the active nav item, focus, crosshairs and the live car marker. The GR pink→purple gradient is for brand moments only (logo tile, hero headline) and is never a data color.
 - **Timing:** `timing-best` (purple), `timing-personal` (green), `timing-slower` (yellow) follow the motorsport convention for laps and sectors, via `components/hud/timing.tsx`, always next to the time itself plus a legend.
 - **Chart series:** `series-1` to `series-4`, assigned in that order and never cycled; past four, fold into "Other" or split the chart. Validated for color-vision deficiency in both themes; re-validate if it changes.
-- **Status:** `status-good|warning|serious|critical` are reserved for state and always ship with an icon and a text label (`components/dashboard/status.tsx`).
+- **Status:** `status-good|warning|serious|critical` are reserved for state and always ship with an icon and a text label (`components/dashboard/status.tsx`). The shift-light strip reuses them as an instrument convention.
 - **Magnitude:** heatmaps use the single-hue sequential ramp `--seq-1` (low) to `--seq-7` (high).
 - **Charts** (`components/charts/`): one y-axis per chart, stacking charts that share an x axis with a synced crosshair (`hover`/`onHover`); 2px lines; hairline gridlines; a legend whenever there are two or more series; hover readouts. Text never uses the series color.
 - **Instruments** (`components/hud/instruments.tsx`): shift lights, pedal bars, segment meters, traction circle and readouts. Reuse them rather than restyling ad hoc.
-- **Layout:** app pages live under the `_app` layout (icon rail plus content). A page opens with a sticky strip of key live values, then one row of filters above the content they scope.
+- **Layout:** app pages live under the `_app` layout (collapsible shadcn sidebar plus inset). A page header holds the sidebar trigger, breadcrumb, live state and the key timing values; then one row of filters above the content they scope.
 
 ## Database and migrations
 

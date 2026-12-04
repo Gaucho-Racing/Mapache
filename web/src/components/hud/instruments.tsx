@@ -14,7 +14,7 @@ export function ShiftLights({ rpm, max }: { rpm: number; max: number }) {
   return (
     <div className="flex gap-1" role="meter" aria-label="Motor speed" aria-valuenow={rpm} aria-valuemax={max}>
       {Array.from({ length: SHIFT_SEGMENTS }, (_, i) => (
-        <span key={i} className={cn('h-2 flex-1 skew-x-[-20deg]', i < lit ? shiftColor(i) : 'bg-muted')} />
+        <span key={i} className={cn('h-1.5 flex-1 rounded-full', i < lit ? shiftColor(i) : 'bg-muted')} />
       ))}
     </div>
   )
@@ -24,13 +24,15 @@ export function PedalBar({ label, value, color }: { label: string; value: number
   return (
     <div className="flex h-full flex-col items-center gap-2">
       <span className="font-mono text-xs tabular-nums">{Math.round(value)}</span>
-      <div className="relative w-5 flex-1 border bg-muted/50" role="meter" aria-label={label} aria-valuenow={value}>
+      <div
+        className="relative w-4 flex-1 overflow-hidden rounded-full bg-muted"
+        role="meter"
+        aria-label={label}
+        aria-valuenow={value}
+      >
         <div className="absolute inset-x-0 bottom-0" style={{ height: `${value}%`, background: color }} />
-        {[25, 50, 75].map((tick) => (
-          <span key={tick} className="absolute inset-x-0 h-px bg-panel/80" style={{ bottom: `${tick}%` }} />
-        ))}
       </div>
-      <span className="label-mono">{label}</span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
     </div>
   )
 }
@@ -38,9 +40,9 @@ export function PedalBar({ label, value, color }: { label: string; value: number
 export function SegmentMeter({ value, segments = 20 }: { value: number; segments?: number }) {
   const lit = Math.round((value / 100) * segments)
   return (
-    <div className="flex h-3 gap-[2px]" role="meter" aria-valuenow={value} aria-valuemax={100}>
+    <div className="flex h-2.5 gap-[3px]" role="meter" aria-valuenow={value} aria-valuemax={100}>
       {Array.from({ length: segments }, (_, i) => (
-        <span key={i} className={cn('flex-1', i < lit ? 'bg-foreground' : 'bg-muted')} />
+        <span key={i} className={cn('flex-1 rounded-[2px]', i < lit ? 'bg-foreground' : 'bg-muted')} />
       ))}
     </div>
   )
@@ -61,7 +63,7 @@ export function Readout({
 }) {
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      <span className="label-mono">{label}</span>
+      <span className="text-xs text-muted-foreground">{label}</span>
       <span
         className={cn(
           'font-display leading-none font-semibold tracking-tight tabular-nums',
@@ -72,9 +74,7 @@ export function Readout({
       >
         {value}
         {unit && (
-          <span className="ml-1.5 font-mono text-xs font-normal tracking-widest text-muted-foreground uppercase">
-            {unit}
-          </span>
+          <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">{unit}</span>
         )}
       </span>
     </div>

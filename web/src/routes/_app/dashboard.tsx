@@ -32,6 +32,8 @@ import { Panel } from '@/components/hud/panel'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Separator } from '@/components/ui/separator'
+import { SidebarTrigger } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/dashboard')({
@@ -39,9 +41,9 @@ export const Route = createFileRoute('/_app/dashboard')({
 })
 
 const ranges = [
-  { label: 'Last 2 min', seconds: 120 },
-  { label: 'Last 10 min', seconds: 600 },
-  { label: 'Full session', seconds: SESSION_ELAPSED_SECONDS },
+  { label: 'Last 2 minutes', seconds: 120 },
+  { label: 'Last 10 minutes', seconds: 600 },
+  { label: 'Whole session', seconds: SESSION_ELAPSED_SECONDS },
 ]
 
 function Dashboard() {
@@ -54,43 +56,41 @@ function Dashboard() {
     <>
       <TimingStrip />
 
-      <div className="space-y-3 p-3 md:p-4">
+      <div className="space-y-4 p-4 md:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 label-mono">Window</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="font-mono text-xs uppercase">
+              <Button variant="outline" size="sm">
                 {range.label}
                 <ChevronDown className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
               {ranges.map((r) => (
-                <DropdownMenuItem key={r.label} onSelect={() => setRange(r)} className="font-mono text-xs uppercase">
+                <DropdownMenuItem key={r.label} onSelect={() => setRange(r)}>
                   <span className="flex-1">{r.label}</span>
                   {r === range && <Check className="stroke-3" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <span className="mr-1 ml-3 label-mono">Session</span>
-          <Button variant="outline" size="sm" className="font-mono text-xs uppercase">
+          <Button variant="outline" size="sm">
             {live.session}
             <ChevronDown className="text-muted-foreground" />
           </Button>
         </div>
 
-        <div className="grid gap-3 xl:grid-cols-12">
-          <Panel label="Driver cluster" channel="VDM · 50 Hz" framed className="xl:col-span-5">
+        <div className="grid gap-4 xl:grid-cols-12">
+          <Panel title="Driver cluster" channel="VDM · 50 Hz" className="xl:col-span-5">
             <div className="flex h-full flex-col gap-5">
               <ShiftLights rpm={live.rpm} max={live.maxRpm} />
               <div className="flex flex-1 gap-5">
                 <div className="flex flex-1 flex-col justify-between gap-5">
                   <div className="flex items-end justify-between gap-4">
                     <Readout label="Speed" value={currentSpeed.toFixed(1)} unit="mph" size="xl" />
-                    <div className="flex size-20 shrink-0 flex-col items-center justify-center border border-border-strong">
+                    <div className="flex size-20 shrink-0 flex-col items-center justify-center rounded-lg border bg-panel-raised">
                       <span className="font-display text-5xl leading-none font-bold">{live.gear}</span>
-                      <span className="mt-1 label-mono">Gear</span>
+                      <span className="mt-1 text-[11px] text-muted-foreground">Gear</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-4">
@@ -104,7 +104,7 @@ function Dashboard() {
                       <Readout label="Yaw" value="18.2" unit="deg/s" size="sm" />
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-px border bg-border">
+                  <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
                     <Stat label="Motor" value={live.rpm.toLocaleString()} unit="rpm" />
                     <Stat label="Motor temp" value={live.motorTemp.toFixed(1)} unit="°C" />
                     <Stat label="Inverter" value={live.inverterTemp.toFixed(1)} unit="°C" />
@@ -118,15 +118,15 @@ function Dashboard() {
             </div>
           </Panel>
 
-          <Panel label="Track" channel="GPS · 10 Hz" meta={`Lap ${live.lap}`} className="xl:col-span-4">
+          <Panel title="Track" channel="GPS · 10 Hz" meta={`Lap ${live.lap}`} className="xl:col-span-4">
             <div className="flex h-full flex-col gap-3">
               <div className="min-h-44 flex-1">
                 <TrackMap progress={0.52} sectors={sectors.map((s) => s.timing)} />
               </div>
-              <div className="grid grid-cols-3 gap-px border bg-border">
+              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
                 {sectors.map((s) => (
                   <div key={s.label} className="space-y-1.5 bg-panel px-3 py-2">
-                    <div className="label-mono">{s.label}</div>
+                    <div className="text-xs text-muted-foreground">{s.label}</div>
                     <TimingValue value={s.time} timing={s.timing} className="font-display text-lg font-semibold" />
                     <TimingBar timing={s.timing} />
                   </div>
@@ -135,7 +135,7 @@ function Dashboard() {
             </div>
           </Panel>
 
-          <Panel label="Energy" channel="BCU · 10 Hz" className="xl:col-span-3">
+          <Panel title="Energy" channel="BCU · 10 Hz" className="xl:col-span-3">
             <div className="flex h-full flex-col justify-between gap-5">
               <div className="space-y-3">
                 <Readout label="State of charge" value={String(live.soc)} unit="%" />
@@ -146,7 +146,7 @@ function Dashboard() {
                   <span>100</span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-px border bg-border">
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border">
                 <Stat label="Pack" value={live.packVoltage.toFixed(1)} unit="V" />
                 <Stat label="Current" value={live.packCurrent.toFixed(1)} unit="A" />
                 <Stat label="Drive" value={power.drive.toFixed(1)} unit="kW" />
@@ -160,11 +160,11 @@ function Dashboard() {
           </Panel>
         </div>
 
-        <div className="grid gap-3 xl:grid-cols-12">
-          <Panel label="Telemetry" channel="Speed · pedals" meta={range.label} className="xl:col-span-8">
+        <div className="grid gap-4 xl:grid-cols-12">
+          <Panel title="Telemetry" channel="Speed · pedals" meta={range.label} className="xl:col-span-8">
             <div className="space-y-4">
               <div>
-                <div className="mb-1 label-mono">Speed · mph</div>
+                <div className="mb-1 text-xs text-muted-foreground">Speed · mph</div>
                 <LineChart
                   x={x}
                   series={[
@@ -185,7 +185,7 @@ function Dashboard() {
                 />
               </div>
               <div>
-                <div className="mb-1 label-mono">Pedal travel · %</div>
+                <div className="mb-1 text-xs text-muted-foreground">Pedal travel · %</div>
                 <LineChart
                   x={x}
                   series={[
@@ -212,15 +212,15 @@ function Dashboard() {
             </div>
           </Panel>
 
-          <Panel label="Event log" meta={`${faults.length} events`} className="xl:col-span-4" bodyClassName="p-0">
-            <ul className="divide-y">
+          <Panel title="Event log" meta={`${faults.length} events`} className="xl:col-span-4" bodyClassName="px-0 pb-0">
+            <ul className="divide-y border-t">
               {faults.map((fault) => (
                 <li key={fault.message} className="flex gap-3 px-4 py-3">
                   <StatusIcon severity={fault.severity} className="mt-0.5" />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2">
                       <StatusLabel severity={fault.severity} />
-                      <span className="label-mono">{fault.source}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{fault.source}</span>
                       <span className="ml-auto font-mono text-xs text-subtle-foreground tabular-nums">
                         T+{fault.at}
                       </span>
@@ -233,9 +233,9 @@ function Dashboard() {
           </Panel>
         </div>
 
-        <div className="grid gap-3 xl:grid-cols-12">
+        <div className="grid gap-4 xl:grid-cols-12">
           <Panel
-            label="Cell temperatures"
+            title="Cell temperatures"
             channel="BCU · 1 Hz"
             meta={`${cellSegments * cellsPerSegment} cells · max ${maxCellTemp.toFixed(1)} °C`}
             className="xl:col-span-7"
@@ -245,18 +245,18 @@ function Dashboard() {
               rows={cellSegments}
               columns={cellsPerSegment}
               domain={[32, 42]}
-              rowLabel={(row) => `SEG ${row + 1}`}
+              rowLabel={(row) => `Seg ${row + 1}`}
               cellLabel={(row, column) => `Cell ${row + 1}-${String(column + 1).padStart(2, '0')}`}
               format={(v) => `${v.toFixed(1)} °C`}
             />
           </Panel>
 
-          <Panel label="Lap times" meta={`Best ${live.bestLap}`} className="xl:col-span-5" bodyClassName="p-0">
+          <Panel title="Lap times" meta={`Best ${live.bestLap}`} className="xl:col-span-5" bodyClassName="px-0 pb-0">
             <table className="w-full font-mono text-sm tabular-nums">
               <thead>
-                <tr className="border-b">
+                <tr className="border-y bg-muted/40">
                   {['Lap', 'Time', 'S1', 'S2', 'S3'].map((h) => (
-                    <th key={h} className="px-4 py-2 text-left label-mono font-medium">
+                    <th key={h} className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">
                       {h}
                     </th>
                   ))}
@@ -278,7 +278,7 @@ function Dashboard() {
                 ))}
               </tbody>
             </table>
-            <div className="flex flex-wrap gap-4 border-t px-4 py-2.5">
+            <div className="flex flex-wrap gap-4 border-t px-4 py-3">
               <Legend className="bg-timing-best">Fastest</Legend>
               <Legend className="bg-timing-personal">Personal best</Legend>
               <Legend className="bg-timing-slower">Slower</Legend>
@@ -286,15 +286,18 @@ function Dashboard() {
           </Panel>
         </div>
 
-        <Panel label="Recent sessions" meta={`${sessions.length} sessions`} bodyClassName="p-0">
+        <Panel title="Recent sessions" meta={`${sessions.length} sessions`} bodyClassName="px-0 pb-0">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b">
+                <tr className="border-y bg-muted/40">
                   {['Session', 'Driver', 'Laps', 'Duration', 'Best lap', 'Status', 'Date'].map((h, i) => (
                     <th
                       key={h}
-                      className={cn('px-4 py-2 label-mono font-medium', i >= 2 && i <= 4 ? 'text-right' : 'text-left')}
+                      className={cn(
+                        'px-4 py-2 text-xs font-medium text-muted-foreground',
+                        i >= 2 && i <= 4 ? 'text-right' : 'text-left',
+                      )}
                     >
                       {h}
                     </th>
@@ -326,54 +329,44 @@ function Dashboard() {
 
 function TimingStrip() {
   return (
-    <header className="sticky top-0 z-20 border-b bg-panel/90 backdrop-blur">
-      <div className="flex h-14 items-stretch overflow-x-auto">
-        <div className="flex shrink-0 items-center gap-3 border-r px-4">
-          <span className="font-display text-lg font-bold tracking-wide">{live.vehicle}</span>
-          <span className="hidden text-sm text-muted-foreground sm:inline">{live.session}</span>
-          <span className="flex items-center gap-1.5 bg-status-good/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-widest text-status-good uppercase">
-            <LiveDot className="size-1.5" />
-            Live
-          </span>
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+      <SidebarTrigger className="-ml-1" />
+      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+      <nav className="flex items-center gap-1.5 text-sm">
+        <span className="text-muted-foreground">{live.vehicle}</span>
+        <span className="text-muted-foreground">/</span>
+        <span className="font-medium">Dashboard</span>
+      </nav>
+      <span className="ml-2 hidden items-center gap-1.5 rounded-full bg-status-good/12 px-2 py-0.5 text-xs font-medium text-status-good sm:flex">
+        <LiveDot className="size-1.5" />
+        Live
+      </span>
+      <div className="ml-auto flex items-center gap-1">
+        <div className="hidden items-stretch divide-x rounded-lg border bg-panel lg:flex">
+          <StripCell label="Lap">{live.lap}</StripCell>
+          <StripCell label="Last">{live.lastLap}</StripCell>
+          <StripCell label="Best">
+            <TimingValue value={live.bestLap} timing="best" />
+          </StripCell>
+          <StripCell label="Delta">
+            <span className={live.delta < 0 ? 'text-timing-personal' : 'text-timing-slower'}>
+              {live.delta < 0 ? '−' : '+'}
+              {Math.abs(live.delta).toFixed(2)}
+            </span>
+          </StripCell>
+          <StripCell label="Elapsed">{formatClock(SESSION_ELAPSED_SECONDS)}</StripCell>
         </div>
-        <StripCell label="Lap">{live.lap}</StripCell>
-        <StripCell label="Last">{live.lastLap}</StripCell>
-        <StripCell label="Best">
-          <TimingValue value={live.bestLap} timing="best" />
-        </StripCell>
-        <StripCell label="Delta">
-          <span className={live.delta < 0 ? 'text-timing-personal' : 'text-timing-slower'}>
-            {live.delta < 0 ? '−' : '+'}
-            {Math.abs(live.delta).toFixed(2)}
-          </span>
-        </StripCell>
-        <StripCell label="Elapsed">{formatClock(SESSION_ELAPSED_SECONDS)}</StripCell>
-        <div className="ml-auto flex shrink-0 items-center gap-4 border-l px-4">
-          <div className="hidden items-center gap-2 lg:flex" title="Cellular link quality">
-            <div className="flex items-end gap-0.5">
-              {[1, 2, 3, 4, 5].map((bar) => (
-                <span
-                  key={bar}
-                  className={cn('w-1', bar <= live.linkQuality ? 'bg-foreground' : 'bg-muted')}
-                  style={{ height: 4 + bar * 2.5 }}
-                />
-              ))}
-            </div>
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">{live.latencyMs} ms</span>
-          </div>
-          <ThemeToggle />
-        </div>
+        <ThemeToggle />
       </div>
-      <div className="h-0.5 bg-linear-to-r from-gr-pink via-gr-purple to-transparent" />
     </header>
   )
 }
 
 function StripCell({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-col justify-center border-r px-4">
-      <span className="label-mono text-[9.5px]">{label}</span>
-      <span className="font-display text-lg leading-tight font-semibold tabular-nums">{children}</span>
+    <div className="flex items-baseline gap-1.5 px-3 py-1.5">
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+      <span className="font-mono text-sm font-semibold tabular-nums">{children}</span>
     </div>
   )
 }
@@ -381,7 +374,7 @@ function StripCell({ label, children }: { label: string; children: ReactNode }) 
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
     <div className="bg-panel px-3 py-2.5">
-      <div className="label-mono">{label}</div>
+      <div className="text-xs text-muted-foreground">{label}</div>
       <div className="font-display text-xl font-semibold tabular-nums">
         {value}
         {unit && <span className="ml-1 font-mono text-[10px] font-normal text-muted-foreground">{unit}</span>}
@@ -392,7 +385,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
 
 function Legend({ className, children }: { className: string; children: ReactNode }) {
   return (
-    <span className="flex items-center gap-1.5 label-mono">
+    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <span className={cn('h-0.5 w-3', className)} />
       {children}
     </span>

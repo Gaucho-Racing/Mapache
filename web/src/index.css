@@ -9,11 +9,11 @@
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
   --font-display: 'Chakra Petch', 'Geist Variable', ui-sans-serif, sans-serif;
 
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 
   --color-gr-pink: #e105a3;
   --color-gr-purple: #8412fc;
@@ -56,10 +56,18 @@
   --color-text-good: var(--text-good);
   --color-chart-grid: var(--chart-grid);
   --color-chart-axis: var(--chart-axis);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
 }
 
 :root {
-  --radius: 0px;
+  --radius: 0.625rem;
 
   /* Surfaces, back to front: page, panel, raised (popovers, inputs). */
   --background: #eceef1;
@@ -102,6 +110,14 @@
   --seq-5: #2370cd;
   --seq-6: #1757ac;
   --seq-7: #0e3d7e;
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--hud);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--hud);
 }
 
 .dark {
@@ -117,7 +133,7 @@
   --primary: #f2f3f5;
   --primary-foreground: #050506;
   --hud: #ff2bb8;
-  --grid-line: rgb(255 255 255 / 0.035);
+  --grid-line: rgb(255 255 255 / 0.03);
 
   --series-1: #338ced;
   --series-2: #e76624;
@@ -155,41 +171,6 @@
   background-size: 32px 32px;
 }
 
-/* HUD frame: accent ticks on two opposite corners of a bordered element. */
-@utility hud-corners {
-  position: relative;
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    pointer-events: none;
-    border-color: var(--hud);
-  }
-  &::before {
-    top: -1px;
-    left: -1px;
-    border-top-width: 2px;
-    border-left-width: 2px;
-  }
-  &::after {
-    right: -1px;
-    bottom: -1px;
-    border-right-width: 2px;
-    border-bottom-width: 2px;
-  }
-}
-
-/* Livery stripes for accent bands. */
-@utility bg-stripes {
-  background-image: repeating-linear-gradient(-45deg, currentColor 0 2px, transparent 2px 9px);
-}
-
 @utility text-brand {
   @apply bg-linear-to-r from-gr-pink to-gr-purple bg-clip-text text-transparent;
-}
-
-@utility label-mono {
-  @apply font-mono text-[10.5px] font-medium tracking-[0.14em] text-muted-foreground uppercase;
 }

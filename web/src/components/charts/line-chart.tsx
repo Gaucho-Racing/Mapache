@@ -62,8 +62,8 @@ export function LineChart({
       {!single && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {series.map((s) => (
-            <li key={s.key} className="flex items-center gap-1.5 label-mono">
-              <span className="h-0.5 w-3" style={{ background: s.color }} />
+            <li key={s.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
               {s.label}
             </li>
           ))}
@@ -164,13 +164,13 @@ export function LineChart({
         )}
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 min-w-28 border border-border-strong bg-popover px-2.5 py-1.5 shadow-lg"
+            className="pointer-events-none absolute top-0 z-10 min-w-28 rounded-md border bg-popover px-2.5 py-1.5 shadow-lg"
             style={sx(x[hover]) > width / 2 ? { right: width - sx(x[hover]) + 10 } : { left: sx(x[hover]) + 10 }}
           >
-            <div className="mb-0.5 label-mono">{formatClock(x[hover])}</div>
+            <div className="mb-0.5 font-mono text-[11px] text-muted-foreground">{formatClock(x[hover])}</div>
             {series.map((s) => (
               <div key={s.key} className="flex items-center gap-2 text-xs">
-                <span className="h-0.5 w-3" style={{ background: s.color }} />
+                <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
                 <span className="font-mono font-semibold tabular-nums">
                   {s.values[hover].toFixed(decimals)} {unit}
                 </span>
