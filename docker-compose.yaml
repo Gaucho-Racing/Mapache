@@ -43,6 +43,19 @@ services:
       postgres:
         condition: service_healthy
 
+  # /core/ping stays 503 until the migrations it needs have been applied.
+  core:
+    build:
+      context: .
+      dockerfile: core/Dockerfile
+    environment:
+      ENV: DEV
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      AUTH_SERVICE_URL: http://auth:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
   # its links match that mount, so it isn't published on its own port.
   admin:

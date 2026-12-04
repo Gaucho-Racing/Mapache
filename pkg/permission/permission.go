@@ -1,0 +1,43 @@
+// Package permission is the catalog of permissions a role can grant. Roles
+// store these keys; the database never validates them, core does.
+package permission
+
+type Permission string
+
+const (
+	OrgUpdate     Permission = "org.update"
+	OrgDelete     Permission = "org.delete"
+	RolesManage   Permission = "roles.manage"
+	MembersManage Permission = "members.manage"
+	MembersInvite Permission = "members.invite"
+)
+
+type Definition struct {
+	Key         Permission `json:"key"`
+	Description string     `json:"description"`
+}
+
+var Catalog = []Definition{
+	{OrgUpdate, "Change the organization's name, slug and logo"},
+	{OrgDelete, "Delete the organization and everything in it"},
+	{RolesManage, "Create, edit and delete roles"},
+	{MembersManage, "Change members' roles and remove members"},
+	{MembersInvite, "Invite people and revoke pending invites"},
+}
+
+func Valid(key string) bool {
+	for _, d := range Catalog {
+		if string(d.Key) == key {
+			return true
+		}
+	}
+	return false
+}
+
+func All() []Permission {
+	all := make([]Permission, len(Catalog))
+	for i, d := range Catalog {
+		all[i] = d.Key
+	}
+	return all
+}
