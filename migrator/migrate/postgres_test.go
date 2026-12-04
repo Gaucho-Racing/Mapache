@@ -242,6 +242,111 @@ func TestEntityConstraints(t *testing.T) {
 	}
 }
 
+func TestCoreConstraints(t *testing.T) {
+	db := freshDatabase(t)
+	migrateUp(t, db)
+	ctx := context.Background()
+
+	userID := id.New(id.Entity)
+	otherUserID := id.New(id.Entity)
+	saID := id.New(id.Entity)
+	orgID := id.New(id.Organization)
+	otherOrgID := id.New(id.Organization)
+	ownerRole := id.New(id.Role)
+	engineerRole := id.New(id.Role)
+	otherOrgRole := id.New(id.Role)
+	inviteID := id.New(id.Invite)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com'), ($2, 'user', 'other@example.com'), ($3, 'service_account', 'sa@example.com')`,
+		userID, otherUserID, saID)
+	mustExec(t, db, `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'Alex', 'Rivera')`, userID)
+	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name, created_by) VALUES ($1, 'gaucho-racing', 'Gaucho Racing', $3), ($2, 'sandbox', 'Sandbox', $3)`,
+		orgID, otherOrgID, userID)
+	mustExec(t, db, `INSERT INTO core.roles (id, org_id, name, system) VALUES ($1, $2, 'Owner', true), ($3, $2, 'Powertrain', false), ($4, $5, 'Owner', true)`,
+		ownerRole, orgID, engineerRole, otherOrgRole, otherOrgID)
+	mustExec(t, db, `INSERT INTO core.role_permissions (role_id, permission) VALUES ($1, 'vehicles.write'), ($1, 'sessions.read')`, engineerRole)
+	mustExec(t, db, `INSERT INTO core.memberships (org_id, entity_id, entity_type) VALUES ($1, $2, 'user'), ($1, $3, 'service_account')`,
+		orgID, userID, saID)
+	mustExec(t, db, `INSERT INTO core.membership_roles (org_id, entity_id, role_id) VALUES ($1, $2, $3), ($1, $2, $4), ($1, $5, $4)`,
+		orgID, userID, ownerRole, engineerRole, saID)
+	mustExec(t, db, `INSERT INTO core.invites (id, org_id, email, token_hash, invited_by, expires_at) VALUES ($1, $2, 'New@Example.com', '\x01', $3, now() + interval '7 days')`,
+		inviteID, orgID, userID)
+	mustExec(t, db, `INSERT INTO core.invite_roles (org_id, invite_id, role_id) VALUES ($1, $2, $3)`, orgID, inviteID, engineerRole)
+
+	rejected := []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{"profile must belong to an existing entity", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'A', 'B')`, []any{id.New(id.Entity)}},
+		{"profile names cannot be blank", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, '  ', 'B')`, []any{otherUserID}},
+		{"organization id must have the org prefix", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'prefix-test', 'X')`, []any{id.New(id.Entity)}},
+		{"slug is unique ignoring case", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'Gaucho-Racing', 'X')`, []any{id.New(id.Organization)}},
+		{"slug must be lowercase words joined by hyphens", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'bad_slug', 'X')`, []any{id.New(id.Organization)}},
+		{"slug has a minimum length", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'ab', 'X')`, []any{id.New(id.Organization)}},
+		{"role id must have the role prefix", `INSERT INTO core.roles (id, org_id, name) VALUES ($1, $2, 'Prefix')`, []any{id.New(id.Entity), orgID}},
+		{"role names are unique per organization ignoring case", `INSERT INTO core.roles (id, org_id, name) VALUES ($1, $2, 'powertrain')`, []any{id.New(id.Role), orgID}},
+		{"an organization has one system role", `INSERT INTO core.roles (id, org_id, name, system) VALUES ($1, $2, 'Super', true)`, []any{id.New(id.Role), orgID}},
+		{"a role lists a permission once", `INSERT INTO core.role_permissions (role_id, permission) VALUES ($1, 'vehicles.write')`, []any{engineerRole}},
+		{"membership entity type must match the entity", `INSERT INTO core.memberships (org_id, entity_id, entity_type) VALUES ($1, $2, 'service_account')`, []any{orgID, otherUserID}},
+		{"an entity is a member of an organization once", `INSERT INTO core.memberships (org_id, entity_id, entity_type) VALUES ($1, $2, 'user')`, []any{orgID, userID}},
+		{"service accounts belong to a single organization", `INSERT INTO core.memberships (org_id, entity_id, entity_type) VALUES ($1, $2, 'service_account')`, []any{otherOrgID, saID}},
+		{"roles are assigned to members only", `INSERT INTO core.membership_roles (org_id, entity_id, role_id) VALUES ($1, $2, $3)`, []any{orgID, otherUserID, engineerRole}},
+		{"members cannot hold another organization's role", `INSERT INTO core.membership_roles (org_id, entity_id, role_id) VALUES ($1, $2, $3)`, []any{orgID, userID, otherOrgRole}},
+		{"invite id must have the invite prefix", `INSERT INTO core.invites (id, org_id, email, token_hash, expires_at) VALUES ($1, $2, 'x@example.com', '\x02', now())`, []any{id.New(id.Entity), orgID}},
+		{"one pending invite per email ignoring case", `INSERT INTO core.invites (id, org_id, email, token_hash, expires_at) VALUES ($1, $2, 'new@example.com', '\x04', now())`, []any{id.New(id.Invite), orgID}},
+		{"invite tokens are unique", `INSERT INTO core.invites (id, org_id, email, token_hash, expires_at) VALUES ($1, $2, 'y@example.com', '\x01', now())`, []any{id.New(id.Invite), otherOrgID}},
+		{"invites cannot grant another organization's role", `INSERT INTO core.invite_roles (org_id, invite_id, role_id) VALUES ($1, $2, $3)`, []any{orgID, inviteID, otherOrgRole}},
+		{"invite roles must match the invite's organization", `INSERT INTO core.invite_roles (org_id, invite_id, role_id) VALUES ($1, $2, $3)`, []any{otherOrgID, inviteID, otherOrgRole}},
+		{"an invite is not both accepted and revoked", `UPDATE core.invites SET accepted_at = now(), revoked_at = now() WHERE id = $1`, []any{inviteID}},
+		{"accepted_by needs accepted_at", `UPDATE core.invites SET accepted_by = $1 WHERE id = $2`, []any{otherUserID, inviteID}},
+	}
+	for _, tc := range rejected {
+		if _, err := db.ExecContext(ctx, tc.query, tc.args...); err == nil {
+			t.Errorf("%s: statement succeeded, want constraint violation", tc.name)
+		}
+	}
+
+	count := func(query string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	mustExec(t, db, `UPDATE core.invites SET revoked_at = now() WHERE id = $1`, inviteID)
+	mustExec(t, db, `INSERT INTO core.invites (id, org_id, email, token_hash, expires_at) VALUES ($1, $2, 'new@example.com', '\x05', now())`,
+		id.New(id.Invite), orgID)
+
+	mustExec(t, db, `DELETE FROM core.roles WHERE id = $1`, engineerRole)
+	if n := count(`SELECT (SELECT count(*) FROM core.role_permissions WHERE role_id = $1) + (SELECT count(*) FROM core.membership_roles WHERE role_id = $1) + (SELECT count(*) FROM core.invite_roles WHERE role_id = $1)`, engineerRole); n != 0 {
+		t.Errorf("deleting a role left %d permission(s) and assignment(s), want cascade", n)
+	}
+
+	mustExec(t, db, `DELETE FROM core.memberships WHERE entity_id = $1`, saID)
+	if n := count(`SELECT count(*) FROM core.membership_roles WHERE entity_id = $1`, saID); n != 0 {
+		t.Errorf("removing a member left %d role assignment(s), want cascade", n)
+	}
+
+	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, userID)
+	if n := count(`SELECT (SELECT count(*) FROM core.users WHERE entity_id = $1) + (SELECT count(*) FROM core.memberships WHERE entity_id = $1)`, userID); n != 0 {
+		t.Errorf("deleting the entity left %d profile(s) and membership(s), want cascade", n)
+	}
+	var createdBy sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT created_by FROM core.organizations WHERE id = $1`, orgID).Scan(&createdBy); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy.Valid {
+		t.Errorf("organization created_by = %q after deleting its creator, want NULL", createdBy.String)
+	}
+
+	mustExec(t, db, `DELETE FROM core.organizations WHERE id = $1`, orgID)
+	if n := count(`SELECT (SELECT count(*) FROM core.roles WHERE org_id = $1) + (SELECT count(*) FROM core.memberships WHERE org_id = $1) + (SELECT count(*) FROM core.invites WHERE org_id = $1)`, orgID); n != 0 {
+		t.Errorf("deleting the organization left %d role(s), membership(s) and invite(s), want cascade", n)
+	}
+}
+
 func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	t.Helper()
 	if _, err := db.ExecContext(context.Background(), query, args...); err != nil {

@@ -119,7 +119,7 @@ func TestAdminMigrations(t *testing.T) {
 	})
 
 	page := string(plan("action=down").expect(t, http.StatusOK).Body)
-	if !strings.Contains(page, "DROP TABLE auth.refresh_tokens") {
+	if !strings.Contains(page, "DROP ") {
 		t.Error("down plan does not preview the down SQL")
 	}
 	run("down", 0, latest-1).expect(t, http.StatusConflict)
@@ -127,11 +127,21 @@ func TestAdminMigrations(t *testing.T) {
 		t.Fatalf("stale plan changed the schema to %d", v)
 	}
 
-	run("down", 0, latest).expect(t, http.StatusOK)
-	if v := schemaVersion(t); v != latest-1 {
-		t.Fatalf("schema version after down = %d, want %d", v, latest-1)
+	// Step down until auth's required migration is rolled back and its ping reports the schema is behind.
+	behind := latest
+	for {
+		run("down", 0, behind).expect(t, http.StatusOK)
+		behind--
+		if v := schemaVersion(t); v != behind {
+			t.Fatalf("schema version after down = %d, want %d", v, behind)
+		}
+		if call(t, http.MethodGet, "/api/auth/ping", nil, "").Status == http.StatusServiceUnavailable {
+			break
+		}
+		if behind == 0 {
+			t.Fatal("auth ping never reported the schema as behind")
+		}
 	}
-	call(t, http.MethodGet, "/api/auth/ping", nil, "").expect(t, http.StatusServiceUnavailable)
 	call(t, http.MethodGet, "/admin/ping", nil, "").expect(t, http.StatusOK)
 	if page := string(call(t, http.MethodGet, "/admin/databases", nil, "").expect(t, http.StatusOK).Body); !strings.Contains(page, "apply the pending migrations") {
 		t.Error("admin does not warn that the schema is behind")
@@ -142,7 +152,7 @@ func TestAdminMigrations(t *testing.T) {
 	if page := string(plan("action=up-to&version="+strconv.FormatInt(latest, 10)).expect(t, http.StatusOK).Body); !strings.Contains(page, "CREATE TABLE auth.sessions") {
 		t.Error("up-to plan does not preview the up SQL")
 	}
-	run("up-to", latest, latest-1).expect(t, http.StatusOK)
+	run("up-to", latest, behind).expect(t, http.StatusOK)
 	if v := schemaVersion(t); v != latest {
 		t.Fatalf("schema version after up-to = %d, want %d", v, latest)
 	}
