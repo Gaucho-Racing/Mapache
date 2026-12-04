@@ -73,10 +73,6 @@ function Landing() {
         <section className="relative overflow-hidden">
           <div
             aria-hidden
-            className="absolute inset-0 -z-10 bg-grid [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]"
-          />
-          <div
-            aria-hidden
             className="absolute inset-x-0 -top-48 -z-10 mx-auto h-96 max-w-4xl rounded-full bg-linear-to-r from-gr-pink/20 to-gr-purple/20 blur-3xl"
           />
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-16 pb-24 sm:px-6 lg:grid-cols-2 lg:pt-24">

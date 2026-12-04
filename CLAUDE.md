@@ -41,7 +41,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 A clean dashboard with racing details: calm, rounded panels carrying motorsport content (timing strip, sector colors, instruments). `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is the reference; tokens live in `web/src/index.css`.
 
 - **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
-- **Surfaces:** page (`bg-background`) → `panel` → `panel-raised` (popovers, inputs, inset boxes). Corners use the radius tokens (`rounded-lg`, `rounded-xl`); groups of stats are cells in a `gap-px overflow-hidden rounded-lg border bg-border` grid. The `bg-grid` texture is for marketing hero areas only.
+- **Surfaces:** page (`bg-background`) → `panel` → `panel-raised` (popovers, inputs, inset boxes). Corners use the radius tokens (`rounded-lg`, `rounded-xl`); groups of stats are cells in a `gap-px overflow-hidden rounded-lg border bg-border` grid.
 - **Panels:** wrap dashboard content in `components/hud/panel.tsx`: a sentence-case title, an optional mono channel (`BCU · 10 Hz`) and meta on the right.
 - **Type:** Geist for UI and copy; Geist Mono for channel names, timestamps, timing values and numeric tables; Chakra Petch (`font-display`) only for large numeric readouts. Numbers that change or align use `tabular-nums`. Labels are sentence case, not uppercase.
 - **Accent:** `hud` (brand magenta) is the single UI accent for the active nav item, focus, crosshairs and the live car marker. The GR pink→purple gradient is for brand moments only (logo tile, hero headline) and is never a data color.

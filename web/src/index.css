@@ -83,7 +83,6 @@
   --primary-foreground: #ffffff;
   /* The single HUD accent: active states, focus, corner ticks. Brand magenta. */
   --hud: #c8048f;
-  --grid-line: rgb(11 12 15 / 0.05);
 
   /* Chart series: categorical, assigned in this order and never cycled. */
   --series-1: #257de0;
@@ -133,7 +132,6 @@
   --primary: #f2f3f5;
   --primary-foreground: #050506;
   --hud: #ff2bb8;
-  --grid-line: rgb(255 255 255 / 0.03);
 
   --series-1: #338ced;
   --series-2: #e76624;
@@ -161,14 +159,6 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
-}
-
-/* Engineering-paper grid behind the whole app. */
-@utility bg-grid {
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
 }
 
 @utility text-brand {
