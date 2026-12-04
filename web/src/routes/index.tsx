@@ -48,7 +48,7 @@ function Landing() {
             <span className="flex size-8 items-center justify-center rounded-lg bg-linear-to-br from-gr-pink to-gr-purple">
               <img src="/mapache.png" alt="" className="h-3.5 w-auto brightness-0 invert" />
             </span>
-            Mapache
+            <span className="font-display text-lg tracking-wide">Mapache</span>
           </a>
           <nav className="ml-auto flex items-center gap-1 text-sm">
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

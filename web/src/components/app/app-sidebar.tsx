@@ -82,7 +82,9 @@ export function AppSidebar() {
                     <img src="/mapache.png" alt="" className="h-3.5 w-auto brightness-0 invert" />
                   </div>
                   <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-semibold">Mapache</span>
+                    <span className="truncate font-display text-base leading-tight font-semibold tracking-wide">
+                      Mapache
+                    </span>
                     <span className="truncate font-mono text-[11px] text-muted-foreground">GR26 · 2026</span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />
