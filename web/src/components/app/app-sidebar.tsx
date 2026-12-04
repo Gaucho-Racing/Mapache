@@ -92,7 +92,7 @@ export function AppSidebar() {
                 <div className="flex aspect-square size-8 shrink-0 items-center justify-center">
                   <img src="/mapache.png" alt="" className="h-6 w-auto" />
                 </div>
-                <span className="truncate font-display text-xl font-bold tracking-[0.04em] uppercase">Mapache</span>
+                <span className="truncate font-display text-lg font-bold tracking-[0.04em] uppercase">Mapache</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
