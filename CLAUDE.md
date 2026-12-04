@@ -81,4 +81,4 @@ For every Go module touched: `gofmt -l .` must print nothing, `go vet ./...` mus
 - Keep comments rare and only for non-obvious reasoning.
 - Dockerfiles build from the repo root with `GOWORK=off`, copying only `pkg` and the service's module.
 - `web/.npmrc` pins the public npm registry so lockfiles never reference a private mirror.
-- For the web app day to day, run `npm run dev` in `web/`; it proxies `/api` to the gateway on `localhost:10310`.
+- In docker compose, `web` runs the Vite dev server with `web/` mounted, so edits hot-reload through the gateway. The e2e stack and CI build the production nginx image (the Dockerfile's final `prod` stage). Running `npm run dev` in `web/` directly also works; it proxies `/api` to the gateway on `localhost:10310`.

@@ -9,6 +9,11 @@ services:
   auth:
     ports: !reset []
 
+  web:
+    build:
+      target: prod
+    volumes: !reset []
+
   kerbecs:
     ports: !override
       - "127.0.0.1:20310:10310"
