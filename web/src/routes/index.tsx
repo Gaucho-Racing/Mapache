@@ -74,7 +74,7 @@ function Landing() {
       <main>
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-16 pb-24 sm:px-6 lg:grid-cols-2 lg:pt-24">
           <div className="space-y-6">
-            <span className="inline-flex items-center rounded-full border px-3 py-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center rounded-md border px-3 py-1 text-xs text-muted-foreground">
               v4 · early alpha
             </span>
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">

@@ -12,8 +12,12 @@
         const theme = localStorage.getItem('mapache-theme') ?? 'dark'
         const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.dataset.corners = localStorage.getItem('mapache-corners') ?? 'square'
+        document.documentElement.dataset.font = localStorage.getItem('mapache-font') ?? 'geist'
       } catch {
         document.documentElement.classList.add('dark')
+        document.documentElement.dataset.corners = 'square'
+        document.documentElement.dataset.font = 'geist'
       }
     </script>
   </head>

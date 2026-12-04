@@ -32,7 +32,7 @@ export function Heatmap({ values, rows, columns, domain, rowLabel, cellLabel, fo
                     <button
                       type="button"
                       aria-label={`${cellLabel(row, column)}: ${format(v)}`}
-                      className="h-5 rounded-[3px] outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+                      className="h-5 rounded-sm outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
                       style={{ background: `var(--seq-${step(v, domain)})` }}
                     />
                   </TooltipTrigger>
@@ -47,7 +47,7 @@ export function Heatmap({ values, rows, columns, domain, rowLabel, cellLabel, fo
       </div>
       <div className="flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
         {format(domain[0])}
-        <div className="flex h-2 w-32 overflow-hidden rounded-full">
+        <div className="flex h-2 w-32 overflow-hidden rounded-sm">
           {Array.from({ length: STEPS }, (_, i) => (
             <span key={i} className="flex-1" style={{ background: `var(--seq-${i + 1})` }} />
           ))}

@@ -46,6 +46,7 @@ The dashboard mockup at `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is th
 - **Status:** `status-good`, `status-warning`, `status-serious`, `status-critical` are reserved for state, and always ship with an icon and a text label (`components/dashboard/status.tsx`).
 - **Magnitude:** heatmaps use the single-hue sequential ramp `--seq-1` (low) to `--seq-7` (high).
 - **Charts** (`components/charts/`): one y-axis per chart (different units means separate charts); 2px lines; hairline gridlines in `chart-grid`; bars at most 24px wide with 4px rounded tops, growing from zero; a legend whenever there are two or more series; a crosshair readout on line charts and per-mark tooltips on bars and cells. Text uses text colors, never the series color.
+- **Corners and type:** still being evaluated through the Design menu (`src/lib/design.tsx`): square or rounded corners via `--radius`, and the font via `data-font`. Defaults are square corners and Geist. Use radius tokens (`rounded-md`, `rounded-lg`) rather than fixed radii so the setting applies; reserve `rounded-full` for dots.
 - **Layout:** app pages live under the `_app` layout route (sidebar plus inset). Filters sit in one row above the content they scope. Content goes in shadcn `Card`s; numbers that align in columns use `tabular-nums`.
 
 ## Database and migrations

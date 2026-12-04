@@ -6,6 +6,7 @@ import { Heatmap } from '@/components/charts/heatmap'
 import { LineChart } from '@/components/charts/line-chart'
 import { formatClock } from '@/components/charts/scale'
 import { Sparkline } from '@/components/charts/sparkline'
+import { DesignMenu } from '@/components/app/design-menu'
 import { ThemeToggle } from '@/components/app/theme-toggle'
 import {
   SESSION_ELAPSED_SECONDS,
@@ -62,12 +63,13 @@ function Dashboard() {
           <span className="font-medium">Dashboard</span>
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <div className="hidden items-center gap-2 rounded-full border px-3 py-1 text-xs sm:flex">
+          <div className="hidden items-center gap-2 rounded-md border px-3 py-1 text-xs sm:flex">
             <LiveDot />
             <span className="font-medium">Live</span>
             <span className="text-muted-foreground">Endurance practice</span>
             <span className="text-muted-foreground tabular-nums">{formatClock(SESSION_ELAPSED_SECONDS)}</span>
           </div>
+          <DesignMenu />
           <ThemeToggle />
         </div>
       </header>

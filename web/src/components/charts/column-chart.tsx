@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDesign } from '@/lib/design'
 import { linear, niceTicks, useWidth } from './scale'
 
 export type Column = { key: string; label: string; value: number; tooltip: string; note?: string }
@@ -12,16 +13,16 @@ type ColumnChartProps = {
 
 const PAD = { top: 20, right: 8, bottom: 24, left: 36 }
 const MAX_BAR = 24
-const RADIUS = 4
 
-function roundedTop(x: number, y: number, w: number, h: number) {
-  const r = Math.min(RADIUS, h, w / 2)
+function roundedTop(x: number, y: number, w: number, h: number, radius: number) {
+  const r = Math.min(radius, h, w / 2)
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
 }
 
 export function ColumnChart({ columns, color, unit, height = 200 }: ColumnChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const radius = useDesign().corners === 'square' ? 0 : 4
 
   const innerWidth = Math.max(0, width - PAD.left - PAD.right)
   const innerHeight = height - PAD.top - PAD.bottom
@@ -65,7 +66,7 @@ export function ColumnChart({ columns, color, unit, height = 200 }: ColumnChartP
                 />
                 {h > 0 && (
                   <path
-                    d={roundedTop(cx - barWidth / 2, baseline - h, barWidth, h)}
+                    d={roundedTop(cx - barWidth / 2, baseline - h, barWidth, h, radius)}
                     fill={color}
                     opacity={hover === null || hover === i ? 1 : 0.45}
                   />

@@ -5,6 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: var(--font-app-sans);
+  --font-mono: var(--font-app-mono);
   --color-gr-pink: #e105a3;
   --color-gr-purple: #8412fc;
   --radius-sm: calc(var(--radius) * 0.6);
@@ -161,4 +163,44 @@
 }
 @utility text-brand {
   @apply bg-linear-to-r from-gr-pink to-gr-purple bg-clip-text text-transparent;
+}
+
+:root {
+  --font-preview-system: ui-sans-serif, system-ui, sans-serif;
+  --font-preview-geist: 'Geist Variable';
+  --font-preview-inter: 'Inter Variable';
+  --font-preview-plex: 'IBM Plex Sans Variable';
+  --font-preview-barlow: 'Barlow';
+  --font-preview-titillium: 'Titillium Web';
+  --font-preview-space: 'Space Grotesk Variable';
+  --font-app-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-app-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[data-font='geist'] {
+  --font-app-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-app-mono: 'Geist Mono Variable', ui-monospace, monospace;
+}
+:root[data-font='inter'] {
+  --font-app-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-app-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+:root[data-font='plex'] {
+  --font-app-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-app-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+:root[data-font='barlow'] {
+  --font-app-sans: 'Barlow', ui-sans-serif, system-ui, sans-serif;
+  --font-app-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+:root[data-font='titillium'] {
+  --font-app-sans: 'Titillium Web', ui-sans-serif, system-ui, sans-serif;
+  --font-app-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+:root[data-font='space'] {
+  --font-app-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-app-mono: 'Space Mono', ui-monospace, monospace;
+}
+
+:root[data-corners='square'] {
+  --radius: 0px;
 }
