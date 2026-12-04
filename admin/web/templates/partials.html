@@ -69,3 +69,7 @@
 <p class="empty">No events.</p>
 {{end}}
 {{end}}
+
+{{define "migrationState"}}{{if .Applied}}<span class="badge badge-active">applied</span>{{else}}<span class="badge badge-expired">pending</span>{{end}}{{end}}
+
+{{define "migrationSummary"}}Version {{.Current}} of {{.Latest}}{{if .Pending}} · <span class="badge badge-expired">{{.Pending}} pending</span>{{else}} · <span class="badge badge-active">up to date</span>{{end}}{{end}}

@@ -1,8 +1,8 @@
 {{define "content"}}
 {{$t := .Table}}
-<p class="crumbs"><a href="{{base}}/tables">Tables</a> / {{$t.Schema}} /</p>
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> / {{$t.Schema}} /</p>
 <h1 class="mono">{{$t.Name}}</h1>
-<p class="hint">{{if $t.RowsEstimated}}~{{end}}{{$t.Rows}} rows</p>
+<p class="hint">{{if $t.RowsEstimated}}~{{end}}{{$t.Rows}} rows · {{bytes $t.SizeBytes}}</p>
 
 <details open>
   <summary>Columns ({{len $t.Columns}})</summary>
@@ -22,6 +22,19 @@
   </table>
   </div>
 </details>
+
+{{if or $t.References $t.ReferencedBy}}
+<div class="relations">
+  <div>
+    <h3>References</h3>
+    {{range $t.References}}<a class="relation" href="{{base}}/databases/postgres/tables/{{.ToSchema}}/{{.ToTable}}" title="{{.Definition}}"><span class="mono">→ {{.ToSchema}}.{{.ToTable}}</span><code>{{.Definition}}</code></a>{{else}}<p class="muted">None</p>{{end}}
+  </div>
+  <div>
+    <h3>Referenced by</h3>
+    {{range $t.ReferencedBy}}<a class="relation" href="{{base}}/databases/postgres/tables/{{.FromSchema}}/{{.FromTable}}" title="{{.Definition}}"><span class="mono">← {{.FromSchema}}.{{.FromTable}}</span><code>{{.Definition}}</code></a>{{else}}<p class="muted">None</p>{{end}}
+  </div>
+</div>
+{{end}}
 
 {{if $t.Constraints}}
 <details>

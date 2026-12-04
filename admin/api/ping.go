@@ -5,16 +5,15 @@ import (
 
 	"github.com/gaucho-racing/mapache/admin/config"
 	"github.com/gaucho-racing/mapache/admin/database"
-	"github.com/gaucho-racing/mapache/pkg/dbversion"
 	"github.com/gin-gonic/gin"
 )
 
-// Ping doubles as the readiness probe: it fails until the migrations this
-// build needs have been applied.
+// Ping only checks the database connection. Unlike other services, admin must
+// stay reachable while the schema is behind, since it is where migrations run.
 func Ping(c *gin.Context) {
 	sqlDB, err := database.DB.DB()
 	if err == nil {
-		err = dbversion.Require(c.Request.Context(), sqlDB, config.SchemaVersion)
+		err = sqlDB.PingContext(c.Request.Context())
 	}
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"message": err.Error()})

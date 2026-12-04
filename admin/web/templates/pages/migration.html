@@ -1,0 +1,14 @@
+{{define "content"}}
+{{$m := .Migration}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> / <a href="{{base}}/databases/postgres/migrations">Migrations</a> /</p>
+<h1 class="mono">{{$m.File}}</h1>
+<dl class="props">
+  <dt>Version</dt><dd class="mono">{{$m.Version}}</dd>
+  <dt>State</dt><dd>{{template "migrationState" $m}}</dd>
+  <dt>Applied</dt><dd>{{with $m.AppliedAt}}{{ts .}} · {{ago .}}{{else}}<span class="muted">—</span>{{end}}</dd>
+</dl>
+<h2>Up</h2>
+<pre class="sql">{{$m.UpSQL}}</pre>
+<h2>Down</h2>
+<pre class="sql">{{with $m.DownSQL}}{{.}}{{else}}-- no down migration{{end}}</pre>
+{{end}}

@@ -7,10 +7,12 @@ WORKDIR /src
 ENV GOWORK=off
 
 COPY pkg/go.mod pkg/go.sum pkg/
+COPY migrator/go.mod migrator/go.sum migrator/
 COPY admin/go.mod admin/go.sum admin/
 RUN cd admin && go mod download
 
 COPY pkg/ pkg/
+COPY migrator/ migrator/
 COPY admin/ admin/
 ARG TARGETOS
 ARG TARGETARCH

@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$s := .Status}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> /</p>
+<h1>Migrations</h1>
+<p class="hint">{{template "migrationSummary" $s}}</p>
+
+<div class="migration-actions">
+  <form method="get" action="{{base}}/databases/postgres/migrations/plan">
+    <input type="hidden" name="action" value="up">
+    <button type="submit"{{if eq $s.Pending 0}} disabled{{end}}>Apply all pending</button>
+  </form>
+  {{if $s.Pending}}
+  <form method="get" action="{{base}}/databases/postgres/migrations/plan">
+    <input type="hidden" name="action" value="up-to">
+    <select name="version" aria-label="Target version">
+      {{range $s.Migrations}}{{if not .Applied}}<option value="{{.Version}}">{{.Version}} · {{.File}}</option>{{end}}{{end}}
+    </select>
+    <button type="submit">Apply up to</button>
+  </form>
+  {{end}}
+  <form method="get" action="{{base}}/databases/postgres/migrations/plan">
+    <input type="hidden" name="action" value="down">
+    <button type="submit" class="danger"{{if eq $s.Current 0}} disabled{{end}}>Roll back latest</button>
+  </form>
+</div>
+
+{{if $s.Migrations}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">Version</th><th>File</th><th>State</th><th>Applied</th></tr></thead>
+  <tbody>
+  {{range $s.Migrations}}
+    <tr>
+      <td class="num mono">{{.Version}}</td>
+      <td><a class="mono" href="{{base}}/databases/postgres/migrations/{{.Version}}">{{.File}}</a></td>
+      <td>{{template "migrationState" .}}</td>
+      <td>{{with .AppliedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No migrations found.</p>
+{{end}}
+{{end}}

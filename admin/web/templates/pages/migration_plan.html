@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$p := .Plan}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> / <a href="{{base}}/databases/postgres/migrations">Migrations</a> /</p>
+<h1>Review: {{if eq $p.Action "up"}}apply all pending{{else if eq $p.Action "up-to"}}apply up to {{$p.Target}}{{else}}roll back latest{{end}}</h1>
+{{if $p.Steps}}
+<p class="verdict {{if eq $p.Action "down"}}verdict-bad{{else}}verdict-warn{{end}}">
+  This will run {{len $p.Steps}} migration{{if gt (len $p.Steps) 1}}s{{end}} against Postgres, starting from schema version {{$p.From}}.
+  {{if eq $p.Action "down"}}Rolling back can drop tables and the data in them.{{end}}
+</p>
+{{range $p.Steps}}
+<h2><span class="badge badge-{{.Direction}}">{{.Direction}}</span> <a class="mono" href="{{base}}/databases/postgres/migrations/{{.Version}}">{{.File}}</a></h2>
+<pre class="sql">{{with .SQL}}{{.}}{{else}}-- no statements{{end}}</pre>
+{{end}}
+<form class="confirm" method="post" action="{{base}}/databases/postgres/migrations/run">
+  <input type="hidden" name="action" value="{{$p.Action}}">
+  <input type="hidden" name="version" value="{{$p.Target}}">
+  <input type="hidden" name="from" value="{{$p.From}}">
+  <button type="submit"{{if eq $p.Action "down"}} class="danger"{{end}}>Run {{len $p.Steps}} migration{{if gt (len $p.Steps) 1}}s{{end}}</button>
+  <a href="{{base}}/databases/postgres/migrations">Cancel</a>
+</form>
+{{else}}
+<p class="empty">Nothing to do. The schema is already at version {{$p.From}}.</p>
+{{end}}
+{{end}}

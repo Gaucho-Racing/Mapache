@@ -20,20 +20,54 @@ type Table struct {
 	Columns       int
 	Rows          int64
 	RowsEstimated bool
+	SizeBytes     int64
+	SizePercent   float64
+}
+
+type PostgresInfo struct {
+	ServerVersion string
+	Database      string
+	SizeBytes     int64
+	Tables        []Table
+	Migrations    *MigrationStatus
+}
+
+func GetPostgresInfo(ctx context.Context) (*PostgresInfo, error) {
+	var server struct {
+		ServerVersion string
+		Database      string
+		SizeBytes     int64
+	}
+	err := database.DB.WithContext(ctx).Raw(`
+		SELECT split_part(current_setting('server_version'), ' ', 1) AS server_version, current_database() AS database,
+			pg_database_size(current_database()) AS size_bytes`).Scan(&server).Error
+	if err != nil {
+		return nil, fmt.Errorf("load postgres info: %w", err)
+	}
+	info := PostgresInfo{ServerVersion: server.ServerVersion, Database: server.Database, SizeBytes: server.SizeBytes}
+	if info.Tables, err = ListTables(ctx); err != nil {
+		return nil, err
+	}
+	if info.Migrations, err = GetMigrationStatus(ctx); err != nil {
+		return nil, err
+	}
+	return &info, nil
 }
 
 func ListTables(ctx context.Context) ([]Table, error) {
 	var rows []struct {
-		Schema   string
-		Name     string
-		Columns  int
-		Estimate int64
+		Schema    string
+		Name      string
+		Columns   int
+		Estimate  int64
+		SizeBytes int64
 	}
 	err := database.DB.WithContext(ctx).Raw(`
 		SELECT t.table_schema AS schema, t.table_name AS name,
 			(SELECT count(*) FROM information_schema.columns c
 				WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name) AS columns,
-			COALESCE(cl.reltuples, -1)::bigint AS estimate
+			COALESCE(cl.reltuples, -1)::bigint AS estimate,
+			COALESCE(pg_total_relation_size(cl.oid), 0) AS size_bytes
 		FROM information_schema.tables t
 		LEFT JOIN pg_namespace n ON n.nspname = t.table_schema
 		LEFT JOIN pg_class cl ON cl.relnamespace = n.oid AND cl.relname = t.table_name
@@ -43,9 +77,16 @@ func ListTables(ctx context.Context) ([]Table, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list tables: %w", err)
 	}
+	var largest int64
+	for _, r := range rows {
+		largest = max(largest, r.SizeBytes)
+	}
 	tables := make([]Table, 0, len(rows))
 	for _, r := range rows {
-		t := Table{Schema: r.Schema, Name: r.Name, Columns: r.Columns, Rows: r.Estimate, RowsEstimated: true}
+		t := Table{Schema: r.Schema, Name: r.Name, Columns: r.Columns, Rows: r.Estimate, RowsEstimated: true, SizeBytes: r.SizeBytes}
+		if largest > 0 {
+			t.SizePercent = 100 * float64(r.SizeBytes) / float64(largest)
+		}
 		if r.Estimate < exactCountThreshold {
 			if err := database.DB.WithContext(ctx).Raw(`SELECT count(*) FROM ` + qualified(r.Schema, r.Name)).Scan(&t.Rows).Error; err != nil {
 				return nil, fmt.Errorf("count %s.%s: %w", r.Schema, r.Name, err)
@@ -75,11 +116,22 @@ type Index struct {
 	Definition string
 }
 
+type ForeignKey struct {
+	Name       string
+	FromSchema string
+	FromTable  string
+	ToSchema   string
+	ToTable    string
+	Definition string
+}
+
 type TableDetail struct {
 	Table
-	Columns     []Column
-	Constraints []Constraint
-	Indexes     []Index
+	Columns      []Column
+	Constraints  []Constraint
+	Indexes      []Index
+	References   []ForeignKey
+	ReferencedBy []ForeignKey
 }
 
 func GetTable(ctx context.Context, schema, name string) (*TableDetail, error) {
@@ -127,6 +179,27 @@ func GetTable(ctx context.Context, schema, name string) (*TableDetail, error) {
 		ORDER BY indexname`, args...).Scan(&detail.Indexes).Error
 	if err != nil {
 		return nil, fmt.Errorf("list indexes of %s.%s: %w", schema, name, err)
+	}
+
+	var keys []ForeignKey
+	err = db.Raw(`
+		SELECT c.conname AS name, fn.nspname AS from_schema, f.relname AS from_table,
+			tn.nspname AS to_schema, t.relname AS to_table, pg_get_constraintdef(c.oid) AS definition
+		FROM pg_constraint c
+		JOIN pg_class f ON f.oid = c.conrelid JOIN pg_namespace fn ON fn.oid = f.relnamespace
+		JOIN pg_class t ON t.oid = c.confrelid JOIN pg_namespace tn ON tn.oid = t.relnamespace
+		WHERE c.contype = 'f' AND format('%I.%I', CAST(@schema AS text), CAST(@table AS text))::regclass IN (c.conrelid, c.confrelid)
+		ORDER BY fn.nspname, f.relname, c.conname`, args...).Scan(&keys).Error
+	if err != nil {
+		return nil, fmt.Errorf("list foreign keys of %s.%s: %w", schema, name, err)
+	}
+	for _, k := range keys {
+		if k.FromSchema == schema && k.FromTable == name {
+			detail.References = append(detail.References, k)
+		}
+		if k.ToSchema == schema && k.ToTable == name {
+			detail.ReferencedBy = append(detail.ReferencedBy, k)
+		}
 	}
 	return detail, nil
 }

@@ -3,6 +3,7 @@ package e2e
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -21,8 +22,13 @@ func TestAdminPages(t *testing.T) {
 		{"/admin/sessions?entity=" + e.ID, s.SessionID},
 		{"/admin/sessions/" + s.SessionID, "login_succeeded"},
 		{"/admin/events?entity=" + e.ID, "login_succeeded"},
-		{"/admin/tables", "password_credentials"},
-		{"/admin/tables/auth/entities", "citext"},
+		{"/admin/databases", "ClickHouse"},
+		{"/admin/databases/postgres", "password_credentials"},
+		{"/admin/databases/postgres/tables/auth/entities", "citext"},
+		{"/admin/databases/postgres/tables/auth/entities", "auth.sessions"},
+		{"/admin/databases/postgres/tables/auth/sessions", "auth.entities"},
+		{"/admin/databases/postgres/migrations", "00002_create_sessions.sql"},
+		{"/admin/databases/postgres/migrations/2", "DROP TABLE auth.sessions"},
 		{"/admin/tokens", "Paste an access token"},
 	}
 	for _, p := range pages {
@@ -36,7 +42,8 @@ func TestAdminPages(t *testing.T) {
 
 	call(t, http.MethodGet, "/admin", nil, "").expect(t, http.StatusOK)
 	call(t, http.MethodGet, "/admin/entities/ent_missing", nil, "").expect(t, http.StatusNotFound)
-	call(t, http.MethodGet, "/admin/tables/auth/missing", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/admin/databases/postgres/tables/auth/missing", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/admin/databases/postgres/migrations/999", nil, "").expect(t, http.StatusNotFound)
 }
 
 func TestAdminDisableAccount(t *testing.T) {
@@ -84,5 +91,58 @@ func TestAdminTokenInspector(t *testing.T) {
 	}
 	if page := inspect("not.a.jwt"); !strings.Contains(page, "Not a decodable JWT") {
 		t.Error("garbage not reported as undecodable")
+	}
+}
+
+func TestAdminMigrations(t *testing.T) {
+	latest := schemaVersion(t)
+	if latest < 1 {
+		t.Fatalf("schema version = %d, want migrations applied", latest)
+	}
+	run := func(action string, version, from int64) response {
+		return postForm(t, "/admin/databases/postgres/migrations/run", url.Values{
+			"action": {action}, "version": {strconv.FormatInt(version, 10)}, "from": {strconv.FormatInt(from, 10)},
+		})
+	}
+	plan := func(query string) response {
+		return call(t, http.MethodGet, "/admin/databases/postgres/migrations/plan?"+query, nil, "")
+	}
+	t.Cleanup(func() {
+		if v := schemaVersion(t); v < latest {
+			run("up", 0, v)
+		}
+	})
+
+	page := string(plan("action=down").expect(t, http.StatusOK).Body)
+	if !strings.Contains(page, "DROP TABLE auth.refresh_tokens") {
+		t.Error("down plan does not preview the down SQL")
+	}
+	run("down", 0, latest-1).expect(t, http.StatusConflict)
+	if v := schemaVersion(t); v != latest {
+		t.Fatalf("stale plan changed the schema to %d", v)
+	}
+
+	run("down", 0, latest).expect(t, http.StatusOK)
+	if v := schemaVersion(t); v != latest-1 {
+		t.Fatalf("schema version after down = %d, want %d", v, latest-1)
+	}
+	call(t, http.MethodGet, "/api/auth/ping", nil, "").expect(t, http.StatusServiceUnavailable)
+	call(t, http.MethodGet, "/admin/ping", nil, "").expect(t, http.StatusOK)
+	if page := string(call(t, http.MethodGet, "/admin/databases", nil, "").expect(t, http.StatusOK).Body); !strings.Contains(page, "apply the pending migrations") {
+		t.Error("admin does not warn that the schema is behind")
+	}
+
+	plan("action=up-to&version=999").expect(t, http.StatusBadRequest)
+	plan("action=sideways").expect(t, http.StatusBadRequest)
+	if page := string(plan("action=up-to&version="+strconv.FormatInt(latest, 10)).expect(t, http.StatusOK).Body); !strings.Contains(page, "CREATE TABLE auth.sessions") {
+		t.Error("up-to plan does not preview the up SQL")
+	}
+	run("up-to", latest, latest-1).expect(t, http.StatusOK)
+	if v := schemaVersion(t); v != latest {
+		t.Fatalf("schema version after up-to = %d, want %d", v, latest)
+	}
+	call(t, http.MethodGet, "/api/auth/ping", nil, "").expect(t, http.StatusOK)
+	if page := string(plan("action=up").expect(t, http.StatusOK).Body); !strings.Contains(page, "Nothing to do") {
+		t.Error("up plan with nothing pending is not empty")
 	}
 }
