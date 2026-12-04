@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,21 +52,36 @@ func TestRegister(t *testing.T) {
 func TestLogin(t *testing.T) {
 	e := registerUser(t)
 	before := time.Now()
-	s := loginAs(t, e.Email, testPassword)
+	r := call(t, http.MethodPost, "/api/auth/login", map[string]string{"email": e.Email, "password": testPassword}, "").
+		expect(t, http.StatusOK)
+	var fields map[string]any
+	r.decode(t, &fields)
+	want := []string{"access_token", "expires_in", "refresh_expires_at", "refresh_token", "session_id", "token_type"}
+	if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
+		t.Errorf("token response fields = %v, want %v", got, want)
+	}
+	var s session
+	r.decode(t, &s)
 
 	if s.TokenType != "Bearer" || !strings.HasPrefix(s.SessionID, "ses_") || !strings.HasPrefix(s.RefreshToken, "mprt_") {
 		t.Fatalf("session = %+v", s)
 	}
-	if d := s.ExpiresAt.Sub(before); d < 14*time.Minute || d > 16*time.Minute {
-		t.Errorf("access token lifetime = %v, want about 15m", d)
+	if s.ExpiresIn != 900 {
+		t.Errorf("expires_in = %d, want 900", s.ExpiresIn)
 	}
 	if d := s.RefreshExpiresAt.Sub(before); d < 7*24*time.Hour-time.Minute || d > 7*24*time.Hour+time.Minute {
 		t.Errorf("session lifetime = %v, want about 7d", d)
 	}
 
-	claims := claimsOf(t, s.AccessToken)
-	want := map[string]any{"sub": e.ID, "type": "user", "sid": s.SessionID, "iss": "mapache-auth"}
-	for k, v := range want {
+	header, claims, _ := splitJWT(t, s.AccessToken)
+	if header["typ"] != "at+jwt" {
+		t.Errorf("typ header = %v, want at+jwt", header["typ"])
+	}
+	if exp, _ := claims["exp"].(float64); exp-claims["iat"].(float64) != float64(s.ExpiresIn) {
+		t.Errorf("exp - iat = %v, want expires_in %d", exp-claims["iat"].(float64), s.ExpiresIn)
+	}
+	wantClaims := map[string]any{"sub": e.ID, "type": "user", "sid": s.SessionID, "iss": "mapache-auth"}
+	for k, v := range wantClaims {
 		if claims[k] != v {
 			t.Errorf("claim %s = %v, want %v", k, claims[k], v)
 		}

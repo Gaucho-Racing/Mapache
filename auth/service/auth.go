@@ -33,13 +33,15 @@ var passwordMethod = model.AuthMethodPassword
 // email takes as long as a wrong password.
 var dummyHash, _ = HashPassword("mapache-timing-equalizer")
 
+// Session follows the OAuth 2.0 token response (RFC 6749 §5.1). The session
+// end is absolute because refreshing never extends it.
 type Session struct {
-	SessionID        string    `json:"session_id"`
 	AccessToken      string    `json:"access_token"`
 	TokenType        string    `json:"token_type"`
-	ExpiresAt        time.Time `json:"expires_at"`
+	ExpiresIn        int64     `json:"expires_in"`
 	RefreshToken     string    `json:"refresh_token"`
 	RefreshExpiresAt time.Time `json:"refresh_expires_at"`
+	SessionID        string    `json:"session_id"`
 }
 
 func Login(email, password, ip, userAgent string) (*Session, error) {
@@ -210,7 +212,7 @@ type issuedSession struct {
 // Refresh tokens are "<token id>.<secret>". Only a SHA-256 of the secret is
 // stored; it is 256 random bits, so a slow hash adds nothing.
 func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityType) (*issuedSession, error) {
-	access, jti, accessExpires, err := IssueAccessToken(session.EntityID, entityType, session.ID)
+	access, jti, err := IssueAccessToken(session.EntityID, entityType, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -230,12 +232,12 @@ func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityTyp
 	}
 	return &issuedSession{
 		Session: &Session{
-			SessionID:        session.ID,
 			AccessToken:      access,
 			TokenType:        "Bearer",
-			ExpiresAt:        accessExpires,
+			ExpiresIn:        int64(AccessTTL.Seconds()),
 			RefreshToken:     rt.ID + "." + secret,
 			RefreshExpiresAt: session.ExpiresAt,
+			SessionID:        session.ID,
 		},
 		jti: jti,
 	}, nil
