@@ -39,6 +39,12 @@ upstreams:
     instances:
       - http://admin:8081
 
+  web:
+    name: mapache-web
+    version: 4.0.0
+    instances:
+      - http://web:80
+
 routes:
   # JWKS consumers expect the bare key set, so it skips the envelope.
   - name: auth-jwks
@@ -71,4 +77,17 @@ routes:
     upstream: admin
     rewrite:
       strip_prefix: /admin
+    envelope: passthrough
+
+  # The web app catches everything else, so it must stay last.
+  - name: web-root
+    match:
+      path: /
+    upstream: web
+    envelope: passthrough
+
+  - name: web
+    match:
+      path: /*
+    upstream: web
     envelope: passthrough

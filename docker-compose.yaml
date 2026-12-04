@@ -58,6 +58,12 @@ services:
       postgres:
         condition: service_healthy
 
+  # Static build of the web app, served at the gateway root.
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+
   kerbecs:
     image: bk1031/kerbecs:latest
     environment:
@@ -70,6 +76,7 @@ services:
     depends_on:
       - auth
       - admin
+      - web
 
 volumes:
   pgdata:
