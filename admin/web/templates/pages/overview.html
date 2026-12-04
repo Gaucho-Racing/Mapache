@@ -7,7 +7,7 @@
   <a class="stat" href="{{base}}/sessions?status=active"><span class="label">Active sessions</span><span class="value">{{.Overview.ActiveSessions}}</span></a>
   <a class="stat" href="{{base}}/events"><span class="label">Events (24h)</span><span class="value">{{.Overview.Events24h}}</span></a>
   <a class="stat" href="{{base}}/events?event=login_failed"><span class="label">Failed logins (24h)</span><span class="value">{{.Overview.FailedLogins24h}}</span></a>
-  <a class="stat" href="{{base}}/tables/public/goose_db_version"><span class="label">Schema version</span><span class="value">{{.Overview.SchemaVersion}}</span></a>
+  <a class="stat" href="{{base}}/databases/postgres/migrations"><span class="label">Schema version</span><span class="value">{{.Overview.SchemaVersion}}</span></a>
 </div>
 <h2>Recent events</h2>
 {{template "eventsTable" .Events}}

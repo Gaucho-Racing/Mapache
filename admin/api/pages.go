@@ -150,35 +150,6 @@ func Events(c *gin.Context) {
 	})
 }
 
-func Tables(c *gin.Context) {
-	tables, err := service.ListTables(c.Request.Context())
-	if err != nil {
-		renderError(c, err)
-		return
-	}
-	render(c, http.StatusOK, "tables", gin.H{"Title": "Tables", "Nav": "tables", "Tables": tables})
-}
-
-func Table(c *gin.Context) {
-	ctx := c.Request.Context()
-	table, err := service.GetTable(ctx, c.Param("schema"), c.Param("table"))
-	if err != nil {
-		renderError(c, err)
-		return
-	}
-	page := pageNumber(c)
-	rows, err := service.GetRows(ctx, table, page)
-	if err != nil {
-		renderError(c, err)
-		return
-	}
-	prev, next := pagerURLs(c, page, rows.More)
-	render(c, http.StatusOK, "table", gin.H{
-		"Title": table.Schema + "." + table.Name, "Nav": "tables", "Table": table, "Page": rows,
-		"PrevURL": prev, "NextURL": next,
-	})
-}
-
 // Tokens takes tokens by POST only, so they never land in URLs or access logs.
 func Tokens(c *gin.Context) {
 	data := gin.H{"Title": "Tokens", "Nav": "tokens"}

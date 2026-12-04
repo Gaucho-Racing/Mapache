@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$p := .Postgres}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> /</p>
+<h1>Postgres</h1>
+<div class="stats">
+  <div class="stat"><span class="label">Server</span><span class="value">{{$p.ServerVersion}}</span></div>
+  <div class="stat"><span class="label">Database size</span><span class="value">{{bytes $p.SizeBytes}}</span></div>
+  <div class="stat"><span class="label">Tables</span><span class="value">{{len $p.Tables}}</span></div>
+  <a class="stat" href="{{base}}/databases/postgres/migrations"><span class="label">Schema version</span><span class="value">{{$p.Migrations.Current}} <small class="muted">/ {{$p.Migrations.Latest}}</small></span></a>
+</div>
+
+<h2>Migrations <a class="more" href="{{base}}/databases/postgres/migrations">Manage →</a></h2>
+<p>{{template "migrationSummary" $p.Migrations}}</p>
+
+<h2>Tables</h2>
+{{if $p.Tables}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Schema</th><th>Table</th><th class="num">Columns</th><th class="num">Rows</th><th class="num">Size</th><th class="bar-col"></th></tr></thead>
+  <tbody>
+  {{range $p.Tables}}
+    <tr>
+      <td class="muted">{{.Schema}}</td>
+      <td><a class="mono" href="{{base}}/databases/postgres/tables/{{.Schema}}/{{.Name}}">{{.Name}}</a></td>
+      <td class="num">{{.Columns}}</td>
+      <td class="num">{{if .RowsEstimated}}~{{if lt .Rows 0}}?{{else}}{{.Rows}}{{end}}{{else}}{{.Rows}}{{end}}</td>
+      <td class="num">{{bytes .SizeBytes}}</td>
+      <td class="bar-col"><div class="bar"><span style="width: {{printf "%.1f" .SizePercent}}%"></span></div></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No tables yet. Apply the pending migrations to create them.</p>
+{{end}}
+{{end}}

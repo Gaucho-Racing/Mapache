@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Databases</h1>
+<div class="db-cards">
+  {{with .Postgres}}
+  <a class="db-card" href="{{base}}/databases/postgres">
+    <div class="db-card-head"><span class="db-name">Postgres</span><span class="badge badge-active">connected</span></div>
+    <dl class="db-facts">
+      <dt>Server</dt><dd class="mono">{{.ServerVersion}}</dd>
+      <dt>Database</dt><dd class="mono">{{.Database}}</dd>
+      <dt>Size</dt><dd>{{bytes .SizeBytes}}</dd>
+      <dt>Tables</dt><dd>{{len .Tables}}</dd>
+      <dt>Schema</dt><dd>{{template "migrationSummary" .Migrations}}</dd>
+    </dl>
+  </a>
+  {{end}}
+  <div class="db-card db-card-off">
+    <div class="db-card-head"><span class="db-name">ClickHouse</span><span class="badge">not configured</span></div>
+    <p class="muted">Telemetry storage. Tables and migrations will show up here once ClickHouse is part of the stack.</p>
+  </div>
+</div>
+{{end}}

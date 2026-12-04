@@ -11,7 +11,7 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 | `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (JWT constants shared by issuer and verifiers), `dbversion` (schema version checks), `logger` |
 | `migrator/` | goose CLI and the only owner of the schema. SQL lives in `migrator/migrations/postgres/` |
 | `auth/` | Authentication only: register, login, refresh, logout, password change, JWKS. No profile data |
-| `admin/` | Internal admin UI. Reads and writes every table directly with SQL and renders server-side HTML |
+| `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations by importing `migrator/migrate` |
 | `e2e/` | Black-box test suite run against the full stack |
 
 Each service follows the same shape: `main.go`, `config/` (env vars as package vars), `database/`, `service/` (business logic, no gin), `api/` (gin handlers and routes).
@@ -36,7 +36,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 ## Database and migrations
 
 - Postgres 17 with gorm + pgx. Never use `AutoMigrate`. Schema changes are always a new goose migration in `migrator/`, with the matching `pkg/model` struct updated in the same change.
-- Migrations are applied by hand, never by a service on boot. Each service declares `config.SchemaVersion` and its `/<service>/ping` returns 503 until the database reaches it, so bump it when a service starts depending on a new migration.
+- Migrations are applied by hand, never by a service on boot: either the migrator CLI or the admin Databases page, which share the same goose provider and advisory lock. Each service declares `config.SchemaVersion` and its `/<service>/ping` returns 503 until the database reaches it, so bump it when a service starts depending on a new migration. Admin is the exception: its ping only checks the connection, so it stays reachable to run migrations, and it shows a banner while the schema is behind.
 - Until the first tagged release, existing migrations may be edited in place. Reset a local database with `DROP SCHEMA auth CASCADE; DELETE FROM goose_db_version WHERE version_id > 0;` then `migrator up`.
 - In gorm raw SQL with named parameters, cast with `CAST(@x AS text)`. `@x::text` breaks named-parameter parsing.
 

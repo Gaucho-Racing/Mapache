@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/gaucho-racing/mapache/admin/config"
+	"github.com/gaucho-racing/mapache/admin/database"
 	"github.com/gaucho-racing/mapache/admin/service"
 	"github.com/gaucho-racing/mapache/admin/web"
+	"github.com/gaucho-racing/mapache/pkg/dbversion"
 	"github.com/gin-gonic/gin"
 )
 
@@ -29,7 +31,7 @@ var nav = []navItem{
 	{"entities", "Entities", "/entities"},
 	{"sessions", "Sessions", "/sessions"},
 	{"events", "Events", "/events"},
-	{"tables", "Tables", "/tables"},
+	{"databases", "Databases", "/databases"},
 	{"tokens", "Tokens", "/tokens"},
 }
 
@@ -50,6 +52,7 @@ func loadTemplates() {
 		"ago":      ago,
 		"cell":     formatCell,
 		"dict":     dict,
+		"bytes":    formatBytes,
 	}
 	files, err := fs.Glob(web.FS, "templates/pages/*.html")
 	if err != nil {
@@ -80,6 +83,7 @@ func dict(pairs ...any) (map[string]any, error) {
 }
 
 func render(c *gin.Context, status int, page string, data gin.H) {
+	data["SchemaBehind"] = schemaBehind(c)
 	var buf bytes.Buffer
 	if err := pages[page].ExecuteTemplate(&buf, "layout", data); err != nil {
 		slog.Error("failed to render page", "page", page, "error", err)
@@ -89,9 +93,44 @@ func render(c *gin.Context, status int, page string, data gin.H) {
 	c.Data(status, "text/html; charset=utf-8", buf.Bytes())
 }
 
+// schemaBehind reports the applied schema version when it is older than
+// this build expects, so every page can point at the pending migrations.
+func schemaBehind(c *gin.Context) *dbversion.BehindError {
+	sqlDB, err := database.DB.DB()
+	if err != nil {
+		return nil
+	}
+	var behind *dbversion.BehindError
+	if errors.As(dbversion.Require(c.Request.Context(), sqlDB, config.SchemaVersion), &behind) {
+		return behind
+	}
+	return nil
+}
+
+func formatBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
+}
+
 func renderError(c *gin.Context, err error) {
 	if errors.Is(err, service.ErrNotFound) {
 		render(c, http.StatusNotFound, "error", gin.H{"Title": "Not found", "Message": "Nothing exists at " + c.Request.URL.Path})
+		return
+	}
+	if errors.Is(err, service.ErrInvalidMigration) {
+		render(c, http.StatusBadRequest, "error", gin.H{"Title": "Invalid request", "Message": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrSchemaChanged) {
+		render(c, http.StatusConflict, "error", gin.H{"Title": "Schema changed", "Message": err.Error()})
 		return
 	}
 	slog.Error("admin request failed", "path", c.Request.URL.Path, "error", err)

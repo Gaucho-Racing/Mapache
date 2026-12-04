@@ -1,0 +1,30 @@
+{{define "content"}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> / <a href="{{base}}/databases/postgres/migrations">Migrations</a> /</p>
+<h1>Migration results</h1>
+{{if .Error}}
+<p class="verdict verdict-bad">{{.Error}}</p>
+{{else if .Results}}
+<p class="verdict verdict-ok">Ran {{len .Results}} migration{{if gt (len .Results) 1}}s{{end}}.</p>
+{{else}}
+<p class="verdict verdict-ok">Nothing to do.</p>
+{{end}}
+{{if .Results}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">Version</th><th>File</th><th>Direction</th><th class="num">Duration</th><th>Result</th></tr></thead>
+  <tbody>
+  {{range .Results}}
+    <tr>
+      <td class="num mono">{{.Version}}</td>
+      <td><a class="mono" href="{{base}}/databases/postgres/migrations/{{.Version}}">{{.File}}</a></td>
+      <td><span class="badge badge-{{.Direction}}">{{.Direction}}</span></td>
+      <td class="num">{{.Duration}}</td>
+      <td>{{if .Error}}<span class="error">{{.Error}}</span>{{else}}<span class="badge badge-active">ok</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+<p><a href="{{base}}/databases/postgres/migrations">← Back to migrations</a></p>
+{{end}}

@@ -242,3 +242,12 @@ func assertRevoked(t *testing.T, sessionID, reason string) {
 		t.Errorf("session %s has %d session_revoked/%s events, want 1", sessionID, n, reason)
 	}
 }
+
+func schemaVersion(t *testing.T) int64 {
+	t.Helper()
+	var v int64
+	if err := db.QueryRow(`SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&v); err != nil {
+		t.Fatalf("read schema version: %v", err)
+	}
+	return v
+}

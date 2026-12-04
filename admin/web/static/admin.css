@@ -157,3 +157,35 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 td.check { width: 1%; }
 .segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 pre { margin: 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; font: 12.5px/1.6 var(--mono); }
+
+.banner { margin: 0 0 20px; padding: 12px 16px; border-radius: 8px; background: var(--amber-bg); color: var(--amber); }
+.banner a { color: inherit; text-decoration: underline; }
+
+.db-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.db-card { display: block; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+a.db-card:hover { border-color: var(--accent); text-decoration: none; }
+.db-card-off { border-style: dashed; }
+.db-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.db-name { font-size: 16px; font-weight: 600; }
+.db-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; }
+.db-facts dt { color: var(--muted); }
+.db-facts dd { margin: 0; }
+.stat .value small { font-size: 16px; font-weight: 400; }
+
+.bar-col { width: 22%; min-width: 120px; }
+.bar { height: 8px; border-radius: 999px; background: var(--gray-bg); overflow: hidden; }
+.bar span { display: block; height: 100%; min-width: 2px; background: var(--accent); border-radius: 999px; }
+
+.relations { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.relations h3 { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.relation { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; margin-bottom: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+a.relation:hover { border-color: var(--accent); text-decoration: none; }
+.relation code { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.migration-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.migration-actions form { display: flex; gap: 8px; }
+button:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
+.badge-up { background: var(--green-bg); color: var(--green); }
+.badge-down { background: var(--red-bg); color: var(--red); }
+pre.sql { white-space: pre-wrap; }
+.confirm { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
