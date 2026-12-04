@@ -1,4 +1,4 @@
-import '@fontsource-variable/geist'
+import '@fontsource-variable/inter'
 import '@fontsource-variable/geist-mono'
 import '@fontsource/chakra-petch/500.css'
 import '@fontsource/chakra-petch/600.css'
