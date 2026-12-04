@@ -242,6 +242,84 @@ func TestEntityConstraints(t *testing.T) {
 	}
 }
 
+func TestCoreConstraints(t *testing.T) {
+	db := freshDatabase(t)
+	migrateUp(t, db)
+	ctx := context.Background()
+
+	userID := id.New(id.Entity)
+	otherUserID := id.New(id.Entity)
+	saID := id.New(id.Entity)
+	orgID := id.New(id.Organization)
+	otherOrgID := id.New(id.Organization)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com'), ($2, 'user', 'other@example.com'), ($3, 'service_account', 'sa@example.com')`,
+		userID, otherUserID, saID)
+	mustExec(t, db, `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'Alex', 'Rivera')`, userID)
+	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name, created_by) VALUES ($1, 'gaucho-racing', 'Gaucho Racing', $3), ($2, 'sandbox', 'Sandbox', $3)`,
+		orgID, otherOrgID, userID)
+	mustExec(t, db, `INSERT INTO core.memberships (org_id, entity_id, entity_type, role) VALUES ($1, $2, 'user', 'owner'), ($1, $3, 'service_account', 'member')`,
+		orgID, userID, saID)
+	mustExec(t, db, `INSERT INTO core.invites (id, org_id, email, role, token_hash, invited_by, expires_at) VALUES ($1, $2, 'New@Example.com', 'member', '\x01', $3, now() + interval '7 days')`,
+		id.New(id.Invite), orgID, userID)
+
+	rejected := []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{"profile must belong to an existing entity", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'A', 'B')`, []any{id.New(id.Entity)}},
+		{"service accounts cannot have a profile", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, 'A', 'B')`, []any{saID}},
+		{"profile names cannot be blank", `INSERT INTO core.users (entity_id, first_name, last_name) VALUES ($1, '  ', 'B')`, []any{otherUserID}},
+		{"organization id must have the org prefix", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'prefix-test', 'X')`, []any{id.New(id.Entity)}},
+		{"slug is unique ignoring case", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'Gaucho-Racing', 'X')`, []any{id.New(id.Organization)}},
+		{"slug must be lowercase words joined by hyphens", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'bad_slug', 'X')`, []any{id.New(id.Organization)}},
+		{"slug has a minimum length", `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'ab', 'X')`, []any{id.New(id.Organization)}},
+		{"membership role must be known", `INSERT INTO core.memberships (org_id, entity_id, entity_type, role) VALUES ($1, $2, 'user', 'driver')`, []any{orgID, otherUserID}},
+		{"membership entity type must match the entity", `INSERT INTO core.memberships (org_id, entity_id, entity_type, role) VALUES ($1, $2, 'service_account', 'member')`, []any{orgID, otherUserID}},
+		{"an entity is a member of an organization once", `INSERT INTO core.memberships (org_id, entity_id, entity_type, role) VALUES ($1, $2, 'user', 'admin')`, []any{orgID, userID}},
+		{"service accounts belong to a single organization", `INSERT INTO core.memberships (org_id, entity_id, entity_type, role) VALUES ($1, $2, 'service_account', 'member')`, []any{otherOrgID, saID}},
+		{"service accounts cannot be owners", `UPDATE core.memberships SET role = 'owner' WHERE entity_id = $1`, []any{saID}},
+		{"invite id must have the invite prefix", `INSERT INTO core.invites (id, org_id, email, role, token_hash, expires_at) VALUES ($1, $2, 'x@example.com', 'member', '\x02', now())`, []any{id.New(id.Entity), orgID}},
+		{"invites cannot grant ownership", `INSERT INTO core.invites (id, org_id, email, role, token_hash, expires_at) VALUES ($1, $2, 'x@example.com', 'owner', '\x03', now())`, []any{id.New(id.Invite), orgID}},
+		{"one pending invite per email ignoring case", `INSERT INTO core.invites (id, org_id, email, role, token_hash, expires_at) VALUES ($1, $2, 'new@example.com', 'viewer', '\x04', now())`, []any{id.New(id.Invite), orgID}},
+		{"invite tokens are unique", `INSERT INTO core.invites (id, org_id, email, role, token_hash, expires_at) VALUES ($1, $2, 'y@example.com', 'member', '\x01', now())`, []any{id.New(id.Invite), otherOrgID}},
+		{"an invite is not both accepted and revoked", `UPDATE core.invites SET accepted_at = now(), revoked_at = now() WHERE org_id = $1`, []any{orgID}},
+		{"accepted_by needs accepted_at", `UPDATE core.invites SET accepted_by = $1 WHERE org_id = $2`, []any{otherUserID, orgID}},
+	}
+	for _, tc := range rejected {
+		if _, err := db.ExecContext(ctx, tc.query, tc.args...); err == nil {
+			t.Errorf("%s: statement succeeded, want constraint violation", tc.name)
+		}
+	}
+
+	mustExec(t, db, `UPDATE core.invites SET revoked_at = now() WHERE org_id = $1`, orgID)
+	mustExec(t, db, `INSERT INTO core.invites (id, org_id, email, role, token_hash, expires_at) VALUES ($1, $2, 'new@example.com', 'viewer', '\x05', now())`,
+		id.New(id.Invite), orgID)
+
+	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, userID)
+	var profiles, memberships int
+	var createdBy sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM core.users WHERE entity_id = $1), (SELECT count(*) FROM core.memberships WHERE entity_id = $1), (SELECT created_by FROM core.organizations WHERE id = $2)`,
+		userID, orgID).Scan(&profiles, &memberships, &createdBy); err != nil {
+		t.Fatal(err)
+	}
+	if profiles != 0 || memberships != 0 {
+		t.Errorf("deleting the entity left %d profile(s) and %d membership(s), want cascade", profiles, memberships)
+	}
+	if createdBy.Valid {
+		t.Errorf("organization created_by = %q after deleting its creator, want NULL", createdBy.String)
+	}
+
+	mustExec(t, db, `DELETE FROM core.organizations WHERE id = $1`, orgID)
+	var orphans int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM core.memberships WHERE org_id = $1) + (SELECT count(*) FROM core.invites WHERE org_id = $1)`, orgID).Scan(&orphans); err != nil {
+		t.Fatal(err)
+	}
+	if orphans != 0 {
+		t.Errorf("deleting the organization left %d membership(s) and invite(s), want cascade", orphans)
+	}
+}
+
 func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	t.Helper()
 	if _, err := db.ExecContext(context.Background(), query, args...); err != nil {

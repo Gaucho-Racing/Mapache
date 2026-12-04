@@ -14,6 +14,8 @@ const (
 	AccessToken  Prefix = "mpat"
 	RefreshToken Prefix = "mprt"
 	Session      Prefix = "ses"
+	Organization Prefix = "org"
+	Invite       Prefix = "inv"
 )
 
 func New(p Prefix) string {

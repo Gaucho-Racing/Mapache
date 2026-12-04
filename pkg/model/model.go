@@ -9,5 +9,9 @@ func All() []any {
 		&AuthEvent{},
 		&Session{},
 		&RefreshToken{},
+		&User{},
+		&Organization{},
+		&Membership{},
+		&Invite{},
 	}
 }
