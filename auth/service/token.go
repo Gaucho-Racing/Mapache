@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -20,16 +19,8 @@ import (
 
 const AccessTTL = 15 * time.Minute
 
-var errWrongTokenType = errors.New("token is not an access token")
-
 var signingKey ed25519.PrivateKey
 var keyID string
-
-type Claims struct {
-	EntityType model.EntityType `json:"type"`
-	SessionID  string           `json:"sid"`
-	jwt.RegisteredClaims
-}
 
 type JWK struct {
 	Kty string `json:"kty"`
@@ -68,7 +59,7 @@ func setSigningKey(key ed25519.PrivateKey) {
 func IssueAccessToken(entityID string, entityType model.EntityType, sessionID string) (token string, jti string, err error) {
 	issuedAt := time.Now().UTC().Truncate(time.Second)
 	jti = id.New(id.AccessToken)
-	claims := Claims{
+	claims := authtoken.Claims{
 		EntityType: entityType,
 		SessionID:  sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -91,25 +82,10 @@ func IssueAccessToken(entityID string, entityType model.EntityType, sessionID st
 	return token, jti, nil
 }
 
-func ValidateJWT(token string) (*Claims, error) {
-	var claims Claims
-	_, err := jwt.ParseWithClaims(token, &claims,
-		func(t *jwt.Token) (any, error) {
-			if typ, _ := t.Header["typ"].(string); typ != authtoken.Type {
-				return nil, errWrongTokenType
-			}
-			return signingKey.Public(), nil
-		},
-		jwt.WithValidMethods([]string{authtoken.Algorithm}),
-		jwt.WithIssuer(authtoken.Issuer),
-		jwt.WithAudience(authtoken.Audience),
-		jwt.WithExpirationRequired(),
-		jwt.WithLeeway(authtoken.Leeway),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &claims, nil
+func ValidateJWT(token string) (*authtoken.Claims, error) {
+	return authtoken.Parse(token, func(string) (ed25519.PublicKey, error) {
+		return signingKey.Public().(ed25519.PublicKey), nil
+	})
 }
 
 // JWKS publishes the public key so other services can verify access tokens

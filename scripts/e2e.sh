@@ -18,10 +18,10 @@ fi
 
 "${compose[@]}" up -d --wait postgres
 "${compose[@]}" run --rm --build migrator up
-"${compose[@]}" up -d --build auth admin web kerbecs
+"${compose[@]}" up -d --build auth core admin web kerbecs
 
 base_url=http://localhost:20310
-for path in /api/auth/ping /admin/ping /; do
+for path in /api/auth/ping /api/core/ping /admin/ping /; do
   for attempt in $(seq 1 60); do
     curl -sf "$base_url$path" >/dev/null && break
     if [[ $attempt == 60 ]]; then

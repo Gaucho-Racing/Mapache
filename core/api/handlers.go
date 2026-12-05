@@ -1,0 +1,165 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/gaucho-racing/mapache/core/config"
+	"github.com/gaucho-racing/mapache/core/database"
+	"github.com/gaucho-racing/mapache/core/service"
+	"github.com/gaucho-racing/mapache/pkg/dbversion"
+	"github.com/gaucho-racing/mapache/pkg/permission"
+	"github.com/gin-gonic/gin"
+)
+
+// Ping doubles as the readiness probe: it fails until the migrations this
+// build needs have been applied.
+func Ping(c *gin.Context) {
+	sqlDB, err := database.DB.DB()
+	if err == nil {
+		err = dbversion.Require(c.Request.Context(), sqlDB, config.SchemaVersion)
+	}
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": config.Service.FormattedNameWithVersion() + " is online!"})
+}
+
+func ListPermissions(c *gin.Context) {
+	c.JSON(http.StatusOK, permission.Catalog)
+}
+
+func GetMyProfile(c *gin.Context) {
+	user, err := service.GetProfile(actor(c).ID)
+	respond(c, http.StatusOK, user, err)
+}
+
+func SaveMyProfile(c *gin.Context) {
+	var in service.ProfileInput
+	if !bind(c, &in) {
+		return
+	}
+	user, err := service.SaveProfile(actor(c), in)
+	respond(c, http.StatusOK, user, err)
+}
+
+func GetUser(c *gin.Context) {
+	user, err := service.GetUser(actor(c), c.Param("entity"))
+	respond(c, http.StatusOK, user, err)
+}
+
+func ListOrgs(c *gin.Context) {
+	orgs, err := service.ListOrgs(actor(c))
+	respond(c, http.StatusOK, orgs, err)
+}
+
+func CreateOrg(c *gin.Context) {
+	var in service.OrgInput
+	if !bind(c, &in) {
+		return
+	}
+	org, err := service.CreateOrg(actor(c), in)
+	respond(c, http.StatusCreated, org, err)
+}
+
+func GetOrg(c *gin.Context) {
+	org, err := service.GetOrg(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, org, err)
+}
+
+func UpdateOrg(c *gin.Context) {
+	var in service.OrgInput
+	if !bind(c, &in) {
+		return
+	}
+	org, err := service.UpdateOrg(actor(c), c.Param("org"), in)
+	respond(c, http.StatusOK, org, err)
+}
+
+func DeleteOrg(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.DeleteOrg(actor(c), c.Param("org")))
+}
+
+func MyPermissions(c *gin.Context) {
+	perms, err := service.MyPermissions(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, perms, err)
+}
+
+func ListRoles(c *gin.Context) {
+	roles, err := service.ListRoles(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, roles, err)
+}
+
+func CreateRole(c *gin.Context) {
+	var in service.RoleInput
+	if !bind(c, &in) {
+		return
+	}
+	role, err := service.CreateRole(actor(c), c.Param("org"), in)
+	respond(c, http.StatusCreated, role, err)
+}
+
+func UpdateRole(c *gin.Context) {
+	var in service.RoleInput
+	if !bind(c, &in) {
+		return
+	}
+	role, err := service.UpdateRole(actor(c), c.Param("org"), c.Param("role"), in)
+	respond(c, http.StatusOK, role, err)
+}
+
+func DeleteRole(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.DeleteRole(actor(c), c.Param("org"), c.Param("role")))
+}
+
+func ListMembers(c *gin.Context) {
+	members, err := service.ListMembers(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, members, err)
+}
+
+func SetMemberRoles(c *gin.Context) {
+	var in struct {
+		RoleIDs []string `json:"role_ids" binding:"required"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	member, err := service.SetMemberRoles(actor(c), c.Param("org"), c.Param("entity"), in.RoleIDs)
+	respond(c, http.StatusOK, member, err)
+}
+
+func RemoveMember(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.RemoveMember(actor(c), c.Param("org"), c.Param("entity")))
+}
+
+func ListInvites(c *gin.Context) {
+	invites, err := service.ListInvites(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, invites, err)
+}
+
+func CreateInvite(c *gin.Context) {
+	var in service.InviteInput
+	if !bind(c, &in) {
+		return
+	}
+	invite, err := service.CreateInvite(actor(c), c.Param("org"), in)
+	if err == nil {
+		c.Header("Cache-Control", "no-store")
+	}
+	respond(c, http.StatusCreated, invite, err)
+}
+
+func RevokeInvite(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.RevokeInvite(actor(c), c.Param("org"), c.Param("invite")))
+}
+
+func AcceptInvite(c *gin.Context) {
+	var in struct {
+		Token string `json:"token" binding:"required"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	org, err := service.AcceptInvite(actor(c), in.Token)
+	respond(c, http.StatusOK, org, err)
+}

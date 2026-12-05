@@ -33,6 +33,12 @@ upstreams:
     instances:
       - http://auth:8080
 
+  core:
+    name: mapache-core
+    version: 4.0.0
+    instances:
+      - http://core:8082
+
   admin:
     name: mapache-admin
     version: 4.0.0
@@ -59,6 +65,14 @@ routes:
     match:
       path: /api/auth/*
     upstream: auth
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  - name: core
+    match:
+      path: /api/core/*
+    upstream: core
     rewrite:
       strip_prefix: /api
     envelope: default

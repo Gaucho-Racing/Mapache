@@ -1,0 +1,28 @@
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+
+WORKDIR /src
+
+# Each module replaces its siblings with relative paths, so the image builds
+# without go.work and only needs the modules it depends on.
+ENV GOWORK=off
+
+COPY pkg/go.mod pkg/go.sum pkg/
+COPY core/go.mod core/go.sum core/
+RUN cd core && go mod download
+
+COPY pkg/ pkg/
+COPY core/ core/
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -C core -trimpath -o /core .
+
+FROM alpine:3.22
+
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -H core
+ENV TZ=UTC
+USER core
+
+COPY --from=builder /core /core
+
+EXPOSE 8082
+ENTRYPOINT ["/core"]

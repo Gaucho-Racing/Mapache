@@ -3,6 +3,7 @@ go 1.27.0
 use (
 	./admin
 	./auth
+	./core
 	./e2e
 	./migrator
 	./pkg

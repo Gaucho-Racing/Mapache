@@ -8,9 +8,10 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 
 | Module | Role |
 | --- | --- |
-| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (JWT constants shared by issuer and verifiers), `dbversion` (schema version checks), `logger` |
+| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (access token claims, parsing and the JWKS `Verifier` other services use), `permission` (the permission catalog), `dbversion` (schema version checks), `logger` |
 | `migrator/` | goose CLI and the only owner of the schema. SQL lives in `migrator/migrations/postgres/` |
 | `auth/` | Authentication only: register, login, refresh, logout, password change, JWKS. No profile data |
+| `core/` | The control plane API: user profiles, organizations, roles, members and invites. Verifies access tokens with auth's JWKS |
 | `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations by importing `migrator/migrate` |
 | `e2e/` | Black-box test suite run against the full stack |
 | `web/` | The web app: React + Vite + TypeScript, TanStack Router (file-based routes in `src/routes`), Tailwind v4 and shadcn/ui. Built to static files and served by nginx. Not part of the Go workspace |
@@ -20,6 +21,7 @@ Each service follows the same shape: `main.go`, `config/` (env vars as package v
 `kerbecs.yaml` is the gateway config. Clients only ever talk to kerbecs:
 - `/api/auth/*` → auth, with `/api` stripped and JSON wrapped in the kerbecs envelope
 - `/api/auth/jwks.json` → auth, passthrough (JWKS must stay a bare key set)
+- `/api/core/*` → core, with `/api` stripped and JSON wrapped in the kerbecs envelope
 - `/admin`, `/admin/*` → admin, with `/admin` stripped, passthrough
 - `/`, `/*` → web, passthrough. This catch-all must stay the last route
 
@@ -36,7 +38,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 - **Revocation** always sets `revoked_at` + `revoked_reason` (`logout`, `reuse`, `password_change`, `disabled`, `admin`) and writes exactly one `session_revoked` auth event. Route any new revocation path through the same pattern.
 - **Control plane vs data plane:** the `core` Postgres schema owns low-volume config that describes what exists: user profiles (`core.users`), organizations, memberships, invites, and later vehicles and CAN DB versions. Telemetry written at data rate belongs to separate data-plane services, never `core`. Credentials, sessions and tokens stay in `auth`.
 - **Memberships** place an entity in an organization; a service account belongs to exactly one organization.
-- **Roles** are per-organization, user-facing bundles of permissions, and a member can hold any number of them. Access is always evaluated against the union of permissions across a member's roles, never against role names. Permission keys are a catalog defined in code and validated by the service, not by the database. Each organization has one `system` role (Owner) that implicitly grants every permission and cannot be edited or deleted; keeping at least one member with it is enforced in application code. Invites carry the roles they grant.
+- **Roles** are per-organization, user-facing bundles of permissions, and a member can hold any number of them. Access is always evaluated against the union of permissions across a member's roles, never against role names. Permission keys come from the catalog in `pkg/permission` and are validated by core, not by the database. Nobody can create, edit, grant, revoke or remove a role or member carrying permissions they do not hold themselves, and only Owner holders can grant or take away Owner. Each organization has one `system` role (Owner) that implicitly grants every permission and cannot be edited or deleted; keeping at least one member with it is enforced in application code. Invites carry the roles they grant.
 - **Invites** are accepted by presenting a secret token, of which only a SHA-256 hash is stored, never by matching email (auth does not verify emails). An organization has at most one pending invite per email; accepting or revoking one records it rather than deleting it.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
 
@@ -87,7 +89,7 @@ Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose projec
 ```sh
 docker compose up -d postgres
 docker compose run --rm --build migrator up
-docker compose up -d --build auth admin web kerbecs
+docker compose up -d --build auth core admin web kerbecs
 ```
 
 Gateway: `http://localhost:10310` (admin UI at `/admin/`). Restart kerbecs after editing `kerbecs.yaml`.

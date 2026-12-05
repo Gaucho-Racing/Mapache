@@ -1,0 +1,41 @@
+package authtoken
+
+import (
+	"crypto/ed25519"
+	"errors"
+
+	"github.com/gaucho-racing/mapache/pkg/model"
+	"github.com/golang-jwt/jwt/v5"
+)
+
+var ErrWrongTokenType = errors.New("token is not an access token")
+
+type Claims struct {
+	EntityType model.EntityType `json:"type"`
+	SessionID  string           `json:"sid"`
+	jwt.RegisteredClaims
+}
+
+// Parse verifies an access token's signature, typ header and registered
+// claims. key resolves the token's kid to the public key that signed it.
+func Parse(raw string, key func(kid string) (ed25519.PublicKey, error)) (*Claims, error) {
+	var claims Claims
+	_, err := jwt.ParseWithClaims(raw, &claims,
+		func(t *jwt.Token) (any, error) {
+			if typ, _ := t.Header["typ"].(string); typ != Type {
+				return nil, ErrWrongTokenType
+			}
+			kid, _ := t.Header["kid"].(string)
+			return key(kid)
+		},
+		jwt.WithValidMethods([]string{Algorithm}),
+		jwt.WithIssuer(Issuer),
+		jwt.WithAudience(Audience),
+		jwt.WithExpirationRequired(),
+		jwt.WithLeeway(Leeway),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &claims, nil
+}
