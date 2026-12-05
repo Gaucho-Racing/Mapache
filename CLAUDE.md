@@ -92,6 +92,8 @@ docker compose run --rm --build migrator up
 docker compose up -d --build auth core admin web kerbecs
 ```
 
+Then `scripts/seed.sh` fills the stack through the gateway with dev data, starting with the `admin@example.com` / `password` account, which owns the Mapache Development and Apex GP F1 organizations. It is safe to rerun; extend it as features land rather than inserting rows with SQL.
+
 Gateway: `http://localhost:10310` (admin UI at `/admin/`). Restart kerbecs after editing `kerbecs.yaml`.
 
 ## Before pushing
