@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gaucho-racing/mapache/core/database"
 	"github.com/gaucho-racing/mapache/pkg/model"
@@ -17,25 +18,43 @@ type ProfileInput struct {
 	AvatarURL *string `json:"avatar_url"`
 }
 
-func GetProfile(entityID string) (*model.User, error) {
-	var user model.User
-	err := database.DB.Where("entity_id = ?", entityID).Take(&user).Error
+// UserView is an entity with its profile. Profile fields are null until the
+// user saves one, so every entity can be read as a user.
+type UserView struct {
+	EntityID  string       `json:"entity_id"`
+	Entity    model.Entity `json:"entity"`
+	FirstName *string      `json:"first_name"`
+	LastName  *string      `json:"last_name"`
+	AvatarURL *string      `json:"avatar_url"`
+	CreatedAt *time.Time   `json:"created_at"`
+	UpdatedAt *time.Time   `json:"updated_at"`
+}
+
+func GetProfile(entityID string) (*UserView, error) {
+	var entity model.Entity
+	err := database.DB.Where("id = ?", entityID).Take(&entity).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
+		return nil, fmt.Errorf("get entity: %w", err)
+	}
+	view := &UserView{EntityID: entity.ID, Entity: entity}
+	var user model.User
+	err = database.DB.Where("entity_id = ?", entityID).Take(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return view, nil
+	}
+	if err != nil {
 		return nil, fmt.Errorf("get profile: %w", err)
 	}
-	var entity model.Entity
-	if err := database.DB.Where("id = ?", entityID).Take(&entity).Error; err != nil {
-		return nil, fmt.Errorf("get profile entity: %w", err)
-	}
-	user.Entity = &entity
-	return &user, nil
+	view.FirstName, view.LastName, view.AvatarURL = &user.FirstName, &user.LastName, user.AvatarURL
+	view.CreatedAt, view.UpdatedAt = &user.CreatedAt, &user.UpdatedAt
+	return view, nil
 }
 
 // GetUser shows a profile to its owner and to anyone sharing an organization.
-func GetUser(actor Actor, entityID string) (*model.User, error) {
+func GetUser(actor Actor, entityID string) (*UserView, error) {
 	if entityID != actor.ID {
 		var shared int64
 		if err := database.DB.Raw(`
@@ -51,7 +70,7 @@ func GetUser(actor Actor, entityID string) (*model.User, error) {
 	return GetProfile(entityID)
 }
 
-func SaveProfile(actor Actor, in ProfileInput) (*model.User, error) {
+func SaveProfile(actor Actor, in ProfileInput) (*UserView, error) {
 	if err := actor.requireUser(); err != nil {
 		return nil, err
 	}

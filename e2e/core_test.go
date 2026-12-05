@@ -112,7 +112,16 @@ func TestCoreRequiresAccessToken(t *testing.T) {
 
 func TestProfile(t *testing.T) {
 	u := newUser(t)
-	call(t, http.MethodGet, "/api/core/users/@me", nil, u.Token).expect(t, http.StatusNotFound)
+	var blank struct {
+		Entity struct {
+			Email string `json:"email"`
+		} `json:"entity"`
+		FirstName *string `json:"first_name"`
+	}
+	call(t, http.MethodGet, "/api/core/users/@me", nil, u.Token).expect(t, http.StatusOK).decode(t, &blank)
+	if blank.Entity.Email != u.Email || blank.FirstName != nil {
+		t.Errorf("user before saving a profile = %+v, want the entity (%s) and a null first_name", blank, u.Email)
+	}
 	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": " ", "last_name": "Rivera"}, u.Token).
 		expect(t, http.StatusBadRequest)
 	call(t, http.MethodPut, "/api/core/users/@me", map[string]any{"first_name": "Alex", "last_name": "Rivera", "avatar_url": "ftp://x"}, u.Token).
