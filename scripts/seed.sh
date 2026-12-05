@@ -56,15 +56,36 @@ ensure_user() {
   [[ $status == 200 ]] || fail "save profile for $email"
 }
 
+# ensure_org NAME SLUG creates the organization as the current $token's user
+# unless they already belong to one with that slug, and leaves its ID in $org_id.
+ensure_org() {
+  local name=$1 slug=$2
+  api GET /api/core/orgs "" "$token"
+  [[ $status == 200 ]] || fail "list organizations"
+  org_id=$(python3 -c 'import json, sys
+body = json.loads(sys.argv[1])
+print(next((o["id"] for o in body.get("data", body) if o["slug"] == sys.argv[2]), ""))' "$response" "$slug")
+  if [[ -n $org_id ]]; then
+    echo "found $name"
+    return
+  fi
+  api POST /api/core/orgs "$(printf '{"name":"%s","slug":"%s"}' "$name" "$slug")" "$token"
+  [[ $status == 201 ]] || fail "create $name"
+  org_id=$(field id)
+  echo "created $name"
+}
+
 for path in /api/auth/ping /api/core/ping; do
   api GET "$path"
   [[ $status == 200 ]] || fail "$base_url$path is not ready; start the stack and apply migrations first"
 done
 
 ensure_user admin@example.com password Admin User
+ensure_org "Mapache Development" mapache-development
+ensure_org "Apex GP F1" apex-gp-f1
 
 cat <<EOF
 
 Seeded $base_url
-  admin@example.com / password
+  admin@example.com / password, owner of Mapache Development and Apex GP F1
 EOF
