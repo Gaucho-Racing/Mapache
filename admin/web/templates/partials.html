@@ -1,5 +1,9 @@
 {{define "entityLink"}}<a class="mono" href="{{base}}/entities/{{.}}">{{.}}</a>{{end}}
 
+{{define "personName"}}{{if .FirstName}}{{.FirstName}} {{.LastName}}{{else}}<span class="muted">—</span>{{end}}{{end}}
+
+{{define "roleNames"}}{{with .}}{{.}}{{else}}<span class="muted">none</span>{{end}}{{end}}
+
 {{define "sessionLink"}}<a class="mono" href="{{base}}/sessions/{{.}}">{{.}}</a>{{end}}
 
 {{define "sessionsTable"}}

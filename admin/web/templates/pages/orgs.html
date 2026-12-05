@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1>Organizations</h1>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{.Query}}" placeholder="Search by ID, slug or name" autofocus>
+  <button type="submit">Search</button>
+  {{if .Query}}<a href="{{base}}/orgs">Clear</a>{{end}}
+</form>
+{{if .Orgs}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Name</th><th>Slug</th><th>ID</th><th class="num">Members</th><th class="num">Roles</th><th class="num">Pending invites</th><th>Created by</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Orgs}}
+    <tr>
+      <td><a href="{{base}}/orgs/{{.ID}}">{{.Name}}</a></td>
+      <td class="mono">{{.Slug}}</td>
+      <td class="mono muted">{{.ID}}</td>
+      <td class="num">{{.Members}}</td>
+      <td class="num">{{.Roles}}</td>
+      <td class="num">{{.PendingInvites}}</td>
+      <td>{{if .CreatedBy}}<a href="{{base}}/entities/{{.CreatedBy}}">{{.CreatorEmail}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">No organizations{{if .Query}} match “{{.Query}}”{{end}}.</p>
+{{end}}
+{{end}}

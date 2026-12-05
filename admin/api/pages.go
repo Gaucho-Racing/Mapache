@@ -58,8 +58,55 @@ func Entity(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	orgs, err := service.ListEntityOrgs(ctx, entityID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	render(c, http.StatusOK, "entity", gin.H{
-		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Sessions": sessions, "Events": events,
+		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Sessions": sessions, "Events": events, "Orgs": orgs,
+	})
+}
+
+func Orgs(c *gin.Context) {
+	query := strings.TrimSpace(c.Query("q"))
+	page := pageNumber(c)
+	orgs, more, err := service.ListOrgs(c.Request.Context(), query, page)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	prev, next := pagerURLs(c, page, more)
+	render(c, http.StatusOK, "orgs", gin.H{
+		"Title": "Organizations", "Nav": "orgs", "Query": query, "Orgs": orgs, "PrevURL": prev, "NextURL": next,
+	})
+}
+
+func Org(c *gin.Context) {
+	ctx := c.Request.Context()
+	orgID := c.Param("orgID")
+	org, err := service.GetOrg(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	members, err := service.ListOrgMembers(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	roles, err := service.ListOrgRoles(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	invites, err := service.ListOrgInvites(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "org", gin.H{
+		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites,
 	})
 }
 
