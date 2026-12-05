@@ -20,6 +20,38 @@
   <dt>Last login</dt><dd>{{with $e.LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</dd>
 </dl>
 
+<h2>Profile</h2>
+{{if $e.FirstName}}
+<dl class="props">
+  <dt>Name</dt><dd>{{template "personName" $e}}</dd>
+  <dt>Avatar</dt><dd>{{with $e.AvatarURL}}<a href="{{.}}" rel="noreferrer">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Updated</dt><dd title="{{ts $e.ProfileUpdatedAt}}">{{ago $e.ProfileUpdatedAt}}</dd>
+</dl>
+{{else}}
+<p class="empty">{{if eq $e.Type "user"}}No profile saved yet.{{else}}Service accounts do not have profiles.{{end}}</p>
+{{end}}
+
+<h2>Organizations</h2>
+{{if .Orgs}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Organization</th><th>Slug</th><th>Roles</th><th>Joined</th></tr></thead>
+  <tbody>
+  {{range .Orgs}}
+    <tr>
+      <td><a href="{{base}}/orgs/{{.OrgID}}">{{.Name}}</a></td>
+      <td class="mono">{{.Slug}}</td>
+      <td>{{template "roleNames" .Roles}}</td>
+      <td title="{{ts .JoinedAt}}">{{ago .JoinedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">Not a member of any organization.</p>
+{{end}}
+
 <h2>Sessions <a class="more" href="{{base}}/sessions?entity={{$e.ID}}">All →</a></h2>
 {{template "sessionsTable" (dict "Sessions" .Sessions "ShowEntity" false "Return" (print base "/entities/" $e.ID))}}
 

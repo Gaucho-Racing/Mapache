@@ -20,22 +20,31 @@ type Entity struct {
 	PasswordUpdatedAt *time.Time
 	ActiveSessions    int64
 	LastLoginAt       *time.Time
+	FirstName         *string
+	LastName          *string
+	AvatarURL         *string `gorm:"column:avatar_url"`
+	ProfileUpdatedAt  *time.Time
+	Orgs              int64
 }
 
 const entitySelect = `
 	SELECT e.id, e.type, e.email, e.disabled_at, e.created_at,
 		p.updated_at AS password_updated_at,
+		u.first_name, u.last_name, u.avatar_url, u.updated_at AS profile_updated_at,
+		(SELECT count(*) FROM core.memberships m WHERE m.entity_id = e.id) AS orgs,
 		(SELECT count(*) FROM auth.sessions s
 			WHERE s.entity_id = e.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS active_sessions,
 		(SELECT max(a.created_at) FROM auth.auth_events a
 			WHERE a.entity_id = e.id AND a.event = 'login_succeeded') AS last_login_at
 	FROM auth.entities e
-	LEFT JOIN auth.password_credentials p ON p.entity_id = e.id`
+	LEFT JOIN auth.password_credentials p ON p.entity_id = e.id
+	LEFT JOIN core.users u ON u.entity_id = e.id`
 
 func ListEntities(ctx context.Context, search string, page int) ([]Entity, bool, error) {
 	var rows []Entity
 	err := database.DB.WithContext(ctx).Raw(entitySelect+`
 		WHERE @q = '' OR e.id ILIKE '%' || @q || '%' OR e.email ILIKE '%' || @q || '%'
+			OR (u.first_name || ' ' || u.last_name) ILIKE '%' || @q || '%'
 		ORDER BY e.created_at DESC
 		LIMIT @limit OFFSET @offset`,
 		sql.Named("q", search), sql.Named("limit", PageSize+1), sql.Named("offset", offset(page))).

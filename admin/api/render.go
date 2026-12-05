@@ -29,6 +29,7 @@ type navItem struct {
 var nav = []navItem{
 	{"overview", "Overview", "/"},
 	{"entities", "Entities", "/entities"},
+	{"orgs", "Organizations", "/orgs"},
 	{"sessions", "Sessions", "/sessions"},
 	{"events", "Events", "/events"},
 	{"databases", "Databases", "/databases"},
@@ -251,6 +252,8 @@ func idLink(s string) string {
 		return link("/entities/" + s)
 	case strings.HasPrefix(s, "ses_"):
 		return link("/sessions/" + s)
+	case strings.HasPrefix(s, "org_"):
+		return link("/orgs/" + s)
 	}
 	return ""
 }
