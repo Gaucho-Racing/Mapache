@@ -186,18 +186,31 @@ ensure_role "$dev" Recruiter "Brings new members onto the team" '["members.invit
 ensure_org "Apex GP F1" apex-gp-f1
 apex=$org_id
 
-ensure_user priya@example.com Priya Shah
+ensure_user bharat@example.com Bharat Kathi
 ensure_member "$dev" "$(role_ids "$dev" Admin)"
 ensure_member "$apex" "$(role_ids "$apex" Member)"
 
-ensure_user jordan@example.com Jordan Chen
+ensure_user ryan@example.com Ryan Nguyen
 ensure_member "$dev" "$(role_ids "$dev" Member Recruiter)"
 
-ensure_user maya@example.com Maya Okafor
+ensure_user nikunj@example.com Nikunj Parasar
 ensure_member "$dev" "$(role_ids "$dev" Member)"
 
-ensure_user sofia@example.com Sofia Delgado
+ensure_user william@example.com William Ni
+ensure_member "$dev" "$(role_ids "$dev" Member)"
+ensure_member "$apex" "$(role_ids "$apex" Member)"
+
+ensure_user andrey@example.com Andrey Otvagin
+ensure_member "$dev" "$(role_ids "$dev" Member)"
+
+ensure_user jake@example.com Jake Jurek
 ensure_member "$apex" "$(role_ids "$apex" Admin)"
+
+ensure_user anirudh@example.com Anirudh Kumar
+ensure_member "$apex" "$(role_ids "$apex" Member)"
+
+ensure_user tien@example.com Tien Nguyen
+ensure_member "$apex" "$(role_ids "$apex" Member)"
 
 ensure_user newuser@example.com
 
@@ -207,10 +220,14 @@ cat <<EOF
 
 Seeded $base_url. Every account's password is "$password".
   admin@example.com    Owner of Mapache Development and Apex GP F1
-  priya@example.com    Admin of Mapache Development, Member of Apex GP F1
-  jordan@example.com   Member + Recruiter of Mapache Development
-  maya@example.com     Member of Mapache Development
-  sofia@example.com    Admin of Apex GP F1
+  bharat@example.com   Admin of Mapache Development, Member of Apex GP F1
+  ryan@example.com     Member + Recruiter of Mapache Development
+  nikunj@example.com   Member of Mapache Development
+  william@example.com  Member of Mapache Development and Apex GP F1
+  andrey@example.com   Member of Mapache Development
+  jake@example.com     Admin of Apex GP F1
+  anirudh@example.com  Member of Apex GP F1
+  tien@example.com     Member of Apex GP F1
   newuser@example.com  No profile and no organizations
   new.hire@example.com Pending invite to Apex GP F1 (no account)
 EOF
