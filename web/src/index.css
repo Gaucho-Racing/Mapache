@@ -164,12 +164,3 @@
 @utility text-brand {
   @apply bg-linear-to-r from-gr-pink to-gr-purple bg-clip-text text-transparent;
 }
-
-@keyframes quote-progress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
