@@ -3,6 +3,7 @@ import { Check, ChevronDown, Ellipsis, KeyRound, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { Field, FormError } from '@/components/app/form'
+import { SlugHint } from '@/components/app/slug-hint'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { MembersPanel } from '@/components/settings/members-panel'
@@ -12,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
+import { slugify } from '@/lib/format'
 import { useDeleteOrg, useUpdateOrg, type Organization } from '@/lib/core'
 import { cn } from '@/lib/utils'
 import { serviceAccounts } from '@/mocks/org'
@@ -84,7 +86,7 @@ function General({ org }: { org: Organization }) {
         onSubmit={(event) => {
           event.preventDefault()
           update.mutate(
-            { name, slug },
+            { name, slug: slugify(slug) },
             {
               onSuccess: (updated) => {
                 if (updated.slug !== org.slug) {
@@ -105,7 +107,7 @@ function General({ org }: { org: Organization }) {
               maxLength={100}
             />
           </Field>
-          <Field label="URL slug" hint="Used in links and API paths.">
+          <Field label="URL slug" hint={<SlugHint value={slug} fallback="Used in links and API paths." />}>
             <Input
               value={slug}
               onChange={(e) => setSlug(e.target.value)}

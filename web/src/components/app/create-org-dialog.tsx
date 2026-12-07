@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Field, FormError } from '@/components/app/form'
 import { slugify } from '@/lib/format'
+import { SlugHint } from '@/components/app/slug-hint'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -41,7 +42,7 @@ export function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenC
           onSubmit={(event) => {
             event.preventDefault()
             create.mutate(
-              { name, slug: slug ?? slugify(name) },
+              { name, slug: slugify(slug ?? name) },
               {
                 onSuccess: (org) => {
                   close(false)
@@ -54,7 +55,10 @@ export function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <Field label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={100} />
           </Field>
-          <Field label="URL slug" hint="Lowercase letters, numbers and hyphens.">
+          <Field
+            label="URL slug"
+            hint={<SlugHint value={slug ?? slugify(name)} fallback="Lowercase letters, numbers and hyphens." />}
+          >
             <Input
               value={slug ?? slugify(name)}
               onChange={(e) => setSlug(e.target.value)}
