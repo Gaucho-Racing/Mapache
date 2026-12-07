@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { AuthCard } from '@/components/app/auth-card'
+import { AuthSplit } from '@/components/auth/auth-split'
+import { brandButton } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,7 +30,7 @@ function Register() {
   })
 
   return (
-    <AuthCard
+    <AuthSplit
       title="Create your account"
       description="You'll set up your profile and organization next."
       footer={
@@ -50,16 +51,32 @@ function Register() {
         }}
       >
         <Field label="Email">
-          <Input name="email" type="email" autoComplete="email" required autoFocus />
+          <Input
+            name="email"
+            className="h-10"
+            placeholder="you@team.com"
+            type="email"
+            autoComplete="email"
+            required
+            autoFocus
+          />
         </Field>
         <Field label="Password" hint="At least 8 characters.">
-          <Input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={256} />
+          <Input
+            name="password"
+            className="h-10"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            maxLength={256}
+          />
         </Field>
         <FormError error={signUp.error} />
-        <Button type="submit" className="w-full" disabled={signUp.isPending}>
+        <Button type="submit" className={brandButton} disabled={signUp.isPending}>
           {signUp.isPending ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
-    </AuthCard>
+    </AuthSplit>
   )
 }

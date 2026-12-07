@@ -1,6 +1,8 @@
+import { ArrowRight } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { AuthCard } from '@/components/app/auth-card'
+import { AuthSplit } from '@/components/auth/auth-split'
+import { brandButton } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,9 +31,9 @@ function Login() {
   })
 
   return (
-    <AuthCard
-      title="Sign in"
-      description="Welcome back to Mapache."
+    <AuthSplit
+      title="Welcome back"
+      description="Sign in to get back on track."
       footer={
         <>
           New here?{' '}
@@ -50,16 +52,30 @@ function Login() {
         }}
       >
         <Field label="Email">
-          <Input name="email" type="email" autoComplete="email" required autoFocus />
+          <Input
+            name="email"
+            className="h-10"
+            placeholder="you@team.com"
+            type="email"
+            autoComplete="email"
+            required
+            autoFocus
+          />
         </Field>
         <Field label="Password">
-          <Input name="password" type="password" autoComplete="current-password" required />
+          <Input name="password" className="h-10" type="password" autoComplete="current-password" required />
         </Field>
         <FormError error={signIn.error} />
-        <Button type="submit" className="w-full" disabled={signIn.isPending}>
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
+        <Button type="submit" className={brandButton} disabled={signIn.isPending}>
+          {signIn.isPending ? (
+            'Signing in…'
+          ) : (
+            <>
+              Sign in <ArrowRight />
+            </>
+          )}
         </Button>
       </form>
-    </AuthCard>
+    </AuthSplit>
   )
 }
