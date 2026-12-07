@@ -161,3 +161,37 @@ func TestAdminMigrations(t *testing.T) {
 		t.Error("up plan with nothing pending is not empty")
 	}
 }
+
+func TestAdminOrganizationPages(t *testing.T) {
+	owner := newUser(t)
+	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": "Priya", "last_name": "Shah"}, owner.Token).
+		expect(t, http.StatusOK)
+	o := createOrg(t, owner)
+	colleague := join(t, o, owner, rolesOf(t, o, owner)["Admin"].ID)
+	pendingEmail := newEmail()
+	invite(t, o, owner, pendingEmail)
+
+	pages := []struct {
+		path string
+		want []string
+	}{
+		{"/admin/", []string{"Organizations"}},
+		{"/admin/orgs?q=" + o.Slug, []string{o.ID, "E2E Racing", owner.Email}},
+		{"/admin/orgs/" + o.ID, []string{o.Slug, owner.Email, colleague.Email, "Priya Shah", "members.invite", "all permissions", pendingEmail, "pending", "accepted"}},
+		{"/admin/entities/" + owner.ID, []string{"Priya Shah", o.ID, "Owner"}},
+		{"/admin/entities/" + colleague.ID, []string{"No profile saved yet", "Admin"}},
+		{"/admin/entities?q=Priya", []string{owner.ID}},
+		{"/admin/databases/postgres/tables/core/memberships", []string{"core.organizations", "/admin/orgs/"}},
+	}
+	for _, p := range pages {
+		t.Run(p.path, func(t *testing.T) {
+			body := string(call(t, http.MethodGet, p.path, nil, "").expect(t, http.StatusOK).Body)
+			for _, want := range p.want {
+				if !strings.Contains(body, want) {
+					t.Errorf("page does not mention %q", want)
+				}
+			}
+		})
+	}
+	call(t, http.MethodGet, "/admin/orgs/org_missing", nil, "").expect(t, http.StatusNotFound)
+}

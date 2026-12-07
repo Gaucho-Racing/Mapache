@@ -11,6 +11,7 @@ import (
 type Overview struct {
 	Users           int64
 	ServiceAccounts int64
+	Organizations   int64
 	Disabled        int64
 	ActiveSessions  int64
 	Events24h       int64
@@ -24,6 +25,7 @@ func GetOverview(ctx context.Context) (*Overview, error) {
 		SELECT
 			(SELECT count(*) FROM auth.entities WHERE type = 'user') AS users,
 			(SELECT count(*) FROM auth.entities WHERE type = 'service_account') AS service_accounts,
+			(SELECT count(*) FROM core.organizations) AS organizations,
 			(SELECT count(*) FROM auth.entities WHERE disabled_at IS NOT NULL) AS disabled,
 			(SELECT count(*) FROM auth.sessions WHERE revoked_at IS NULL AND expires_at > now()) AS active_sessions,
 			(SELECT count(*) FROM auth.auth_events WHERE created_at > now() - interval '24 hours') AS events24h,

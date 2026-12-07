@@ -1,0 +1,79 @@
+{{define "content"}}
+{{$o := .Org}}
+<p class="crumbs"><a href="{{base}}/orgs">Organizations</a> /</p>
+<h1>{{$o.Name}}</h1>
+<dl class="props">
+  <dt>ID</dt><dd class="mono">{{$o.ID}}</dd>
+  <dt>Slug</dt><dd class="mono">{{$o.Slug}}</dd>
+  <dt>Logo</dt><dd>{{with $o.LogoURL}}<a href="{{.}}" rel="noreferrer">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Created by</dt><dd>{{with $o.CreatedBy}}{{template "entityLink" .}}{{with $o.CreatorEmail}} <span class="muted">{{.}}</span>{{end}}{{else}}<span class="muted">deleted entity</span>{{end}}</dd>
+  <dt>Created</dt><dd title="{{ts $o.CreatedAt}}">{{ago $o.CreatedAt}}</dd>
+  <dt>Updated</dt><dd title="{{ts $o.UpdatedAt}}">{{ago $o.UpdatedAt}}</dd>
+</dl>
+
+<h2>Members <span class="muted">{{len .Members}}</span></h2>
+{{if .Members}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Entity</th><th>Type</th><th>Email</th><th>Name</th><th>Roles</th><th>Joined</th></tr></thead>
+  <tbody>
+  {{range .Members}}
+    <tr>
+      <td>{{template "entityLink" .EntityID}}</td>
+      <td>{{.EntityType}}</td>
+      <td>{{.Email}}</td>
+      <td>{{template "personName" .}}</td>
+      <td>{{template "roleNames" .Roles}}</td>
+      <td title="{{ts .JoinedAt}}">{{ago .JoinedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No members.</p>
+{{end}}
+
+<h2>Roles <span class="muted">{{len .Roles}}</span></h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Name</th><th>ID</th><th>Permissions</th><th class="num">Members</th><th>Description</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Roles}}
+    <tr>
+      <td>{{.Name}}{{if .System}} <span class="badge badge-active">system</span>{{end}}</td>
+      <td class="mono muted">{{.ID}}</td>
+      <td class="mono">{{if .System}}<span class="muted">all permissions</span>{{else}}{{with .Permissions}}{{.}}{{else}}<span class="muted">none</span>{{end}}{{end}}</td>
+      <td class="num">{{.Members}}</td>
+      <td>{{with .Description}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Invites <span class="muted">{{len .Invites}}</span></h2>
+{{if .Invites}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Email</th><th>Status</th><th>Roles</th><th>Invited by</th><th>Accepted by</th><th>Expires</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Invites}}
+    <tr>
+      <td>{{.Email}}</td>
+      <td><span class="badge badge-{{if eq .Status "pending"}}rotated{{else if eq .Status "accepted"}}active{{else}}{{.Status}}{{end}}">{{.Status}}</span></td>
+      <td>{{template "roleNames" .Roles}}</td>
+      <td>{{with .InvitedBy}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .AcceptedBy}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td title="{{ts .ExpiresAt}}">{{if eq .Status "pending" "expired"}}{{ago .ExpiresAt}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No invites.</p>
+{{end}}
+{{end}}
