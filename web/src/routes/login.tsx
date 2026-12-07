@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { AuthSplit } from '@/components/auth/auth-split'
-import { brandButton } from '@/components/auth/styles'
+import { brandButton, brandLink } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,7 +37,7 @@ function Login() {
       footer={
         <>
           New here?{' '}
-          <Link to="/register" search={search} className="font-medium text-foreground hover:underline">
+          <Link to="/register" search={search} className={brandLink}>
             Create an account
           </Link>
         </>

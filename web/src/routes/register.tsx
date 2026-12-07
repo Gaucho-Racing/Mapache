@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { AuthSplit } from '@/components/auth/auth-split'
-import { brandButton } from '@/components/auth/styles'
+import { brandButton, brandLink } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,7 +36,7 @@ function Register() {
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" search={search} className="font-medium text-foreground hover:underline">
+          <Link to="/login" search={search} className={brandLink}>
             Sign in
           </Link>
         </>
