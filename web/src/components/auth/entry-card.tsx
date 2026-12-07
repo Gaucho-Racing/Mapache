@@ -65,7 +65,7 @@ export function EntryCard() {
                   className={cn(
                     'h-1 rounded-full transition-colors duration-500',
                     i < current && 'bg-status-good',
-                    i === current && 'bg-foreground',
+                    i === current && 'bg-muted-foreground',
                     i > current && 'bg-muted',
                   )}
                 />
