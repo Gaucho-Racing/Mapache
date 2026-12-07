@@ -64,7 +64,13 @@ a:hover { text-decoration: underline; }
 .brand { display: flex; align-items: center; gap: 8px; }
 .brand:hover { text-decoration: none; }
 .brand img { height: 24px; width: auto; }
-.brand span { font: 700 24px/1 "Chakra Petch", system-ui, sans-serif; color: var(--accent); }
+.brand span {
+  font: 700 24px/1 "Chakra Petch", system-ui, sans-serif;
+  background: linear-gradient(90deg, #7f1efb, #b015d9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .topbar nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
 .topbar nav a { color: var(--muted); padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
 .topbar nav a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
