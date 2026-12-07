@@ -1,43 +1,44 @@
+import { ArrowRight } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { AuthSplit } from '@/components/auth/auth-split'
+import { AuthForm } from '@/components/auth/auth-form'
 import { brandButton, brandLink } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { register } from '@/lib/auth'
+import { login } from '@/lib/auth'
 import { redirectSearch, safeRedirect } from '@/lib/redirect'
 import { isSignedIn } from '@/lib/session'
 
-export const Route = createFileRoute('/register')({
+export const Route = createFileRoute('/_auth/login')({
   validateSearch: redirectSearch,
   beforeLoad: ({ search }) => {
     if (isSignedIn()) throw redirect({ href: safeRedirect(search.redirect) })
   },
-  component: Register,
+  component: Login,
 })
 
-function Register() {
+function Login() {
   const search = Route.useSearch()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const signUp = useMutation({
-    mutationFn: ({ email, password }: { email: string; password: string }) => register(email, password),
+  const signIn = useMutation({
+    mutationFn: ({ email, password }: { email: string; password: string }) => login(email, password),
     onSuccess: () => {
       queryClient.clear()
-      return navigate({ to: '/welcome', search, replace: true })
+      return navigate({ href: safeRedirect(search.redirect), replace: true })
     },
   })
 
   return (
-    <AuthSplit
-      title="Create your account"
-      description="You'll set up your profile and organization next."
+    <AuthForm
+      title="Welcome back"
+      description="Sign in to get back on track."
       footer={
         <>
-          Already have an account?{' '}
-          <Link to="/login" search={search} className={brandLink}>
-            Sign in
+          New here?{' '}
+          <Link to="/register" search={search} className={brandLink}>
+            Create an account
           </Link>
         </>
       }
@@ -48,7 +49,7 @@ function Register() {
         onSubmit={(event) => {
           event.preventDefault()
           const form = new FormData(event.currentTarget)
-          signUp.mutate({ email: String(form.get('email')), password: String(form.get('password')) })
+          signIn.mutate({ email: String(form.get('email')), password: String(form.get('password')) })
         }}
       >
         <Field label="Email">
@@ -62,22 +63,20 @@ function Register() {
             autoFocus
           />
         </Field>
-        <Field label="Password" hint="At least 8 characters.">
-          <Input
-            name="password"
-            className="h-10"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            maxLength={256}
-          />
+        <Field label="Password">
+          <Input name="password" className="h-10" type="password" autoComplete="current-password" required />
         </Field>
-        <FormError error={signUp.error} />
-        <Button type="submit" className={brandButton} disabled={signUp.isPending}>
-          {signUp.isPending ? 'Creating account…' : 'Create account'}
+        <FormError error={signIn.error} />
+        <Button type="submit" className={brandButton} disabled={signIn.isPending}>
+          {signIn.isPending ? (
+            'Signing in…'
+          ) : (
+            <>
+              Sign in <ArrowRight />
+            </>
+          )}
         </Button>
       </form>
-    </AuthSplit>
+    </AuthForm>
   )
 }

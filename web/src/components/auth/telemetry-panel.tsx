@@ -135,11 +135,7 @@ export function TelemetryPanel() {
   const best = lapTime(session.best)
 
   return (
-    <div aria-hidden className="relative flex h-full flex-col overflow-hidden bg-panel">
-      <div className="absolute inset-0 [background-image:linear-gradient(var(--border)_1px,transparent_1px),linear-gradient(90deg,var(--border)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)] [background-size:40px_40px]" />
-      <div className="absolute -top-32 -left-32 size-[28rem] rounded-full bg-gr-purple/25 blur-[120px]" />
-      <div className="absolute -right-24 -bottom-40 size-[26rem] rounded-full bg-gr-pink/20 blur-[120px]" />
-
+    <div aria-hidden className="relative flex h-full flex-col">
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-10 pt-24">
         <svg viewBox="0 0 310 200" className="w-full max-w-xl transform-gpu">
           <path d={TRACK} fill="none" className="stroke-muted" strokeWidth={16} strokeLinejoin="round" />
