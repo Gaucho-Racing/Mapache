@@ -6,6 +6,7 @@ import { AuthForm } from '@/components/auth/auth-form'
 import { useOnboarding, type Step } from '@/components/auth/onboarding-state'
 import { brandButton } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
+import { SlugHint } from '@/components/app/slug-hint'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { rememberOrg } from '@/hooks/use-org'
@@ -169,7 +170,10 @@ function CreateForm() {
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        create.mutate({ name: draft.orgName.trim(), slug: draft.orgSlug }, { onSuccess: (org) => rememberOrg(org.id) })
+        create.mutate(
+          { name: draft.orgName.trim(), slug: slugify(draft.orgSlug) },
+          { onSuccess: (org) => rememberOrg(org.id) },
+        )
       }}
     >
       <Field label="Name">
@@ -184,7 +188,7 @@ function CreateForm() {
           maxLength={100}
         />
       </Field>
-      <Field label="URL" hint="Lowercase letters, numbers and hyphens.">
+      <Field label="URL" hint={<SlugHint value={draft.orgSlug} fallback="Lowercase letters, numbers and hyphens." />}>
         <Input
           className="h-10 font-mono"
           value={draft.orgSlug}

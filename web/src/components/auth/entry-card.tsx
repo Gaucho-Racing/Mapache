@@ -2,6 +2,7 @@ import { UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { STEPS, useOnboarding } from '@/components/auth/onboarding-state'
 import { initials } from '@/lib/core'
+import { slugify } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export function EntryCard() {
@@ -51,7 +52,7 @@ export function EntryCard() {
               <Row label="URL">
                 <span className="font-mono">
                   <span className="text-muted-foreground">{location.host}/</span>
-                  <Value value={draft.joining ? '' : draft.orgSlug} placeholder="team" />
+                  <Value value={draft.joining ? '' : slugify(draft.orgSlug)} placeholder="team" />
                 </span>
               </Row>
             </dl>
