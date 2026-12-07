@@ -44,7 +44,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 
 ## Web design language
 
-A clean dashboard with racing details: calm, rounded panels carrying motorsport content (timing strip, sector colors, instruments). `/dashboard` (`web/src/routes/_app/dashboard.tsx`) is the reference; tokens live in `web/src/index.css`.
+A clean dashboard with racing details: calm, rounded panels carrying motorsport content (timing strip, sector colors, instruments). The vehicle dashboard (`web/src/routes/_app/$org/$vehicle/dashboard.tsx`) is the reference; tokens live in `web/src/index.css`.
 
 - **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
 - **Surfaces:** page (`bg-background`) → `panel` → `panel-raised` (popovers, inputs, inset boxes). Corners use the radius tokens (`rounded-lg`, `rounded-xl`); groups of stats are cells in a `gap-px overflow-hidden rounded-lg border bg-border` grid.
@@ -58,7 +58,9 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 - **Charts** (`components/charts/`): one y-axis per chart, stacking charts that share an x axis with a synced crosshair (`hover`/`onHover`); 2px lines; hairline gridlines; a legend whenever there are two or more series; hover readouts. Text never uses the series color.
 - **Instruments** (`components/hud/instruments.tsx`): shift lights, pedal bars, segment meters, traction circle and readouts. Reuse them rather than restyling ad hoc.
 - **Layout:** app pages live under the `_app` layout (collapsible shadcn sidebar plus inset). Every page starts with `components/app/page-header.tsx` (sidebar trigger, breadcrumb, page actions); then one row of filters above the content they scope.
-- **Vehicle scope:** pages about one car live under `/$vehicle/…` (dashboard, live, sessions, signals, queries) and read it with `useVehicle()`; org pages (`/vehicles`, `/settings`) are unprefixed. The breadcrumb's vehicle switcher keeps you on the same page, so never hold the vehicle in local state.
+- **URL scope:** every app page lives under the org slug, `/$org/…`; org pages are `/$org/vehicles` and `/$org/settings`, and pages about one car are `/$org/$vehicle/…` (dashboard, live, sessions, signals, queries). Read them with `useOrg()` and `useVehicle()`, never from local state, and switch with `<Link to="." params={(prev) => ({ ...prev, … })}>` so you stay on the same page. Only `/account` and the signed-out pages (`/login`, `/register`, `/welcome`, `/invite`) sit outside an org. `/app` redirects to the last org used.
+- **Auth and data:** `src/lib/session.ts` keeps the token pair in localStorage and refreshes under a Web Lock, rereading storage first, because refresh tokens are single use and two tabs refreshing at once would revoke the session. Call services through `request()` in `src/lib/api.ts`, which adds the bearer token, retries once on 401 and unwraps the kerbecs envelope. Server state goes through TanStack Query, with core's endpoints, query keys and mutations in `src/lib/core.ts`. The `_app` route guards everything signed in; never render `<Navigate>` from a layout, since it re-navigates on every render, and rerun the guard with `router.invalidate()` instead.
+- **Permissions in the UI:** hide or disable controls with `useAccess(org.id)`, whose `can` and `canGrant` mirror core's rules. Core still enforces them, so show its error when it refuses.
 
 ## Database and migrations
 
