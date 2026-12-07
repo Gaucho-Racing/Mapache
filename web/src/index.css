@@ -67,6 +67,7 @@
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
 
   /* Surfaces, back to front: page, panel, raised (popovers, inputs). */
@@ -120,6 +121,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #050506;
   --panel: #0c0d10;
   --panel-raised: #14161b;
