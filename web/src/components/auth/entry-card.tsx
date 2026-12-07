@@ -64,7 +64,7 @@ export function EntryCard() {
                 <div
                   className={cn(
                     'h-1 rounded-full transition-colors duration-500',
-                    i < current && 'bg-linear-to-r from-gr-purple to-gr-pink',
+                    i < current && 'bg-status-good',
                     i === current && 'animate-pulse bg-hud',
                     i > current && 'bg-muted',
                   )}
