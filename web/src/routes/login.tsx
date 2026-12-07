@@ -44,6 +44,7 @@ function Login() {
       }
     >
       <form
+        noValidate
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
