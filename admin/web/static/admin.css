@@ -66,7 +66,7 @@ a:hover { text-decoration: underline; }
 .brand img { height: 24px; width: auto; }
 .brand span {
   font: 700 24px/1 "Chakra Petch", system-ui, sans-serif;
-  background: linear-gradient(90deg, #7f1efb, #b015d9);
+  background: linear-gradient(to bottom right, #7f1efb, #b015d9);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
