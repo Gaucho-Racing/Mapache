@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AuthForm } from '@/components/auth/auth-form'
 import { useOnboarding } from '@/components/auth/onboarding-state'
+import { PasswordStrength } from '@/components/auth/password-strength'
 import { brandButton, brandLink } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
@@ -103,6 +104,9 @@ function AccountStep() {
   const queryClient = useQueryClient()
   const { draft, update, setStep } = useOnboarding()
   const saveProfile = useSaveProfile()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [mismatch, setMismatch] = useState(false)
   const signUp = useMutation({
     mutationFn: async (password: string) => {
       await register(draft.email.trim(), password)
@@ -127,7 +131,11 @@ function AccountStep() {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          signUp.mutate(String(new FormData(event.currentTarget).get('password')))
+          if (password !== confirm) {
+            setMismatch(true)
+            return
+          }
+          signUp.mutate(password)
         }}
       >
         <Field label="Email">
@@ -141,10 +149,40 @@ function AccountStep() {
             autoFocus
           />
         </Field>
-        <Field label="Password" hint="At least 8 characters.">
-          <Input name="password" className="h-10" type="password" autoComplete="new-password" maxLength={256} />
+        <Field label="Password">
+          <Input
+            className="h-10"
+            type="password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setMismatch(false)
+            }}
+            autoComplete="new-password"
+            maxLength={256}
+          />
+          <PasswordStrength password={password} />
         </Field>
-        <FormError error={signUp.error} />
+        <Field label="Confirm password">
+          <div className="relative">
+            <Input
+              className="h-10 pr-10"
+              type="password"
+              value={confirm}
+              onChange={(e) => {
+                setConfirm(e.target.value)
+                setMismatch(false)
+              }}
+              autoComplete="new-password"
+              maxLength={256}
+              aria-invalid={mismatch}
+            />
+            {confirm && confirm === password && (
+              <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-in text-status-good zoom-in-50 fade-in" />
+            )}
+          </div>
+        </Field>
+        <FormError error={mismatch ? "Passwords don't match" : signUp.error} />
         <div className="flex gap-3">
           <Button type="button" variant="outline" className="h-10" onClick={() => setStep('profile')}>
             <ArrowLeft /> Back

@@ -50,6 +50,7 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
 }
 
 export function errorMessage(error: unknown) {
+  if (typeof error === 'string') return error
   if (error instanceof ApiError || error instanceof session.SessionExpiredError) {
     return error.message.charAt(0).toUpperCase() + error.message.slice(1)
   }
