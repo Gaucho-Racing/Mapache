@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Ticket } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AuthForm } from '@/components/auth/auth-form'
 import { useOnboarding, type Step } from '@/components/auth/onboarding-state'
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { rememberOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
-import { meQuery, orgsQuery, useAcceptInvite, useCreateOrg, useSaveProfile, type User } from '@/lib/core'
+import { meQuery, orgsQuery, useCreateOrg, useSaveProfile, type User } from '@/lib/core'
 import { redirectSearch, safeRedirect } from '@/lib/redirect'
 import { SessionExpiredError, isSignedIn } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -128,7 +128,7 @@ function TeamStep() {
       title={draft.joining ? 'Join your team' : 'Set up your team'}
       description={
         draft.joining
-          ? 'Paste the invite link you were sent.'
+          ? 'Join a team that already uses Mapache.'
           : "Organizations hold your team's vehicles and data. You can invite everyone else next."
       }
     >
@@ -153,7 +153,7 @@ function TeamStep() {
             </button>
           ))}
         </div>
-        {draft.joining ? <JoinForm /> : <CreateForm />}
+        {draft.joining ? <JoinPlaceholder /> : <CreateForm />}
       </div>
     </AuthForm>
   )
@@ -208,33 +208,18 @@ function CreateForm() {
   )
 }
 
-function JoinForm() {
-  const accept = useAcceptInvite()
-  const [link, setLink] = useState('')
-
+function JoinPlaceholder() {
   return (
-    <form
-      noValidate
-      className="space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const token = link.trim().split('#').pop() ?? ''
-        accept.mutate(token, { onSuccess: (org) => rememberOrg(org.id) })
-      }}
-    >
-      <Field label="Invite link">
-        <Input
-          className="h-10 font-mono"
-          value={link}
-          onChange={(e) => setLink(e.target.value)}
-          placeholder={`${location.origin}/invite#…`}
-          autoFocus
-        />
-      </Field>
-      <FormError error={accept.error} />
-      <Button type="submit" className={brandButton} disabled={accept.isPending || !link.trim()}>
-        {accept.isPending ? 'Joining…' : 'Join team'}
-      </Button>
-    </form>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center">
+      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Ticket className="size-5" />
+      </span>
+      <div className="space-y-1">
+        <p className="font-medium">Invite codes are coming soon</p>
+        <p className="text-sm text-muted-foreground">
+          For now, open the invite link a teammate sent you to join their team.
+        </p>
+      </div>
+    </div>
   )
 }
