@@ -9,7 +9,7 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 | Module | Role |
 | --- | --- |
 | `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (access token claims, parsing and the JWKS `Verifier` other services use), `permission` (the permission catalog), `dbversion` (schema version checks), `logger` |
-| `migrator/` | goose CLI and the only owner of the schema. SQL lives in `migrator/migrations/postgres/` |
+| `migrator/` | goose CLI and the only owner of every schema. SQL lives in `migrator/migrations/postgres/` and `migrator/migrations/clickhouse/`; `-db clickhouse` selects ClickHouse |
 | `auth/` | Authentication only: register, login, refresh, logout, password change, JWKS. No profile data |
 | `core/` | The control plane API: user profiles, organizations, roles, members and invites. Verifies access tokens with auth's JWKS |
 | `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations by importing `migrator/migrate` |
@@ -29,7 +29,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 
 ## Domain rules
 
-- **IDs** come from `pkg/id`: `<prefix>_<ulid>`. Prefixes: `ent` entity, `ses` session, `aev` auth event, `mpat` access token jti, `mprt` refresh token, `org` organization, `rol` role, `inv` invite. Tables enforce the prefix with a `CHECK`. Reference people by entity ID; user profiles are keyed by it rather than having their own ID.
+- **IDs** come from `pkg/id`: `<prefix>_<ulid>`. Prefixes: `ent` entity, `ses` session, `aev` auth event, `mpat` access token jti, `mprt` refresh token, `org` organization, `rol` role, `inv` invite, `veh` vehicle, `upl` signal upload. Tables enforce the prefix with a `CHECK`. Reference people by entity ID; user profiles are keyed by it rather than having their own ID.
 - **Entities** (`auth.entities`) are users or service accounts. Every entity has a unique `citext` email. Only users can have password credentials, enforced by a composite foreign key on `(entity_id, entity_type)`.
 - **Access tokens** are EdDSA JWTs with header `typ: at+jwt` (RFC 9068), 15 minutes, never stored. Verifiers must reject any other `typ`. Claims: `iss=mapache-auth`, `sub=<ent_ id>`, `aud=[mapache]`, `type` (`user` | `service_account`), `sid`, `iat`, `nbf`, `exp`, `jti=mpat_…`. Verifiers use the JWKS and the constants in `pkg/authtoken`.
 - **Token responses** from login and refresh follow the OAuth 2.0 shape: `access_token`, `token_type`, `expires_in`, `refresh_token`, plus `refresh_expires_at` (the absolute session end) and `session_id`.
@@ -40,6 +40,8 @@ Services never include their gateway mount in their own routes. Admin's routes l
 - **Memberships** place an entity in an organization; a service account belongs to exactly one organization.
 - **Roles** are per-organization, user-facing bundles of permissions, and a member can hold any number of them. Access is always evaluated against the union of permissions across a member's roles, never against role names. Permission keys come from the catalog in `pkg/permission` and are validated by core, not by the database. Nobody can create, edit, grant, revoke or remove a role or member carrying permissions they do not hold themselves, and only Owner holders can grant or take away Owner. Each organization has one `system` role (Owner) that implicitly grants every permission and cannot be edited or deleted; keeping at least one member with it is enforced in application code. Invites carry the roles they grant.
 - **Invites** are accepted by presenting a secret token, of which only a SHA-256 hash is stored, never by matching email (auth does not verify emails). An organization has at most one pending invite per email; accepting or revoking one records it rather than deleting it.
+- **Signals** (ClickHouse `signal`) are the data-plane contract, written by our own ingest and by teams' custom ingest services alike, so changing a column is a breaking API change. One row is one reading: `(vehicle_id, name, ts, value)` plus attribution. `value` is always a finite Float64 (booleans 0/1, enums as integers with labels kept elsewhere); text never goes in this table. `ts` is the device's clock in microseconds, and anything before 2000 is rejected. Names are lowercase dotted paths (`inverter.motor_temp`). The table is a `ReplacingMergeTree` keyed on `(org_id, vehicle_id, name, ts)`, so rewriting a reading replaces it, last ingest wins; merges are eventual, so reads that must not see both copies use `FINAL` or `argMax(value, ingested_at)`.
+- **Signal attribution** is set by ingest, never trusted from the client, except `device_id` (a free-form label such as `tcm-26` or `mapache-mobile`) and an optional `can_schema_id`. `org_id` is copied from the vehicle (vehicles never change organization), `uploader_id` is the caller's entity, and `upload_id` (`upl_…`) is one per request. Rebuilding signals from CAN frames only replaces rows with a `can_schema_id`, so readings sent by custom ingest survive. Readers always filter on `org_id` as well as `vehicle_id`.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
 
 ## Web design language
@@ -64,6 +66,7 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 
 ## Database and migrations
 
+- ClickHouse 26.8 (LTS) holds telemetry. Its migrations start with `-- +goose NO TRANSACTION`, create tables unqualified so they land in the database named by `CLICKHOUSE_URL`, and have no migration lock, so apply them from one place at a time. Enforce the contract with `CONSTRAINT … CHECK` as Postgres tables do.
 - Postgres 17 with gorm + pgx. Never use `AutoMigrate`. Schema changes are always a new goose migration in `migrator/`, with the matching `pkg/model` struct updated in the same change.
 - Migrations are applied by hand, never by a service on boot: either the migrator CLI or the admin Databases page, which share the same goose provider and advisory lock. Each service declares `config.SchemaVersion` and its `/<service>/ping` returns 503 until the database reaches it, so bump it when a service starts depending on a new migration. Admin is the exception: its ping only checks the connection, so it stays reachable to run migrations, and it shows a banner while the schema is behind.
 - Until the first tagged release, existing migrations may be edited in place. Reset a local database with `DROP SCHEMA auth CASCADE; DELETE FROM goose_db_version WHERE version_id > 0;` then `migrator up`.
@@ -71,13 +74,13 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 
 ## Configuration
 
-- Env vars are read in each service's `config` package. Shared ones: `ENV` (`PROD` switches to JSON logs and gin release mode), `PORT`, `DATABASE_URL`.
+- Env vars are read in each service's `config` package. Shared ones: `ENV` (`PROD` switches to JSON logs and gin release mode), `PORT`, `DATABASE_URL`, `CLICKHOUSE_URL` (`clickhouse://user:pass@host:9000/db`).
 - URLs for calling another service are named `<SERVICE>_SERVICE_URL`, e.g. `AUTH_SERVICE_URL`.
 - Auth signs with `AUTH_SIGNING_KEY`, a base64 Ed25519 seed (`openssl rand -base64 32`).
 
 ## Testing
 
-Mapache tests behavior end to end. Do not add unit tests to services or `pkg`. The only exception is `migrator/migrate`, which runs migrations up and down and checks models against the real schema (it needs `TEST_DATABASE_URL`).
+Mapache tests behavior end to end. Do not add unit tests to services or `pkg`. The only exception is `migrator/migrate`, which runs migrations up and down and checks models against the real schema (it needs `TEST_DATABASE_URL`, and `TEST_CLICKHOUSE_URL` for ClickHouse).
 
 New behavior gets coverage in `e2e/`:
 - Tests call the gateway exactly as a client would, through `call`/`postForm`, and unwrap the envelope with `decode`.
@@ -89,8 +92,9 @@ Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose projec
 ## Local development
 
 ```sh
-docker compose up -d postgres
+docker compose up -d postgres clickhouse
 docker compose run --rm --build migrator up
+docker compose run --rm migrator -db clickhouse up
 docker compose up -d --build auth core admin web kerbecs
 ```
 

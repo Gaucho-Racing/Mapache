@@ -17,6 +17,8 @@ const (
 	Organization Prefix = "org"
 	Invite       Prefix = "inv"
 	Role         Prefix = "rol"
+	Vehicle      Prefix = "veh"
+	Upload       Prefix = "upl"
 )
 
 func New(p Prefix) string {
