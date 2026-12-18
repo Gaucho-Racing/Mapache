@@ -35,7 +35,7 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 var BasePath = os.Getenv("BASE_PATH")
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
 const ClickHouseSchemaVersion = 1

@@ -163,3 +163,41 @@ func AcceptInvite(c *gin.Context) {
 	org, err := service.AcceptInvite(actor(c), in.Token)
 	respond(c, http.StatusOK, org, err)
 }
+
+func ListVehicles(c *gin.Context) {
+	vehicles, err := service.ListVehicles(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, vehicles, err)
+}
+
+func CreateVehicle(c *gin.Context) {
+	var in service.VehicleInput
+	if !bind(c, &in) {
+		return
+	}
+	vehicle, err := service.CreateVehicle(actor(c), c.Param("org"), in)
+	respond(c, http.StatusCreated, vehicle, err)
+}
+
+func GetVehicle(c *gin.Context) {
+	vehicle, err := service.GetVehicle(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, vehicle, err)
+}
+
+func UpdateVehicle(c *gin.Context) {
+	var in service.VehicleInput
+	if !bind(c, &in) {
+		return
+	}
+	vehicle, err := service.UpdateVehicle(actor(c), c.Param("org"), c.Param("vehicle"), in)
+	respond(c, http.StatusOK, vehicle, err)
+}
+
+func ArchiveVehicle(c *gin.Context) {
+	vehicle, err := service.ArchiveVehicle(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, vehicle, err)
+}
+
+func UnarchiveVehicle(c *gin.Context) {
+	vehicle, err := service.UnarchiveVehicle(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, vehicle, err)
+}

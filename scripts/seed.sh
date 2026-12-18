@@ -171,6 +171,34 @@ ensure_invite() {
   echo "  invited $email"
 }
 
+# ensure_vehicle ORG NAME SLUG DESCRIPTION [archived] creates the vehicle if no
+# vehicle has that slug, archives or unarchives it to match, and leaves its ID
+# in $vehicle_id.
+ensure_vehicle() {
+  local org=$1 name=$2 slug=$3 description=$4 state=${5:-active}
+  api GET "/api/core/orgs/$org/vehicles" "" "$admin_token"
+  expect 200 "list vehicles"
+  vehicle_id=$(query 'next((v["id"] for v in d if v["slug"] == a[0]), "")' "$slug")
+  if [[ -z $vehicle_id ]]; then
+    api POST "/api/core/orgs/$org/vehicles" "$(printf '{"name":"%s","slug":"%s","description":"%s"}' "$name" "$slug" "$description")" "$admin_token"
+    expect 201 "create vehicle $name"
+    vehicle_id=$(query 'd["id"]')
+    echo "  created vehicle $name"
+  fi
+  if [[ $state == archived ]]; then
+    api POST "/api/core/orgs/$org/vehicles/$vehicle_id/archive" "" "$admin_token"
+  else
+    api POST "/api/core/orgs/$org/vehicles/$vehicle_id/unarchive" "" "$admin_token"
+  fi
+  expect 200 "set $name to $state"
+}
+
+# set_default_vehicle ORG VEHICLE_ID
+set_default_vehicle() {
+  api PATCH "/api/core/orgs/$1" "{\"default_vehicle_id\":\"$2\"}" "$admin_token"
+  expect 200 "set the default vehicle"
+}
+
 for path in /api/auth/ping /api/core/ping; do
   api GET "$path"
   expect 200 "$base_url$path is not ready; start the stack and apply migrations first"
@@ -183,8 +211,16 @@ ensure_org "Mapache Development" mapache-development
 dev=$org_id
 ensure_role "$dev" Recruiter "Brings new members onto the team" '["members.invite"]'
 
+ensure_vehicle "$dev" GR24 gr24 "2024 season car" archived
+ensure_vehicle "$dev" GR25 gr25 "2025 season car"
+ensure_vehicle "$dev" GR26 gr26 "2026 season car"
+set_default_vehicle "$dev" "$vehicle_id"
+
 ensure_org "Apex GP F1" apex-gp-f1
 apex=$org_id
+ensure_vehicle "$apex" "AGP-01 Car 7" car-7 "Race car, chassis 01"
+set_default_vehicle "$apex" "$vehicle_id"
+ensure_vehicle "$apex" "AGP-02 Car 14" car-14 "Race car, chassis 02"
 
 ensure_user bharat@example.com Bharat Kathi
 ensure_member "$dev" "$(role_ids "$dev" Admin)"
@@ -230,4 +266,8 @@ Seeded $base_url. Every account's password is "$password".
   tien@example.com     Member of Apex GP F1
   newuser@example.com  No profile and no organizations
   new.hire@example.com Pending invite to Apex GP F1 (no account)
+
+Vehicles:
+  Mapache Development  GR26 (default), GR25, GR24 (archived)
+  Apex GP F1           AGP-01 Car 7 (default), AGP-02 Car 14
 EOF
