@@ -5,7 +5,7 @@ export type Theme = 'light' | 'dark' | 'system'
 const STORAGE_KEY = 'mapache-theme'
 const DEFAULT_THEME: Theme = 'dark'
 
-type ThemeContextValue = { theme: Theme; setTheme: (theme: Theme) => void }
+type ThemeContextValue = { theme: Theme; setTheme: (theme: Theme) => void; forceDark: () => () => void }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
@@ -20,18 +20,19 @@ function readTheme(): Theme {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(readTheme)
+  const [forced, setForced] = useState(0)
 
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      const dark = theme === 'dark' || (theme === 'system' && media.matches)
+      const dark = forced > 0 || theme === 'dark' || (theme === 'system' && media.matches)
       document.documentElement.classList.toggle('dark', dark)
     }
     apply()
     if (theme !== 'system') return
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [theme])
+  }, [theme, forced])
 
   const setTheme = useCallback((next: Theme) => {
     try {
@@ -42,11 +43,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeState(next)
   }, [])
 
-  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>
+  const forceDark = useCallback(() => {
+    setForced((n) => n + 1)
+    return () => setForced((n) => n - 1)
+  }, [])
+
+  return <ThemeContext.Provider value={{ theme, setTheme, forceDark }}>{children}</ThemeContext.Provider>
 }
 
 export function useTheme() {
   const context = useContext(ThemeContext)
   if (!context) throw new Error('useTheme must be used inside ThemeProvider')
   return context
+}
+
+// The landing and sign-in pages are always dark, whatever the saved theme.
+// Keep in sync with FORCED_DARK_PATHS in index.html.
+export function useForceDark() {
+  const { forceDark } = useTheme()
+  useEffect(forceDark, [forceDark])
 }

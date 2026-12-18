@@ -49,7 +49,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 
 A clean dashboard with racing details: calm, rounded panels carrying motorsport content (timing strip, sector colors, instruments). The vehicle dashboard (`web/src/routes/_app/$org/$vehicle/dashboard.tsx`) is the reference; tokens live in `web/src/index.css`.
 
-- **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
+- **Themes:** dark by default, plus light and system, via `ThemeProvider` in `src/lib/theme.tsx`. The landing page and the sign-in flow (`/login`, `/register`, `/welcome`) are always dark: they call `useForceDark()`, and the boot script in `index.html` lists the same paths. Admin keeps its own theme (`mapache-admin-theme`) so the two never affect each other. Every color is a CSS variable defined for both `:root` and `.dark`; never hard-code hex in components.
 - **Surfaces:** page (`bg-background`) → `panel` → `panel-raised` (popovers, inputs, inset boxes). Corners use the radius tokens (`rounded-lg`, `rounded-xl`); groups of stats are cells in a `gap-px overflow-hidden rounded-lg border bg-border` grid.
 - **Panels:** wrap dashboard content in `components/hud/panel.tsx`: a sentence-case title, an optional mono channel (`BCU · 10 Hz`) and meta on the right.
 - **Type:** Inter for UI and copy; Geist Mono for channel names, timestamps, timing values and numeric tables; Chakra Petch (`font-display`) only for large numeric readouts and the "Mapache" wordmark (bold, mixed case, sized to the logo height). Numbers that change or align use `tabular-nums`. Labels are sentence case, not uppercase.

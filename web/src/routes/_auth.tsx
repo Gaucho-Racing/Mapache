@@ -1,7 +1,7 @@
 import { Link, Outlet, createFileRoute, useLocation } from '@tanstack/react-router'
-import { ThemeToggle } from '@/components/app/theme-toggle'
 import { AuthPanel } from '@/components/auth/auth-panel'
 import { OnboardingProvider } from '@/components/auth/onboarding'
+import { useForceDark } from '@/lib/theme'
 
 export const Route = createFileRoute('/_auth')({
   component: AuthLayout,
@@ -9,6 +9,7 @@ export const Route = createFileRoute('/_auth')({
 
 function AuthLayout() {
   const signingIn = useLocation({ select: (l) => l.pathname === '/login' })
+  useForceDark()
   return (
     <OnboardingProvider>
       <div className="grid min-h-svh lg:grid-cols-[1.15fr_1fr]">
@@ -27,7 +28,6 @@ function AuthLayout() {
               <img src="/mapache.png" alt="" className="h-7 w-auto" />
               <span className="font-display text-[28px] leading-none font-bold">Mapache</span>
             </Link>
-            <ThemeToggle />
           </header>
           <main className="flex flex-1 items-center justify-center px-6 pt-8 pb-20">
             <Outlet />

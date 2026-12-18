@@ -1,7 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
-import { ThemeToggle } from '@/components/app/theme-toggle'
 import { LineChart } from '@/components/charts/line-chart'
 import { lastSeconds, live, sectors, speed, time } from '@/components/dashboard/mock-data'
 import { LiveDot } from '@/components/dashboard/status'
@@ -9,6 +8,7 @@ import { Readout, ShiftLights } from '@/components/hud/instruments'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
 import { isSignedIn, subscribe } from '@/lib/session'
+import { useForceDark } from '@/lib/theme'
 
 export const Route = createFileRoute('/')({
   component: Landing,
@@ -43,6 +43,7 @@ const features = [
 
 function Landing() {
   const signedIn = useSyncExternalStore(subscribe, isSignedIn)
+  useForceDark()
 
   return (
     <div className="min-h-svh">
@@ -61,7 +62,6 @@ function Landing() {
                 GitHub <ArrowUpRight />
               </a>
             </Button>
-            <ThemeToggle />
             {signedIn ? (
               <Button asChild size="sm" className="ml-1">
                 <Link to="/app">
