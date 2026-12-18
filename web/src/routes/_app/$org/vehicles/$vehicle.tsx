@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { VehicleDialog } from '@/components/app/vehicle-dialog'
-import { VehicleStatus } from '@/components/app/vehicle-status'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { ensureVehicle, useCurrentVehicle } from '@/hooks/use-vehicle'
@@ -60,18 +60,14 @@ function VehicleDetails() {
             Edit
           </Button>
         )}
-        <Button asChild size="sm">
-          <Link to="/$org/$vehicle/dashboard" params={{ org: org.slug, vehicle: vehicle.slug }}>
-            Open dashboard
-            <ArrowRight />
-          </Link>
-        </Button>
       </PageHeader>
 
       <div className="space-y-6 p-4 md:p-6">
         <section className="space-y-2">
-          <h1 className="font-display text-4xl leading-none font-bold">{vehicle.name}</h1>
-          <VehicleStatus vehicle={vehicle} />
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-4xl leading-none font-bold">{vehicle.name}</h1>
+            {archived && <Badge variant="outline">Archived</Badge>}
+          </div>
           <p className="max-w-2xl text-sm text-muted-foreground">{vehicle.description || 'No description'}</p>
         </section>
 
