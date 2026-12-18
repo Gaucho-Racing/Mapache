@@ -1,6 +1,6 @@
 import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 import { rememberOrg } from '@/hooks/use-org'
-import { accessQuery, orgsQuery, type Organization } from '@/lib/core'
+import { accessQuery, orgsQuery, vehiclesQuery, type Organization } from '@/lib/core'
 
 export const Route = createFileRoute('/_app/$org')({
   beforeLoad: async ({ context: { queryClient }, params }) => {
@@ -9,7 +9,10 @@ export const Route = createFileRoute('/_app/$org')({
     const org = find(await queryClient.ensureQueryData(orgsQuery)) ?? find(await queryClient.fetchQuery(orgsQuery))
     if (!org) throw notFound()
     rememberOrg(org.id)
-    await queryClient.ensureQueryData(accessQuery(org.id))
+    await Promise.all([
+      queryClient.ensureQueryData(accessQuery(org.id)),
+      queryClient.ensureQueryData(vehiclesQuery(org.id)),
+    ])
   },
   component: Outlet,
 })

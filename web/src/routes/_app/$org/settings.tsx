@@ -13,11 +13,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
+import { pickVehicle, useVehicles } from '@/hooks/use-vehicle'
 import { slugify } from '@/lib/format'
 import { useDeleteOrg, useUpdateOrg, type Organization } from '@/lib/core'
 import { cn } from '@/lib/utils'
 import { serviceAccounts } from '@/mocks/org'
-import { vehicles } from '@/mocks/vehicles'
 
 export const Route = createFileRoute('/_app/$org/settings')({
   component: Settings,
@@ -68,6 +68,42 @@ function Settings() {
   )
 }
 
+function DefaultVehicleField({ org, editable }: { org: Organization; editable: boolean }) {
+  const vehicles = useVehicles()
+  const update = useUpdateOrg(org.id)
+  const active = vehicles.filter((v) => !v.archived_at)
+  const current = active.find((v) => v.id === org.default_vehicle_id)
+  const fallback = pickVehicle(org, vehicles)
+
+  return (
+    <div className="space-y-1.5">
+      <Field label="Default vehicle" hint="Where members land after signing in.">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild disabled={!editable || active.length === 0 || update.isPending}>
+            <Button variant="outline" className="w-full justify-between font-normal">
+              {current?.name ?? (fallback ? `Newest active vehicle (${fallback.name})` : 'No active vehicles')}
+              <ChevronDown className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
+            <DropdownMenuItem onSelect={() => update.mutate({ default_vehicle_id: '' })}>
+              <span className="flex-1">Newest active vehicle</span>
+              {!current && <Check className="stroke-3" />}
+            </DropdownMenuItem>
+            {active.map((v) => (
+              <DropdownMenuItem key={v.id} onSelect={() => update.mutate({ default_vehicle_id: v.id })}>
+                <span className="flex-1">{v.name}</span>
+                {v.id === current?.id && <Check className="stroke-3" />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Field>
+      <FormError error={update.error} />
+    </div>
+  )
+}
+
 function General({ org }: { org: Organization }) {
   const access = useAccess(org.id)
   const update = useUpdateOrg(org.id)
@@ -76,7 +112,6 @@ function General({ org }: { org: Organization }) {
   const [name, setName] = useState(org.name)
   const [slug, setSlug] = useState(org.slug)
   const [units, setUnits] = useState<'Imperial' | 'Metric'>('Imperial')
-  const [defaultVehicle, setDefaultVehicle] = useState(vehicles[0])
   const dirty = name !== org.name || slug !== org.slug
 
   return (
@@ -118,28 +153,7 @@ function General({ org }: { org: Organization }) {
               className="font-mono"
             />
           </Field>
-          <Field label="Default vehicle" hint="Where members land after signing in.">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="w-full justify-between font-normal">
-                  {defaultVehicle.name} · {defaultVehicle.season}
-                  <ChevronDown className="text-muted-foreground" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-                {vehicles
-                  .filter((v) => v.status !== 'archived')
-                  .map((v) => (
-                    <DropdownMenuItem key={v.id} onSelect={() => setDefaultVehicle(v)}>
-                      <span className="flex-1">
-                        {v.name} · {v.season}
-                      </span>
-                      {v.id === defaultVehicle.id && <Check className="stroke-3" />}
-                    </DropdownMenuItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </Field>
+          <DefaultVehicleField org={org} editable={editable} />
           <Field label="Units" hint="Applies to speed, distance and pressure.">
             <div className="flex h-9 rounded-md border p-0.5">
               {(['Imperial', 'Metric'] as const).map((u) => (

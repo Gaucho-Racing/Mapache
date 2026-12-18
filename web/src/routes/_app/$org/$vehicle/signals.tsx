@@ -9,7 +9,7 @@ import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useOrg } from '@/hooks/use-org'
-import { useVehicle } from '@/hooks/use-vehicle'
+import { useCurrentVehicle, useTelemetry } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { signalNodes, signals, type Signal } from '@/mocks/signals'
 
@@ -26,7 +26,8 @@ const historyTime = Array.from(
 )
 
 function Signals() {
-  const vehicle = useVehicle()
+  const vehicle = useCurrentVehicle()
+  const telemetry = useTelemetry(vehicle)
   const [node, setNode] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Signal>(signals.find((s) => s.name === 'bcu.cell_temp_max')!)
@@ -38,7 +39,9 @@ function Signals() {
   return (
     <>
       <PageHeader title="Signals" scope="vehicle">
-        <span className="hidden font-mono text-xs text-muted-foreground md:inline">{vehicle.config}</span>
+        {telemetry && (
+          <span className="hidden font-mono text-xs text-muted-foreground md:inline">{telemetry.config}</span>
+        )}
         <Button variant="outline" size="sm">
           <Download />
           Export DBC
@@ -77,7 +80,7 @@ function Signals() {
             className="w-full sm:w-80"
           />
 
-          <SignalDetail signal={selected} vehicle={vehicle.id} />
+          <SignalDetail signal={selected} vehicle={vehicle.slug} />
 
           <Panel title={node ?? 'All signals'} meta={`${filtered.length} signals`} bodyClassName="px-0 pb-0">
             <Table>

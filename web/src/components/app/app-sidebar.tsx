@@ -39,7 +39,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar'
-import { useVehicle } from '@/hooks/use-vehicle'
+import { isLive, useVehicle } from '@/hooks/use-vehicle'
 import { useOrg, useOrgs } from '@/hooks/use-org'
 import { logout } from '@/lib/auth'
 import { displayName, meQuery } from '@/lib/core'
@@ -116,24 +116,31 @@ export function AppSidebar() {
             <SidebarMenu>
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.label}>
-                  <SidebarMenuButton asChild tooltip={item.label}>
-                    {item.scope === 'vehicle' ? (
+                  {item.scope === 'org' ? (
+                    <SidebarMenuButton asChild tooltip={item.label}>
+                      <Link to={item.to} params={{ org: org.slug }} activeProps={{ className: activeItem }}>
+                        <item.icon />
+                        <span>{item.label}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  ) : vehicle ? (
+                    <SidebarMenuButton asChild tooltip={item.label}>
                       <Link
                         to={item.to}
-                        params={{ org: org.slug, vehicle: vehicle.id }}
+                        params={{ org: org.slug, vehicle: vehicle.slug }}
                         activeProps={{ className: activeItem }}
                       >
                         <item.icon />
                         <span>{item.label}</span>
                       </Link>
-                    ) : (
-                      <Link to={item.to} params={{ org: org.slug }} activeProps={{ className: activeItem }}>
-                        <item.icon />
-                        <span>{item.label}</span>
-                      </Link>
-                    )}
-                  </SidebarMenuButton>
-                  {item.live && vehicle.status === 'live' && (
+                    </SidebarMenuButton>
+                  ) : (
+                    <SidebarMenuButton disabled tooltip={`${item.label} · add a vehicle first`}>
+                      <item.icon />
+                      <span>{item.label}</span>
+                    </SidebarMenuButton>
+                  )}
+                  {item.live && vehicle && isLive(vehicle) && (
                     <SidebarMenuBadge className="gap-1.5 font-mono text-[10px] tracking-wider text-status-good uppercase">
                       <span className="size-1.5 rounded-full bg-status-good" />
                       Live

@@ -11,10 +11,10 @@ import { Stat, StatGrid } from '@/components/hud/stat'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useOrg } from '@/hooks/use-org'
-import { useVehicle } from '@/hooks/use-vehicle'
+import { isLive, useCurrentVehicle, useTelemetry } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { FRAME_SECONDS, channels, frame, link, nodeDetail } from '@/mocks/live'
-import type { Vehicle } from '@/mocks/vehicles'
+import type { Vehicle } from '@/lib/core'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/live')({
   component: Live,
@@ -26,17 +26,19 @@ const WINDOW = 120
 const STREAM_ROWS = 18
 
 function Live() {
-  const vehicle = useVehicle()
+  const vehicle = useCurrentVehicle()
+  const telemetry = useTelemetry(vehicle)
+  const live = isLive(vehicle)
   const [paused, setPaused] = useState(false)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    if (paused || vehicle.status !== 'live') return
+    if (paused || !live) return
     const id = setInterval(() => setTick((t) => t + 1), TICK_MS)
     return () => clearInterval(id)
-  }, [paused, vehicle.status])
+  }, [paused, live])
 
-  if (vehicle.status !== 'live') return <Offline vehicle={vehicle} />
+  if (!live || !telemetry) return <Offline vehicle={vehicle} lastSeen={telemetry?.lastSeen} />
 
   const now = SESSION_START + (tick * TICK_MS) / 1000
   const newestFrame = Math.floor(now / FRAME_SECONDS)
@@ -101,12 +103,12 @@ function Live() {
 
           <Panel
             title="Nodes"
-            meta={`${vehicle.nodes.length} on bus`}
+            meta={`${telemetry.nodes.length} on bus`}
             className="xl:col-span-4"
             bodyClassName="px-0 pb-0"
           >
             <ul className="divide-y border-t">
-              {vehicle.nodes.map((node) => {
+              {telemetry.nodes.map((node) => {
                 const detail = nodeDetail[node.name]
                 return (
                   <li key={node.name} className="flex items-center gap-3 px-4 py-2.5">
@@ -160,7 +162,7 @@ function Live() {
   )
 }
 
-function Offline({ vehicle }: { vehicle: Vehicle }) {
+function Offline({ vehicle, lastSeen }: { vehicle: Vehicle; lastSeen?: string }) {
   const org = useOrg()
   return (
     <>
@@ -173,13 +175,13 @@ function Offline({ vehicle }: { vehicle: Vehicle }) {
           <div className="space-y-1">
             <h2 className="font-semibold">{vehicle.name} isn't transmitting</h2>
             <p className="text-sm text-muted-foreground">
-              {vehicle.status === 'archived'
+              {vehicle.archived_at
                 ? `${vehicle.name} is archived. Its sessions are still available.`
-                : `Last seen ${vehicle.lastSeen}. This page starts streaming as soon as the car's uplink connects.`}
+                : `${lastSeen ? `Last seen ${lastSeen}` : 'No data yet'}. This page starts streaming as soon as the car's uplink connects.`}
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link to="/$org/$vehicle/sessions" params={{ org: org.slug, vehicle: vehicle.id }}>
+            <Link to="/$org/$vehicle/sessions" params={{ org: org.slug, vehicle: vehicle.slug }}>
               Browse sessions
             </Link>
           </Button>
