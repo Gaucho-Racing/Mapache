@@ -1,11 +1,9 @@
-export type VehicleStatus = 'live' | 'idle' | 'archived'
 export type NodeHealth = 'online' | 'degraded' | 'offline'
 
-export type Vehicle = {
-  id: string
-  name: string
-  season: number
-  status: VehicleStatus
+// Telemetry summary per vehicle slug, standing in for the query service. Only
+// the seeded dev cars have any; every other vehicle has no data yet.
+export type Telemetry = {
+  live: boolean
   lastSeen: string
   sessions: number
   laps: number
@@ -23,12 +21,9 @@ const nodes = (health: Partial<Record<string, NodeHealth>> = {}) =>
 
 const offline = () => nodes().map((n) => ({ ...n, health: 'offline' as const }))
 
-export const vehicles: Vehicle[] = [
-  {
-    id: 'gr26',
-    name: 'GR26',
-    season: 2026,
-    status: 'live',
+const bySlug: Record<string, Telemetry> = {
+  gr26: {
+    live: true,
     lastSeen: 'Now',
     sessions: 48,
     laps: 1212,
@@ -37,11 +32,8 @@ export const vehicles: Vehicle[] = [
     config: 'dbc 26.4.1',
     nodes: nodes({ Inverter: 'degraded' }),
   },
-  {
-    id: 'gr25',
-    name: 'GR25',
-    season: 2025,
-    status: 'idle',
+  gr25: {
+    live: false,
     lastSeen: '3 days ago',
     sessions: 131,
     laps: 3870,
@@ -50,11 +42,8 @@ export const vehicles: Vehicle[] = [
     config: 'dbc 25.9.0',
     nodes: offline(),
   },
-  {
-    id: 'gr24',
-    name: 'GR24',
-    season: 2024,
-    status: 'archived',
+  gr24: {
+    live: false,
     lastSeen: 'Jun 2024',
     sessions: 96,
     laps: 2604,
@@ -63,10 +52,8 @@ export const vehicles: Vehicle[] = [
     config: 'dbc 24.6.2',
     nodes: offline(),
   },
-]
+}
 
-export const defaultVehicle = vehicles[0]
-
-export function findVehicle(id: string) {
-  return vehicles.find((v) => v.id === id)
+export function telemetryFor(slug: string): Telemetry | undefined {
+  return bySlug[slug]
 }

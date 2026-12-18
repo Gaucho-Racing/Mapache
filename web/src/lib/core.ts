@@ -24,6 +24,19 @@ export type Organization = {
   slug: string
   name: string
   logo_url: string | null
+  default_vehicle_id: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type Vehicle = {
+  id: string
+  org_id: string
+  slug: string
+  name: string
+  description: string
+  archived_at: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -71,7 +84,8 @@ export type Invite = {
 export type CreatedInvite = Invite & { token: string }
 
 export type ProfileInput = { first_name: string; last_name: string; avatar_url?: string | null }
-export type OrgInput = { name?: string; slug?: string; logo_url?: string | null }
+export type OrgInput = { name?: string; slug?: string; logo_url?: string | null; default_vehicle_id?: string }
+export type VehicleInput = { name?: string; slug?: string; description?: string }
 export type RoleInput = { name?: string; description?: string; permissions?: string[] }
 
 const org = (id: string) => `/core/orgs/${encodeURIComponent(id)}`
@@ -85,6 +99,7 @@ export const keys = {
   roles: (id: string) => ['orgs', id, 'roles'] as const,
   members: (id: string) => ['orgs', id, 'members'] as const,
   invites: (id: string) => ['orgs', id, 'invites'] as const,
+  vehicles: (id: string) => ['orgs', id, 'vehicles'] as const,
 }
 
 export const meQuery = queryOptions({
@@ -114,6 +129,9 @@ export const membersQuery = (orgID: string) =>
 
 export const invitesQuery = (orgID: string) =>
   queryOptions({ queryKey: keys.invites(orgID), queryFn: () => request<Invite[]>('GET', `${org(orgID)}/invites`) })
+
+export const vehiclesQuery = (orgID: string) =>
+  queryOptions({ queryKey: keys.vehicles(orgID), queryFn: () => request<Vehicle[]>('GET', `${org(orgID)}/vehicles`) })
 
 export function displayName(person: { first_name: string | null; last_name: string | null; email?: string }) {
   const name = [person.first_name, person.last_name].filter(Boolean).join(' ')
@@ -229,5 +247,27 @@ export function useAcceptInvite() {
   return useMutation({
     mutationFn: (token: string) => request<Organization>('POST', '/core/invites/accept', { token }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.orgs }),
+  })
+}
+
+export function useCreateVehicle(orgID: string) {
+  return useOrgMutation(orgID, (input: Required<Pick<VehicleInput, 'name' | 'slug'>> & VehicleInput) =>
+    request<Vehicle>('POST', `${org(orgID)}/vehicles`, input),
+  )
+}
+
+export function useUpdateVehicle(orgID: string) {
+  return useOrgMutation(orgID, ({ id, ...input }: VehicleInput & { id: string }) =>
+    request<Vehicle>('PATCH', `${org(orgID)}/vehicles/${id}`, input),
+  )
+}
+
+// Archiving can clear the organization's default vehicle, so the org list is refetched too.
+export function useSetVehicleArchived(orgID: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
+      request<Vehicle>('POST', `${org(orgID)}/vehicles/${id}/${archived ? 'archive' : 'unarchive'}`),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.orgs }),
   })
 }

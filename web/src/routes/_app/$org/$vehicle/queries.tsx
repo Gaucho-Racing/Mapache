@@ -6,7 +6,7 @@ import { LineChart } from '@/components/charts/line-chart'
 import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useVehicle } from '@/hooks/use-vehicle'
+import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { savedQueries, tables, type QueryResult, type SavedQuery } from '@/mocks/queries'
 
@@ -15,14 +15,14 @@ export const Route = createFileRoute('/_app/$org/$vehicle/queries')({
 })
 
 function QueriesPage() {
-  const vehicle = useVehicle()
+  const vehicle = useCurrentVehicle()
   return <Queries key={vehicle.id} />
 }
 
 const seriesColors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)']
 
 function Queries() {
-  const vehicle = useVehicle()
+  const vehicle = useCurrentVehicle()
   const withVehicle = (query: SavedQuery) => query.sql.replace('{vehicle}', `'${vehicle.id}'`)
   const [active, setActive] = useState(savedQueries[0])
   const [sql, setSql] = useState(() => withVehicle(savedQueries[0]))

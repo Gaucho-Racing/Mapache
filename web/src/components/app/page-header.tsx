@@ -15,8 +15,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useOrg } from '@/hooks/use-org'
-import { useVehicle } from '@/hooks/use-vehicle'
-import { vehicles } from '@/mocks/vehicles'
+import { isLive, useCurrentVehicle, useVehicles } from '@/hooks/use-vehicle'
 
 type PageHeaderProps = {
   title: string
@@ -45,24 +44,23 @@ export function PageHeader({ title, scope, children }: PageHeaderProps) {
 
 function VehicleSwitcher() {
   const org = useOrg()
-  const current = useVehicle()
+  const current = useCurrentVehicle()
+  const vehicles = useVehicles().filter((v) => !v.archived_at || v.id === current.id)
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="-ml-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
         {current.name}
-        {current.status === 'live' && <LiveDot className="size-1.5" />}
+        {isLive(current) && <LiveDot className="size-1.5" />}
         <ChevronsUpDown className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel className="text-xs text-muted-foreground">Vehicles</DropdownMenuLabel>
         {vehicles.map((v) => (
           <DropdownMenuItem key={v.id} asChild>
-            <Link to="." params={(prev) => ({ ...prev, vehicle: v.id })}>
-              <div className="flex flex-1 flex-col gap-0.5">
-                <span className="font-medium">
-                  {v.name} <span className="font-normal text-muted-foreground">· {v.season}</span>
-                </span>
+            <Link to="." params={(prev) => ({ ...prev, vehicle: v.slug })}>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate font-medium">{v.name}</span>
                 <VehicleStatus vehicle={v} />
               </div>
               {v.id === current.id && <Check className="stroke-3" />}
