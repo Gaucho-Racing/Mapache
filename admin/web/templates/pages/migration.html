@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$m := .Migration}}
-<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> / <a href="{{base}}/databases/postgres/migrations">Migrations</a> /</p>
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/{{$.DB.Key}}">{{$.DB.Label}}</a> / <a href="{{base}}/databases/{{$.DB.Key}}/migrations">Migrations</a> /</p>
 <h1 class="mono">{{$m.File}}</h1>
 <dl class="props">
   <dt>Version</dt><dd class="mono">{{$m.Version}}</dd>

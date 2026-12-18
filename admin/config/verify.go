@@ -26,4 +26,7 @@ func Verify() {
 		DatabaseURL = "postgres://mapache:mapache@localhost:5432/mapache?sslmode=disable"
 		slog.Info("DATABASE_URL is not set, defaulting to local postgres")
 	}
+	if ClickHouseURL == "" {
+		slog.Info("CLICKHOUSE_URL is not set, ClickHouse pages are disabled")
+	}
 }

@@ -94,18 +94,28 @@ func render(c *gin.Context, status int, page string, data gin.H) {
 	c.Data(status, "text/html; charset=utf-8", buf.Bytes())
 }
 
-// schemaBehind reports the applied schema version when it is older than
-// this build expects, so every page can point at the pending migrations.
-func schemaBehind(c *gin.Context) *dbversion.BehindError {
-	sqlDB, err := database.DB.DB()
-	if err != nil {
-		return nil
+type schemaLag struct {
+	DB       *service.Database
+	Current  int64
+	Required int64
+}
+
+// schemaBehind lists every database whose applied schema is older than this
+// build expects, so every page can point at the pending migrations. An
+// unreachable ClickHouse is left to its own pages rather than flagged here.
+func schemaBehind(c *gin.Context) []schemaLag {
+	ctx := c.Request.Context()
+	var lags []schemaLag
+	if sqlDB, err := database.DB.DB(); err == nil {
+		var behind *dbversion.BehindError
+		if errors.As(dbversion.Require(ctx, sqlDB, config.SchemaVersion), &behind) {
+			lags = append(lags, schemaLag{service.Postgres, behind.Current, behind.Required})
+		}
 	}
-	var behind *dbversion.BehindError
-	if errors.As(dbversion.Require(c.Request.Context(), sqlDB, config.SchemaVersion), &behind) {
-		return behind
+	if current, err := service.ClickHouseSchemaVersion(ctx); err == nil && current < config.ClickHouseSchemaVersion {
+		lags = append(lags, schemaLag{service.ClickHouse, current, config.ClickHouseSchemaVersion})
 	}
-	return nil
+	return lags
 }
 
 func formatBytes(n int64) string {
@@ -132,6 +142,14 @@ func renderError(c *gin.Context, err error) {
 	}
 	if errors.Is(err, service.ErrSchemaChanged) {
 		render(c, http.StatusConflict, "error", gin.H{"Title": "Schema changed", "Message": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrMigrationRunning) {
+		render(c, http.StatusConflict, "error", gin.H{"Title": "Migration in progress", "Message": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrNotConfigured) {
+		render(c, http.StatusNotFound, "error", gin.H{"Title": "Not configured", "Message": "Set CLICKHOUSE_URL to manage ClickHouse from admin."})
 		return
 	}
 	slog.Error("admin request failed", "path", c.Request.URL.Path, "error", err)

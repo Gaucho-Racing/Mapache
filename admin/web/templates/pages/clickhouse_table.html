@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$t := .Table}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/clickhouse">ClickHouse</a> /</p>
+<h1 class="mono">{{$t.Name}}</h1>
+<div class="stats">
+  <div class="stat"><span class="label">Rows</span><span class="value">{{$t.Rows}}</span></div>
+  <div class="stat"><span class="label">Size on disk</span><span class="value">{{bytes $t.SizeBytes}}</span></div>
+  <div class="stat"><span class="label">Compression</span><span class="value">{{if $t.CompressedBytes}}{{printf "%.1f" $t.Ratio}}×{{else}}—{{end}}</span></div>
+  <div class="stat"><span class="label">Active parts</span><span class="value">{{$t.Parts}}</span></div>
+</div>
+<h2>Storage</h2>
+<dl class="props">
+  <dt>Engine</dt><dd class="mono">{{$t.Engine}}</dd>
+  <dt>Sorting key</dt><dd class="mono">{{with $t.SortingKey}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
+  <dt>Partition key</dt><dd class="mono">{{with $t.PartitionKey}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
+</dl>
+
+<h2>Columns</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Column</th><th>Type</th><th>Default</th><th>Codec</th><th class="num">Compressed</th><th class="num">Ratio</th></tr></thead>
+  <tbody>
+  {{range $t.Columns}}
+    <tr>
+      <td class="mono">{{.Name}}{{if .SortingKey}} <span class="badge">key</span>{{end}}</td>
+      <td class="mono">{{.Type}}</td>
+      <td class="mono muted">{{.Default}}</td>
+      <td class="mono muted">{{.Codec}}</td>
+      <td class="num">{{bytes .CompressedBytes}}</td>
+      <td class="num">{{if .CompressedBytes}}{{printf "%.1f" .Ratio}}×{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Partitions</h2>
+{{if $t.Partitions}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Partition</th><th class="num">Parts</th><th class="num">Rows</th><th class="num">Size</th></tr></thead>
+  <tbody>
+  {{range $t.Partitions}}
+    <tr><td class="mono">{{.Partition}}</td><td class="num">{{.Parts}}</td><td class="num">{{.Rows}}</td><td class="num">{{bytes .SizeBytes}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No data yet.</p>
+{{end}}
+
+<h2>Definition</h2>
+<pre class="sql">{{$t.CreateQuery}}</pre>
+{{end}}

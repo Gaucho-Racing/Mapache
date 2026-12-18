@@ -12,7 +12,7 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 | `migrator/` | goose CLI and the only owner of every schema. SQL lives in `migrator/migrations/postgres/` and `migrator/migrations/clickhouse/`; `-db clickhouse` selects ClickHouse |
 | `auth/` | Authentication only: register, login, refresh, logout, password change, JWKS. No profile data |
 | `core/` | The control plane API: user profiles, organizations, roles, members and invites. Verifies access tokens with auth's JWKS |
-| `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations by importing `migrator/migrate` |
+| `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations for both databases by importing `migrator/migrate`. ClickHouse is optional (`CLICKHOUSE_URL`) and only gets stats, never row browsing |
 | `e2e/` | Black-box test suite run against the full stack |
 | `web/` | The web app: React + Vite + TypeScript, TanStack Router (file-based routes in `src/routes`), Tailwind v4 and shadcn/ui. Built to static files and served by nginx. Not part of the Go workspace |
 
@@ -66,9 +66,9 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 
 ## Database and migrations
 
-- ClickHouse 26.8 (LTS) holds telemetry. Its migrations start with `-- +goose NO TRANSACTION`, create tables unqualified so they land in the database named by `CLICKHOUSE_URL`, and have no migration lock, so apply them from one place at a time. Enforce the contract with `CONSTRAINT … CHECK` as Postgres tables do.
+- ClickHouse 26.8 (LTS) holds telemetry. Its migrations start with `-- +goose NO TRANSACTION`, create tables unqualified so they land in the database named by `CLICKHOUSE_URL`, and have no database-side migration lock: admin serializes its own runs, but a CLI run can still race one, so apply them from one place at a time. Enforce the contract with `CONSTRAINT … CHECK` as Postgres tables do.
 - Postgres 17 with gorm + pgx. Never use `AutoMigrate`. Schema changes are always a new goose migration in `migrator/`, with the matching `pkg/model` struct updated in the same change.
-- Migrations are applied by hand, never by a service on boot: either the migrator CLI or the admin Databases page, which share the same goose provider and advisory lock. Each service declares `config.SchemaVersion` and its `/<service>/ping` returns 503 until the database reaches it, so bump it when a service starts depending on a new migration. Admin is the exception: its ping only checks the connection, so it stays reachable to run migrations, and it shows a banner while the schema is behind.
+- Migrations are applied by hand, never by a service on boot: either the migrator CLI or the admin Databases page, which share the same goose provider and advisory lock. Each service declares `config.SchemaVersion` and its `/<service>/ping` returns 503 until the database reaches it, so bump it when a service starts depending on a new migration. Admin is the exception: its ping only checks the Postgres connection, so it stays reachable to run migrations, and it shows a banner for each database whose schema is behind (`config.SchemaVersion`, `config.ClickHouseSchemaVersion`). An unreachable ClickHouse never breaks admin; its card reports the error.
 - Until the first tagged release, existing migrations may be edited in place. Reset a local database with `DROP SCHEMA auth CASCADE; DELETE FROM goose_db_version WHERE version_id > 0;` then `migrator up`.
 - In gorm raw SQL with named parameters, cast with `CAST(@x AS text)`. `@x::text` breaks named-parameter parsing.
 

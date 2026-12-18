@@ -13,9 +13,27 @@
     </dl>
   </a>
   {{end}}
+  {{with .ClickHouse}}
+  <a class="db-card" href="{{base}}/databases/clickhouse">
+    <div class="db-card-head"><span class="db-name">ClickHouse</span><span class="badge badge-active">connected</span></div>
+    <dl class="db-facts">
+      <dt>Server</dt><dd class="mono">{{.ServerVersion}}</dd>
+      <dt>Database</dt><dd class="mono">{{.Database}}</dd>
+      <dt>Size</dt><dd>{{bytes .SizeBytes}}</dd>
+      <dt>Tables</dt><dd>{{len .Tables}}</dd>
+      <dt>Schema</dt><dd>{{template "migrationSummary" .Migrations}}</dd>
+    </dl>
+  </a>
+  {{else}}{{with .ClickHouseError}}
+  <div class="db-card">
+    <div class="db-card-head"><span class="db-name">ClickHouse</span><span class="badge badge-revoked">unreachable</span></div>
+    <p class="error mono">{{.}}</p>
+  </div>
+  {{else}}
   <div class="db-card db-card-off">
     <div class="db-card-head"><span class="db-name">ClickHouse</span><span class="badge">not configured</span></div>
-    <p class="muted">Telemetry storage. Tables and migrations will show up here once ClickHouse is part of the stack.</p>
+    <p class="muted">Telemetry storage. Set <code>CLICKHOUSE_URL</code> to manage it here.</p>
   </div>
+  {{end}}{{end}}
 </div>
 {{end}}

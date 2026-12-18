@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gaucho-racing/mapache/admin/database"
@@ -27,6 +28,24 @@ const (
 var (
 	ErrInvalidMigration = errors.New("invalid migration request")
 	ErrSchemaChanged    = errors.New("the schema version changed since this plan was previewed; review the new plan and run it again")
+	ErrNotConfigured    = errors.New("not configured")
+	ErrMigrationRunning = errors.New("another migration is already running against this database; wait for it to finish and try again")
+)
+
+type Database struct {
+	Key      string
+	Label    string
+	files    func() fs.FS
+	provider func() (*goose.Provider, error)
+	// running serializes runs from this admin process. Postgres also takes
+	// goose's advisory lock; ClickHouse has no lock, so this is its only guard.
+	running sync.Mutex
+}
+
+var (
+	Postgres   = &Database{Key: "postgres", Label: "Postgres", files: migrations.Postgres, provider: postgresMigrator}
+	ClickHouse = &Database{Key: "clickhouse", Label: "ClickHouse", files: migrations.ClickHouse, provider: clickHouseMigrator}
+	Databases  = []*Database{Postgres, ClickHouse}
 )
 
 type Migration struct {
@@ -66,8 +85,8 @@ type MigrationResult struct {
 	Error     string
 }
 
-// postgresMigrator never gets closed: goose's Close would close the pool the
-// rest of admin shares through gorm.
+// Providers are never closed: goose's Close would close the pool the rest of
+// admin shares.
 func postgresMigrator() (*goose.Provider, error) {
 	sqlDB, err := database.DB.DB()
 	if err != nil {
@@ -76,8 +95,15 @@ func postgresMigrator() (*goose.Provider, error) {
 	return migrate.NewPostgres(sqlDB, slog.Default())
 }
 
-func GetMigrationStatus(ctx context.Context) (*MigrationStatus, error) {
-	provider, err := postgresMigrator()
+func clickHouseMigrator() (*goose.Provider, error) {
+	if database.CH == nil {
+		return nil, ErrNotConfigured
+	}
+	return migrate.NewClickHouse(database.CH, slog.Default())
+}
+
+func GetMigrationStatus(ctx context.Context, db *Database) (*MigrationStatus, error) {
+	provider, err := db.provider()
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +121,7 @@ func GetMigrationStatus(ctx context.Context) (*MigrationStatus, error) {
 		} else {
 			status.Pending++
 		}
-		if m.UpSQL, m.DownSQL, err = migrationSQL(m.File); err != nil {
+		if m.UpSQL, m.DownSQL, err = migrationSQL(db, m.File); err != nil {
 			return nil, err
 		}
 		status.Latest = max(status.Latest, m.Version)
@@ -104,8 +130,8 @@ func GetMigrationStatus(ctx context.Context) (*MigrationStatus, error) {
 	return status, nil
 }
 
-func GetMigration(ctx context.Context, version int64) (*Migration, error) {
-	status, err := GetMigrationStatus(ctx)
+func GetMigration(ctx context.Context, db *Database, version int64) (*Migration, error) {
+	status, err := GetMigrationStatus(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -116,8 +142,8 @@ func GetMigration(ctx context.Context, version int64) (*Migration, error) {
 	return &status.Migrations[i], nil
 }
 
-func PlanMigrations(ctx context.Context, action MigrationAction, target int64) (*MigrationPlan, error) {
-	status, err := GetMigrationStatus(ctx)
+func PlanMigrations(ctx context.Context, db *Database, action MigrationAction, target int64) (*MigrationPlan, error) {
+	status, err := GetMigrationStatus(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -147,15 +173,19 @@ func PlanMigrations(ctx context.Context, action MigrationAction, target int64) (
 
 // RunMigrations refuses to run when the schema has moved past from, so what
 // runs is always what the operator previewed.
-func RunMigrations(ctx context.Context, action MigrationAction, target, from int64) ([]MigrationResult, error) {
-	plan, err := PlanMigrations(ctx, action, target)
+func RunMigrations(ctx context.Context, db *Database, action MigrationAction, target, from int64) ([]MigrationResult, error) {
+	if !db.running.TryLock() {
+		return nil, ErrMigrationRunning
+	}
+	defer db.running.Unlock()
+	plan, err := PlanMigrations(ctx, db, action, target)
 	if err != nil {
 		return nil, err
 	}
 	if plan.From != from {
 		return nil, ErrSchemaChanged
 	}
-	provider, err := postgresMigrator()
+	provider, err := db.provider()
 	if err != nil {
 		return nil, err
 	}
@@ -189,12 +219,12 @@ func RunMigrations(ctx context.Context, action MigrationAction, target, from int
 		}
 		out = append(out, res)
 	}
-	slog.Info("ran postgres migrations from admin", "action", action, "target", target, "from", from, "results", len(out), "error", err)
+	slog.Info("ran migrations from admin", "database", db.Key, "action", action, "target", target, "from", from, "results", len(out), "error", err)
 	return out, err
 }
 
-func migrationSQL(file string) (up, down string, err error) {
-	raw, err := fs.ReadFile(migrations.Postgres(), file)
+func migrationSQL(db *Database, file string) (up, down string, err error) {
+	raw, err := fs.ReadFile(db.files(), file)
 	if err != nil {
 		return "", "", fmt.Errorf("read migration %s: %w", file, err)
 	}
