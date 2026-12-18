@@ -9,8 +9,12 @@
     <title>Mapache</title>
     <script>
       try {
+        const FORCED_DARK_PATHS = ['/', '/login', '/register', '/welcome']
         const theme = localStorage.getItem('mapache-theme') ?? 'dark'
-        const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        const dark =
+          FORCED_DARK_PATHS.includes(location.pathname) ||
+          theme === 'dark' ||
+          (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.classList.toggle('dark', dark)
       } catch {
         document.documentElement.classList.add('dark')
