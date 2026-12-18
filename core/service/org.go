@@ -35,8 +35,6 @@ type OrgInput struct {
 	Name    *string `json:"name"`
 	Slug    *string `json:"slug"`
 	LogoURL *string `json:"logo_url"`
-	// DefaultVehicleID set to "" clears the default.
-	DefaultVehicleID *string `json:"default_vehicle_id"`
 }
 
 func CreateOrg(actor Actor, in OrgInput) (*model.Organization, error) {
@@ -140,13 +138,6 @@ func UpdateOrg(actor Actor, orgID string, in OrgInput) (*model.Organization, err
 		}
 		updates["logo_url"] = logo
 	}
-	if in.DefaultVehicleID != nil {
-		vehicleID, err := defaultVehicle(orgID, *in.DefaultVehicleID)
-		if err != nil {
-			return nil, err
-		}
-		updates["default_vehicle_id"] = vehicleID
-	}
 	if len(updates) > 0 {
 		updates["updated_at"] = gorm.Expr("now()")
 		err := database.DB.Model(&model.Organization{}).Where("id = ?", orgID).Updates(updates).Error
@@ -168,24 +159,6 @@ func DeleteOrg(actor Actor, orgID string) error {
 		return fmt.Errorf("delete organization: %w", err)
 	}
 	return nil
-}
-
-func defaultVehicle(orgID, vehicleID string) (*string, error) {
-	vehicleID = strings.TrimSpace(vehicleID)
-	if vehicleID == "" {
-		return nil, nil
-	}
-	vehicle, err := getVehicle(database.DB, orgID, vehicleID)
-	if errors.Is(err, ErrNotFound) {
-		return nil, invalid("default_vehicle_id must be a vehicle in this organization")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if vehicle.ArchivedAt != nil {
-		return nil, invalid("an archived vehicle cannot be the default")
-	}
-	return &vehicle.ID, nil
 }
 
 func getOrg(orgID string) (*model.Organization, error) {

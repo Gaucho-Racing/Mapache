@@ -29,15 +29,6 @@ func createVehicle(t *testing.T, o org, u user, name, slug string) vehicle {
 	return v
 }
 
-func defaultVehicleOf(t *testing.T, o org, u user) *string {
-	t.Helper()
-	var got struct {
-		DefaultVehicleID *string `json:"default_vehicle_id"`
-	}
-	call(t, http.MethodGet, "/api/core/orgs/"+o.ID, nil, u.Token).expect(t, http.StatusOK).decode(t, &got)
-	return got.DefaultVehicleID
-}
-
 func TestCreateVehicle(t *testing.T) {
 	owner := newUser(t)
 	o := createOrg(t, owner)
@@ -128,41 +119,4 @@ func TestUpdateAndArchiveVehicle(t *testing.T) {
 		t.Error("vehicle still archived")
 	}
 	call(t, http.MethodPatch, vehiclesPath(o)+"/"+gr26.ID, map[string]string{"name": "Renamed"}, owner.Token).expect(t, http.StatusOK)
-}
-
-func TestDefaultVehicle(t *testing.T) {
-	owner := newUser(t)
-	o := createOrg(t, owner)
-	member := join(t, o, owner, rolesOf(t, o, owner)["Member"].ID)
-	gr25 := createVehicle(t, o, owner, "GR25", "gr25")
-	gr26 := createVehicle(t, o, owner, "GR26", "gr26")
-	setDefault := func(id string, u user) response {
-		return call(t, http.MethodPatch, "/api/core/orgs/"+o.ID, map[string]string{"default_vehicle_id": id}, u.Token)
-	}
-
-	if got := defaultVehicleOf(t, o, owner); got != nil {
-		t.Fatalf("new org default = %q, want none", *got)
-	}
-	setDefault(gr26.ID, owner).expect(t, http.StatusOK)
-	if got := defaultVehicleOf(t, o, member); got == nil || *got != gr26.ID {
-		t.Fatalf("default = %v, want %s", got, gr26.ID)
-	}
-	setDefault(gr25.ID, member).expect(t, http.StatusForbidden)
-
-	other := newUser(t)
-	theirs := createVehicle(t, createOrg(t, other), other, "Theirs", "theirs")
-	setDefault(theirs.ID, owner).expect(t, http.StatusBadRequest)
-	setDefault("veh_missing", owner).expect(t, http.StatusBadRequest)
-
-	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr26.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
-	if got := defaultVehicleOf(t, o, owner); got != nil {
-		t.Errorf("default after archiving it = %q, want cleared", *got)
-	}
-	setDefault(gr26.ID, owner).expect(t, http.StatusBadRequest)
-
-	setDefault(gr25.ID, owner).expect(t, http.StatusOK)
-	setDefault("", owner).expect(t, http.StatusOK)
-	if got := defaultVehicleOf(t, o, owner); got != nil {
-		t.Errorf("default after clearing = %q, want none", *got)
-	}
 }
