@@ -4,11 +4,12 @@ import { PageHeader } from '@/components/app/page-header'
 import { NodeHealthLabel, VehicleStatus } from '@/components/app/vehicle-status'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { Button } from '@/components/ui/button'
+import { useOrg } from '@/hooks/use-org'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { vehicles, type Vehicle } from '@/mocks/vehicles'
 
-export const Route = createFileRoute('/_app/vehicles')({
+export const Route = createFileRoute('/_app/$org/vehicles')({
   component: Vehicles,
 })
 
@@ -44,6 +45,7 @@ function Vehicles() {
 }
 
 function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
+  const org = useOrg()
   const online = vehicle.nodes.filter((n) => n.health !== 'offline').length
 
   return (
@@ -104,7 +106,7 @@ function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
       <footer className="flex items-center gap-3 border-t px-4 py-3">
         <span className="font-mono text-[11px] text-muted-foreground">{vehicle.config}</span>
         <Button asChild variant="outline" size="sm" className="ml-auto">
-          <Link to="/$vehicle/dashboard" params={{ vehicle: vehicle.id }}>
+          <Link to="/$org/$vehicle/dashboard" params={{ org: org.slug, vehicle: vehicle.id }}>
             Open
             <ArrowRight />
           </Link>

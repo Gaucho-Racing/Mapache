@@ -10,7 +10,7 @@ import { useVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { savedQueries, tables, type QueryResult, type SavedQuery } from '@/mocks/queries'
 
-export const Route = createFileRoute('/_app/$vehicle/queries')({
+export const Route = createFileRoute('/_app/$org/$vehicle/queries')({
   component: QueriesPage,
 })
 

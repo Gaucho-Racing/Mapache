@@ -10,12 +10,13 @@ import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useOrg } from '@/hooks/use-org'
 import { useVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { FRAME_SECONDS, channels, frame, link, nodeDetail } from '@/mocks/live'
 import type { Vehicle } from '@/mocks/vehicles'
 
-export const Route = createFileRoute('/_app/$vehicle/live')({
+export const Route = createFileRoute('/_app/$org/$vehicle/live')({
   component: Live,
 })
 
@@ -160,6 +161,7 @@ function Live() {
 }
 
 function Offline({ vehicle }: { vehicle: Vehicle }) {
+  const org = useOrg()
   return (
     <>
       <PageHeader title="Live" scope="vehicle" />
@@ -177,7 +179,7 @@ function Offline({ vehicle }: { vehicle: Vehicle }) {
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link to="/$vehicle/sessions" params={{ vehicle: vehicle.id }}>
+            <Link to="/$org/$vehicle/sessions" params={{ org: org.slug, vehicle: vehicle.id }}>
               Browse sessions
             </Link>
           </Button>

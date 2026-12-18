@@ -8,11 +8,12 @@ import { Sparkline } from '@/components/charts/sparkline'
 import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useOrg } from '@/hooks/use-org'
 import { useVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { signalNodes, signals, type Signal } from '@/mocks/signals'
 
-export const Route = createFileRoute('/_app/$vehicle/signals')({
+export const Route = createFileRoute('/_app/$org/$vehicle/signals')({
   component: Signals,
 })
 
@@ -136,6 +137,7 @@ function Signals() {
 }
 
 function SignalDetail({ signal, vehicle }: { signal: Signal; vehicle: string }) {
+  const org = useOrg()
   const values = historyTime.map(signal.at)
   const meta: [string, string][] = [
     ['Node', signal.node],
@@ -154,7 +156,7 @@ function SignalDetail({ signal, vehicle }: { signal: Signal; vehicle: string }) 
       channel={signal.name}
       actions={
         <Button asChild variant="ghost" size="xs">
-          <Link to="/$vehicle/queries" params={{ vehicle }}>
+          <Link to="/$org/$vehicle/queries" params={{ org: org.slug, vehicle }}>
             <SquareTerminal />
             Query
           </Link>

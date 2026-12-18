@@ -1,13 +1,14 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
 import { ThemeToggle } from '@/components/app/theme-toggle'
 import { LineChart } from '@/components/charts/line-chart'
 import { lastSeconds, live, sectors, speed, time } from '@/components/dashboard/mock-data'
 import { LiveDot } from '@/components/dashboard/status'
-import { defaultVehicle } from '@/mocks/vehicles'
 import { Readout, ShiftLights } from '@/components/hud/instruments'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
+import { isSignedIn, subscribe } from '@/lib/session'
 
 export const Route = createFileRoute('/')({
   component: Landing,
@@ -41,6 +42,8 @@ const features = [
 ]
 
 function Landing() {
+  const signedIn = useSyncExternalStore(subscribe, isSignedIn)
+
   return (
     <div className="min-h-svh">
       <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur">
@@ -59,11 +62,19 @@ function Landing() {
               </a>
             </Button>
             <ThemeToggle />
-            <Button asChild size="sm" className="ml-1">
-              <Link to="/$vehicle/dashboard" params={{ vehicle: defaultVehicle.id }}>
-                Dashboard <ArrowRight />
-              </Link>
-            </Button>
+            {signedIn ? (
+              <Button asChild size="sm" className="ml-1">
+                <Link to="/app">
+                  Dashboard <ArrowRight />
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild size="sm" className="ml-1">
+                <Link to="/login">
+                  Sign in <ArrowRight />
+                </Link>
+              </Button>
+            )}
           </nav>
         </div>
       </header>
@@ -89,7 +100,7 @@ function Landing() {
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button asChild size="lg">
-                  <Link to="/$vehicle/dashboard" params={{ vehicle: defaultVehicle.id }}>
+                  <Link to="/app">
                     Open dashboard <ArrowRight />
                   </Link>
                 </Button>

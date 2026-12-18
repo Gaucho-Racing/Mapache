@@ -1,0 +1,15 @@
+import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
+import { rememberOrg } from '@/hooks/use-org'
+import { accessQuery, orgsQuery, type Organization } from '@/lib/core'
+
+export const Route = createFileRoute('/_app/$org')({
+  beforeLoad: async ({ context: { queryClient }, params }) => {
+    const find = (orgs: Organization[]) => orgs.find((o) => o.slug === params.org)
+    // A cached list can predate joining or renaming an org, so check the server before giving up.
+    const org = find(await queryClient.ensureQueryData(orgsQuery)) ?? find(await queryClient.fetchQuery(orgsQuery))
+    if (!org) throw notFound()
+    rememberOrg(org.id)
+    await queryClient.ensureQueryData(accessQuery(org.id))
+  },
+  component: Outlet,
+})

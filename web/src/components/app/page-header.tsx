@@ -14,8 +14,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
+import { useOrg } from '@/hooks/use-org'
 import { useVehicle } from '@/hooks/use-vehicle'
-import { organization } from '@/mocks/org'
 import { vehicles } from '@/mocks/vehicles'
 
 type PageHeaderProps = {
@@ -25,16 +25,13 @@ type PageHeaderProps = {
 }
 
 export function PageHeader({ title, scope, children }: PageHeaderProps) {
+  const org = useOrg()
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
       <nav className="flex min-w-0 items-center gap-1.5 text-sm">
-        {scope === 'vehicle' ? (
-          <VehicleSwitcher />
-        ) : (
-          <span className="truncate text-muted-foreground">{organization.name}</span>
-        )}
+        {scope === 'vehicle' ? <VehicleSwitcher /> : <span className="truncate text-muted-foreground">{org.name}</span>}
         <span className="text-subtle-foreground">/</span>
         <span className="truncate font-medium">{title}</span>
       </nav>
@@ -47,6 +44,7 @@ export function PageHeader({ title, scope, children }: PageHeaderProps) {
 }
 
 function VehicleSwitcher() {
+  const org = useOrg()
   const current = useVehicle()
 
   return (
@@ -73,7 +71,7 @@ function VehicleSwitcher() {
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/vehicles">
+          <Link to="/$org/vehicles" params={{ org: org.slug }}>
             <Settings2 />
             Manage vehicles
           </Link>

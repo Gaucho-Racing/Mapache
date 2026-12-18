@@ -1,4 +1,6 @@
-import { Link } from '@tanstack/react-router'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useState } from 'react'
 import {
   Activity,
   Car,
@@ -11,9 +13,11 @@ import {
   Plus,
   Search,
   Settings,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { CreateOrgDialog } from '@/components/app/create-org-dialog'
+import { OrgMark, PersonAvatar } from '@/components/app/person-avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,11 +40,17 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 import { useVehicle } from '@/hooks/use-vehicle'
-import { currentUser, organizations } from '@/mocks/org'
+import { useOrg, useOrgs } from '@/hooks/use-org'
+import { logout } from '@/lib/auth'
+import { displayName, meQuery } from '@/lib/core'
 
 type VehicleRoute =
-  '/$vehicle/dashboard' | '/$vehicle/live' | '/$vehicle/sessions' | '/$vehicle/signals' | '/$vehicle/queries'
-type OrgRoute = '/vehicles' | '/settings'
+  | '/$org/$vehicle/dashboard'
+  | '/$org/$vehicle/live'
+  | '/$org/$vehicle/sessions'
+  | '/$org/$vehicle/signals'
+  | '/$org/$vehicle/queries'
+type OrgRoute = '/$org/vehicles' | '/$org/settings'
 type NavItem = { label: string; icon: LucideIcon; live?: boolean } & (
   { scope: 'vehicle'; to: VehicleRoute } | { scope: 'org'; to: OrgRoute }
 )
@@ -49,23 +59,23 @@ const groups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Monitor',
     items: [
-      { label: 'Dashboard', icon: Gauge, scope: 'vehicle', to: '/$vehicle/dashboard' },
-      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$vehicle/live', live: true },
-      { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$vehicle/sessions' },
+      { label: 'Dashboard', icon: Gauge, scope: 'vehicle', to: '/$org/$vehicle/dashboard' },
+      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live', live: true },
+      { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$org/$vehicle/sessions' },
     ],
   },
   {
     label: 'Analyze',
     items: [
-      { label: 'Signals', icon: Search, scope: 'vehicle', to: '/$vehicle/signals' },
-      { label: 'Queries', icon: Database, scope: 'vehicle', to: '/$vehicle/queries' },
+      { label: 'Signals', icon: Search, scope: 'vehicle', to: '/$org/$vehicle/signals' },
+      { label: 'Queries', icon: Database, scope: 'vehicle', to: '/$org/$vehicle/queries' },
     ],
   },
   {
     label: 'Manage',
     items: [
-      { label: 'Vehicles', icon: Car, scope: 'org', to: '/vehicles' },
-      { label: 'Settings', icon: Settings, scope: 'org', to: '/settings' },
+      { label: 'Vehicles', icon: Car, scope: 'org', to: '/$org/vehicles' },
+      { label: 'Settings', icon: Settings, scope: 'org', to: '/$org/settings' },
     ],
   },
 ]
@@ -74,6 +84,7 @@ const activeItem =
   'relative bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:-left-2 before:w-0.5 before:rounded-full before:bg-hud [&>svg]:text-hud'
 
 export function AppSidebar() {
+  const org = useOrg()
   const vehicle = useVehicle()
 
   return (
@@ -107,12 +118,16 @@ export function AppSidebar() {
                 <SidebarMenuItem key={item.label}>
                   <SidebarMenuButton asChild tooltip={item.label}>
                     {item.scope === 'vehicle' ? (
-                      <Link to={item.to} params={{ vehicle: vehicle.id }} activeProps={{ className: activeItem }}>
+                      <Link
+                        to={item.to}
+                        params={{ org: org.slug, vehicle: vehicle.id }}
+                        activeProps={{ className: activeItem }}
+                      >
                         <item.icon />
                         <span>{item.label}</span>
                       </Link>
                     ) : (
-                      <Link to={item.to} activeProps={{ className: activeItem }}>
+                      <Link to={item.to} params={{ org: org.slug }} activeProps={{ className: activeItem }}>
                         <item.icon />
                         <span>{item.label}</span>
                       </Link>
@@ -132,58 +147,80 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-                  <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg text-xs">{currentUser.initials}</AvatarFallback>
-                  </Avatar>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{currentUser.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{organizations[0].name}</span>
-                  </div>
-                  <ChevronsUpDown className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-64" side="top" align="start">
-                <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
-                  <span className="text-sm font-medium">{currentUser.name}</span>
-                  <span className="text-xs text-muted-foreground">{currentUser.title}</span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-xs text-muted-foreground">Organizations</DropdownMenuLabel>
-                {organizations.map((org, i) => (
-                  <DropdownMenuItem key={org.id}>
-                    <span className="flex size-6 items-center justify-center rounded-md border bg-panel-raised text-[10px] font-semibold">
-                      {org.initials}
-                    </span>
-                    <span className="flex-1">{org.name}</span>
-                    {i === 0 && <Check className="stroke-3" />}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuItem className="text-muted-foreground">
-                  <span className="flex size-6 items-center justify-center rounded-md border border-dashed">
-                    <Plus />
-                  </span>
-                  Create organization
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem>
-                  <Settings />
-                  Account settings
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <LogOut />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <UserMenu />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+function UserMenu() {
+  const { data: me } = useSuspenseQuery(meQuery)
+  const orgs = useOrgs()
+  const current = useOrg()
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(false)
+  const inOrg = useParams({ strict: false, select: (p) => p.org !== undefined })
+
+  const switchTo = (slug: string) =>
+    inOrg
+      ? navigate({ to: '.', params: (prev) => ({ ...prev, org: slug }) })
+      : navigate({ to: '/$org', params: { org: slug } })
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
+              <PersonAvatar person={{ ...me, email: me.entity.email }} />
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">{displayName({ ...me, email: me.entity.email })}</span>
+                <span className="truncate text-xs text-muted-foreground">{current.name}</span>
+              </div>
+              <ChevronsUpDown className="ml-auto" />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-64" side="top" align="start">
+            <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
+              <span className="text-sm font-medium">{displayName({ ...me, email: me.entity.email })}</span>
+              <span className="truncate text-xs text-muted-foreground">{me.entity.email}</span>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Organizations</DropdownMenuLabel>
+            {orgs.map((org) => (
+              <DropdownMenuItem key={org.id} onSelect={() => switchTo(org.slug)}>
+                <OrgMark name={org.name} />
+                <span className="flex-1 truncate">{org.name}</span>
+                {org.id === current.id && <Check className="stroke-3" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem className="text-muted-foreground" onSelect={() => setCreating(true)}>
+              <span className="flex size-6 items-center justify-center rounded-md border border-dashed">
+                <Plus />
+              </span>
+              Create organization
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link to="/account">
+                <UserRound />
+                Account settings
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={async () => {
+                await logout()
+                await navigate({ to: '/login' })
+              }}
+            >
+              <LogOut />
+              Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <CreateOrgDialog open={creating} onOpenChange={setCreating} />
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }

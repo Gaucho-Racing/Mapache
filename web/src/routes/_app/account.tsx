@@ -1,0 +1,144 @@
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute } from '@tanstack/react-router'
+import { Check } from 'lucide-react'
+import { useState } from 'react'
+import { Field, FormError } from '@/components/app/form'
+import { PageHeader } from '@/components/app/page-header'
+import { PersonAvatar } from '@/components/app/person-avatar'
+import { Panel } from '@/components/hud/panel'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { changePassword } from '@/lib/auth'
+import { displayName, meQuery, useSaveProfile, type User } from '@/lib/core'
+
+export const Route = createFileRoute('/_app/account')({
+  component: Account,
+})
+
+function Account() {
+  const { data: me } = useSuspenseQuery(meQuery)
+
+  return (
+    <>
+      <PageHeader title="Account" scope="org" />
+      <div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
+        <Profile me={me} />
+        <Password email={me.entity.email} />
+      </div>
+    </>
+  )
+}
+
+function Profile({ me }: { me: User }) {
+  const save = useSaveProfile()
+  const [first, setFirst] = useState(me.first_name ?? '')
+  const [last, setLast] = useState(me.last_name ?? '')
+  const [avatar, setAvatar] = useState(me.avatar_url ?? '')
+  const dirty = first !== (me.first_name ?? '') || last !== (me.last_name ?? '') || avatar !== (me.avatar_url ?? '')
+
+  return (
+    <Panel title="Profile" bodyClassName="pt-1">
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save.mutate({ first_name: first, last_name: last, avatar_url: avatar.trim() || null })
+        }}
+      >
+        <div className="flex items-center gap-4">
+          <PersonAvatar
+            person={{ first_name: first, last_name: last, avatar_url: avatar || null, email: me.entity.email }}
+            className="size-14 rounded-xl"
+          />
+          <div className="min-w-0">
+            <div className="truncate font-medium">{displayName({ ...me, email: me.entity.email })}</div>
+            <div className="truncate text-sm text-muted-foreground">{me.entity.email}</div>
+          </div>
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field label="First name">
+            <Input value={first} onChange={(e) => setFirst(e.target.value)} required maxLength={100} />
+          </Field>
+          <Field label="Last name">
+            <Input value={last} onChange={(e) => setLast(e.target.value)} required maxLength={100} />
+          </Field>
+          <Field
+            label="Avatar URL"
+            hint="A link to a square image. Leave empty to show your initials."
+            className="md:col-span-2"
+          >
+            <Input value={avatar} onChange={(e) => setAvatar(e.target.value)} type="url" placeholder="https://" />
+          </Field>
+        </div>
+        <div className="flex items-center justify-end gap-3">
+          <FormError error={save.error} className="mr-auto" />
+          {save.isSuccess && !dirty && (
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Check className="size-4" /> Saved
+            </span>
+          )}
+          <Button size="sm" type="submit" disabled={!dirty || save.isPending}>
+            Save profile
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  )
+}
+
+function Password({ email }: { email: string }) {
+  const change = useMutation({
+    mutationFn: ({ current, next }: { current: string; next: string }) => changePassword(email, current, next),
+  })
+  const [mismatch, setMismatch] = useState(false)
+
+  return (
+    <Panel title="Password" bodyClassName="pt-1">
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const form = event.currentTarget
+          const data = new FormData(form)
+          const next = String(data.get('next'))
+          if (next !== String(data.get('confirm'))) {
+            setMismatch(true)
+            return
+          }
+          setMismatch(false)
+          change.mutate({ current: String(data.get('current')), next }, { onSuccess: () => form.reset() })
+        }}
+      >
+        <p className="text-sm text-muted-foreground">Changing your password signs you out everywhere else.</p>
+        <div className="grid gap-5 md:grid-cols-3">
+          <Field label="Current password">
+            <Input name="current" type="password" autoComplete="current-password" required />
+          </Field>
+          <Field label="New password">
+            <Input name="next" type="password" autoComplete="new-password" required minLength={8} maxLength={256} />
+          </Field>
+          <Field label="Confirm new password">
+            <Input name="confirm" type="password" autoComplete="new-password" required />
+          </Field>
+        </div>
+        <div className="flex items-center justify-end gap-3">
+          {mismatch ? (
+            <p role="alert" className="mr-auto text-sm text-status-critical">
+              The new passwords don't match.
+            </p>
+          ) : (
+            <FormError error={change.error} className="mr-auto" />
+          )}
+          {change.isSuccess && (
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Check className="size-4" /> Password changed
+            </span>
+          )}
+          <Button size="sm" type="submit" disabled={change.isPending}>
+            Change password
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  )
+}

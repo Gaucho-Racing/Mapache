@@ -35,7 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 
-export const Route = createFileRoute('/_app/$vehicle/dashboard')({
+export const Route = createFileRoute('/_app/$org/$vehicle/dashboard')({
   component: Dashboard,
 })
 

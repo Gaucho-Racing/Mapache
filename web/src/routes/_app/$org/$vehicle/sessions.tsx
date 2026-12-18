@@ -22,7 +22,7 @@ import {
   type SessionType,
 } from '@/mocks/sessions'
 
-export const Route = createFileRoute('/_app/$vehicle/sessions')({
+export const Route = createFileRoute('/_app/$org/$vehicle/sessions')({
   component: Sessions,
 })
 
