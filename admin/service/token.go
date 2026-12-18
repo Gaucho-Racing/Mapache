@@ -109,7 +109,7 @@ func claimChecks(claims jwt.MapClaims, now time.Time) []Check {
 	var checks []Check
 
 	iss, _ := claims.GetIssuer()
-	checks = append(checks, Check{"Issuer", iss == authtoken.Issuer, fmt.Sprintf("iss is %q, want %q", iss, authtoken.Issuer)})
+	checks = append(checks, Check{"Issuer", iss == config.Issuer, fmt.Sprintf("iss is %q, want %q", iss, config.Issuer)})
 
 	aud, _ := claims.GetAudience()
 	checks = append(checks, Check{"Audience", slices.Contains(aud, authtoken.Audience), fmt.Sprintf("aud is %q, must include %q", []string(aud), authtoken.Audience)})

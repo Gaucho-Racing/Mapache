@@ -62,6 +62,7 @@ services:
       dockerfile: auth/Dockerfile
     environment:
       ENV: DEV
+      AUTH_ISSUER: https://mapache-development.racing
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
     ports:
       - "127.0.0.1:8080:8080"
@@ -76,6 +77,7 @@ services:
       dockerfile: core/Dockerfile
     environment:
       ENV: DEV
+      AUTH_ISSUER: https://mapache-development.racing
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
       AUTH_SERVICE_URL: http://auth:8080
     depends_on:
@@ -90,6 +92,7 @@ services:
       dockerfile: admin/Dockerfile
     environment:
       ENV: DEV
+      AUTH_ISSUER: https://mapache-development.racing
       BASE_PATH: /admin
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
       CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache

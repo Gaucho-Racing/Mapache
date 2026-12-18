@@ -31,7 +31,7 @@ Services never include their gateway mount in their own routes. Admin's routes l
 
 - **IDs** come from `pkg/id`: `<prefix>_<ulid>`. Prefixes: `ent` entity, `ses` session, `aev` auth event, `mpat` access token jti, `mprt` refresh token, `org` organization, `rol` role, `inv` invite, `veh` vehicle, `upl` signal upload. Tables enforce the prefix with a `CHECK`. Reference people by entity ID; user profiles are keyed by it rather than having their own ID.
 - **Entities** (`auth.entities`) are users or service accounts. Every entity has a unique `citext` email. Only users can have password credentials, enforced by a composite foreign key on `(entity_id, entity_type)`.
-- **Access tokens** are EdDSA JWTs with header `typ: at+jwt` (RFC 9068), 15 minutes, never stored. Verifiers must reject any other `typ`. Claims: `iss=mapache-auth`, `sub=<ent_ id>`, `aud=[mapache]`, `type` (`user` | `service_account`), `sid`, `iat`, `nbf`, `exp`, `jti=mpat_…`. Verifiers use the JWKS and the constants in `pkg/authtoken`.
+- **Access tokens** are EdDSA JWTs with header `typ: at+jwt` (RFC 9068), 15 minutes, never stored. Verifiers must reject any other `typ`. Claims: `iss` (`AUTH_ISSUER`), `sub=<ent_ id>`, `aud=[mapache]`, `type` (`user` | `service_account`), `sid`, `iat`, `nbf`, `exp`, `jti=mpat_…`. Verifiers use the JWKS and the constants in `pkg/authtoken`.
 - **Token responses** from login and refresh follow the OAuth 2.0 shape: `access_token`, `token_type`, `expires_in`, `refresh_token`, plus `refresh_expires_at` (the absolute session end) and `session_id`.
 - **Sessions** (`auth.sessions`) are first-class and last at most 7 days from login. Refresh never extends them.
 - **Refresh tokens** are opaque `mprt_<ulid>.<secret>` strings. Only a SHA-256 hash is stored, and each token is single use. Presenting a used token revokes the whole session with reason `reuse`.
@@ -79,6 +79,7 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 - Env vars are read in each service's `config` package. Shared ones: `ENV` (`PROD` switches to JSON logs and gin release mode), `PORT`, `DATABASE_URL`, `CLICKHOUSE_URL` (`clickhouse://user:pass@host:9000/db`).
 - URLs for calling another service are named `<SERVICE>_SERVICE_URL`, e.g. `AUTH_SERVICE_URL`.
 - Auth signs with `AUTH_SIGNING_KEY`, a base64 Ed25519 seed (`openssl rand -base64 32`).
+- `AUTH_ISSUER` is the access token `iss`, set to the same value on auth and every service that verifies tokens. Required when `ENV=PROD`; otherwise it defaults to the dev issuer, `https://mapache-development.racing`.
 
 ## Testing
 

@@ -10,8 +10,8 @@ const (
 	// tokens, can never be used as access tokens.
 	Type      = "at+jwt"
 	Algorithm = "EdDSA"
-	Issuer    = "mapache-auth"
 	Audience  = "mapache"
+	DevIssuer = "https://mapache-development.racing"
 	Leeway    = 30 * time.Second
 	JWKSPath  = "/auth/jwks.json"
 )

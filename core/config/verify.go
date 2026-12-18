@@ -2,8 +2,10 @@ package config
 
 import (
 	"log/slog"
+	"os"
 	"strings"
 
+	"github.com/gaucho-racing/mapache/pkg/authtoken"
 	"github.com/gaucho-racing/mapache/pkg/logger"
 )
 
@@ -12,6 +14,14 @@ func Verify() {
 		Env = "PROD"
 	}
 	slog.SetDefault(logger.New("core", IsProduction()))
+	if Issuer == "" {
+		if IsProduction() {
+			slog.Error("AUTH_ISSUER is required when ENV=PROD")
+			os.Exit(1)
+		}
+		Issuer = authtoken.DevIssuer
+		slog.Info("AUTH_ISSUER is not set, defaulting to " + Issuer)
+	}
 	if Port == "" {
 		Port = "8082"
 		slog.Info("PORT is not set, defaulting to " + Port)

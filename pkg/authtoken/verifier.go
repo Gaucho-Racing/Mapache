@@ -23,6 +23,7 @@ const minRefetch = 30 * time.Second
 // a token names a kid the cache does not have.
 type Verifier struct {
 	url    string
+	issuer string
 	client *http.Client
 
 	mu        sync.Mutex
@@ -30,15 +31,16 @@ type Verifier struct {
 	fetchedAt time.Time
 }
 
-func NewVerifier(authServiceURL string) *Verifier {
+func NewVerifier(authServiceURL, issuer string) *Verifier {
 	return &Verifier{
+		issuer: issuer,
 		url:    strings.TrimSuffix(authServiceURL, "/") + JWKSPath,
 		client: &http.Client{Timeout: 5 * time.Second},
 	}
 }
 
 func (v *Verifier) Verify(ctx context.Context, raw string) (*Claims, error) {
-	return Parse(raw, func(kid string) (ed25519.PublicKey, error) { return v.key(ctx, kid) })
+	return Parse(raw, v.issuer, func(kid string) (ed25519.PublicKey, error) { return v.key(ctx, kid) })
 }
 
 func (v *Verifier) key(ctx context.Context, kid string) (ed25519.PublicKey, error) {
