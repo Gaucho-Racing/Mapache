@@ -16,8 +16,9 @@ if $clean; then
   trap '"${compose[@]}" down -v --remove-orphans' EXIT
 fi
 
-"${compose[@]}" up -d --wait postgres
+"${compose[@]}" up -d --wait postgres clickhouse
 "${compose[@]}" run --rm --build migrator up
+"${compose[@]}" run --rm migrator -db clickhouse up
 "${compose[@]}" up -d --build auth core admin web kerbecs
 
 base_url=http://localhost:20310

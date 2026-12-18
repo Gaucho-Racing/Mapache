@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"slices"
@@ -14,23 +16,28 @@ import (
 	"text/tabwriter"
 	"time"
 
+	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/gaucho-racing/mapache/migrator/migrate"
 	"github.com/gaucho-racing/mapache/pkg/logger"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
 
-const usage = `usage: migrator <command>
+const usage = `usage: migrator [-db postgres|clickhouse] <command>
 
 commands:
-  status         list every postgres migration and whether it is applied
-  up             apply all pending postgres migrations
-  up-to <ver>    apply pending postgres migrations up to and including <ver>
-  down           roll back the most recently applied postgres migration
+  status         list every migration and whether it is applied
+  up             apply all pending migrations
+  up-to <ver>    apply pending migrations up to and including <ver>
+  down           roll back the most recently applied migration
+
+flags:
+  -db            database to migrate: postgres (default) or clickhouse
 
 environment:
-  DATABASE_URL   postgres connection string (required)
-  ENV            set to PROD for JSON logs
+  DATABASE_URL     postgres connection string (required for -db postgres)
+  CLICKHOUSE_URL   clickhouse connection string (required for -db clickhouse)
+  ENV              set to PROD for JSON logs
 `
 
 var errUsage = errors.New("invalid usage")
@@ -50,28 +57,23 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("migrator", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	target := flags.String("db", "postgres", "")
+	if err := flags.Parse(args); err != nil {
+		return errUsage
+	}
+	args = flags.Args()
 	if len(args) == 0 || !slices.Contains([]string{"status", "up", "up-to", "down"}, args[0]) {
 		return errUsage
 	}
 
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		return errors.New("DATABASE_URL is not set")
-	}
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		return fmt.Errorf("open postgres: %w", err)
-	}
-	defer db.Close()
-	if err := db.PingContext(ctx); err != nil {
-		return fmt.Errorf("connect to postgres: %w", err)
-	}
-
 	log := logger.New("migrator", os.Getenv("ENV") == "PROD")
-	provider, err := migrate.NewPostgres(db, log)
+	provider, closeDB, err := open(ctx, *target, log)
 	if err != nil {
 		return err
 	}
+	defer closeDB()
 
 	switch args[0] {
 	case "status":
@@ -109,6 +111,38 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	default:
 		return errUsage
 	}
+}
+
+func open(ctx context.Context, target string, log *slog.Logger) (*goose.Provider, func(), error) {
+	var driver, envVar string
+	var newProvider func(*sql.DB, *slog.Logger) (*goose.Provider, error)
+	switch target {
+	case "postgres":
+		driver, envVar, newProvider = "pgx", "DATABASE_URL", migrate.NewPostgres
+	case "clickhouse":
+		driver, envVar, newProvider = "clickhouse", "CLICKHOUSE_URL", migrate.NewClickHouse
+	default:
+		return nil, nil, fmt.Errorf("-db: %q is not postgres or clickhouse", target)
+	}
+
+	dsn := os.Getenv(envVar)
+	if dsn == "" {
+		return nil, nil, fmt.Errorf("%s is not set", envVar)
+	}
+	db, err := sql.Open(driver, dsn)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open %s: %w", target, err)
+	}
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, nil, fmt.Errorf("connect to %s: %w", target, err)
+	}
+	provider, err := newProvider(db, log)
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	return provider, func() { db.Close() }, nil
 }
 
 func printStatus(ctx context.Context, provider *goose.Provider, out io.Writer) error {

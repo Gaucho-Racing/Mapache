@@ -6,6 +6,9 @@ services:
     ports: !override
       - "127.0.0.1:15432:5432"
 
+  clickhouse:
+    ports: !reset []
+
   auth:
     ports: !reset []
 

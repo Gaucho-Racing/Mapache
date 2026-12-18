@@ -25,8 +25,23 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.8
+        env:
+          CLICKHOUSE_USER: mapache
+          CLICKHOUSE_PASSWORD: mapache
+          CLICKHOUSE_DB: mapache
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "clickhouse-client --user mapache --password mapache -q 'SELECT 1'"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
       TEST_DATABASE_URL: postgres://mapache:mapache@localhost:5432/mapache?sslmode=disable
+      TEST_CLICKHOUSE_URL: clickhouse://mapache:mapache@localhost:9000/mapache
     permissions:
       contents: read
     defaults:

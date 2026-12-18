@@ -15,9 +15,32 @@ services:
       timeout: 5s
       retries: 15
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8
+    environment:
+      CLICKHOUSE_USER: mapache
+      CLICKHOUSE_PASSWORD: mapache
+      CLICKHOUSE_DB: mapache
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - chdata:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user mapache --password mapache -q 'SELECT 1'"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   # Migrations are never applied automatically. Run them by hand:
   #   docker compose run --rm migrator status
   #   docker compose run --rm migrator up
+  #   docker compose run --rm migrator -db clickhouse up
   migrator:
     build:
       context: .
@@ -25,8 +48,11 @@ services:
     profiles: ["tools"]
     environment:
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache
     depends_on:
       postgres:
+        condition: service_healthy
+      clickhouse:
         condition: service_healthy
 
   # /auth/ping stays 503 until the migrations it needs have been applied.
@@ -98,3 +124,4 @@ services:
 
 volumes:
   pgdata:
+  chdata:
