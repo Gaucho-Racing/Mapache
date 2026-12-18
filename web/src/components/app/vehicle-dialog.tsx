@@ -19,10 +19,12 @@ export function VehicleDialog({
   vehicle,
   open,
   onOpenChange,
+  onSaved,
 }: {
   vehicle?: Vehicle
   open: boolean
   onOpenChange: (open: boolean) => void
+  onSaved?: (vehicle: Vehicle) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -35,13 +37,30 @@ export function VehicleDialog({
               : 'Register a car so its telemetry has somewhere to land.'}
           </DialogDescription>
         </DialogHeader>
-        {open && <VehicleForm vehicle={vehicle} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <VehicleForm
+            vehicle={vehicle}
+            onDone={() => onOpenChange(false)}
+            onSaved={(saved) => {
+              onOpenChange(false)
+              onSaved?.(saved)
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
-function VehicleForm({ vehicle, onDone }: { vehicle?: Vehicle; onDone: () => void }) {
+function VehicleForm({
+  vehicle,
+  onDone,
+  onSaved,
+}: {
+  vehicle?: Vehicle
+  onDone: () => void
+  onSaved: (vehicle: Vehicle) => void
+}) {
   const org = useOrg()
   const create = useCreateVehicle(org.id)
   const update = useUpdateVehicle(org.id)
@@ -57,8 +76,8 @@ function VehicleForm({ vehicle, onDone }: { vehicle?: Vehicle; onDone: () => voi
       onSubmit={(event) => {
         event.preventDefault()
         const input = { name, slug: slugify(slugValue), description }
-        if (vehicle) update.mutate({ id: vehicle.id, ...input }, { onSuccess: onDone })
-        else create.mutate(input, { onSuccess: onDone })
+        if (vehicle) update.mutate({ id: vehicle.id, ...input }, { onSuccess: onSaved })
+        else create.mutate(input, { onSuccess: onSaved })
       }}
     >
       <Field label="Name">
