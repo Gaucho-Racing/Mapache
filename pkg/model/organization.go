@@ -3,13 +3,14 @@ package model
 import "time"
 
 type Organization struct {
-	ID        string    `json:"id" gorm:"primaryKey"`
-	Slug      string    `json:"slug"`
-	Name      string    `json:"name"`
-	LogoURL   *string   `json:"logo_url" gorm:"column:logo_url"`
-	CreatedBy *string   `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID               string    `json:"id" gorm:"primaryKey"`
+	Slug             string    `json:"slug"`
+	Name             string    `json:"name"`
+	LogoURL          *string   `json:"logo_url" gorm:"column:logo_url"`
+	DefaultVehicleID *string   `json:"default_vehicle_id"`
+	CreatedBy        *string   `json:"created_by"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 func (Organization) TableName() string { return "core.organizations" }

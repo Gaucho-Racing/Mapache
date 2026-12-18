@@ -11,6 +11,28 @@
   <dt>Updated</dt><dd title="{{ts $o.UpdatedAt}}">{{ago $o.UpdatedAt}}</dd>
 </dl>
 
+<h2>Vehicles <span class="muted">{{len .Vehicles}}</span></h2>
+{{if .Vehicles}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>ID</th><th>Slug</th><th>Name</th><th>Status</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Vehicles}}
+    <tr>
+      <td class="mono">{{.ID}}</td>
+      <td class="mono">{{.Slug}}</td>
+      <td>{{.Name}}{{with .Description}} <span class="muted">· {{.}}</span>{{end}}</td>
+      <td>{{if .ArchivedAt}}<span class="badge badge-expired">archived</span>{{else}}<span class="badge badge-active">active</span>{{end}}{{if eq $.DefaultVehicleID .ID}} <span class="badge">default</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No vehicles yet.</p>
+{{end}}
+
 <h2>Members <span class="muted">{{len .Members}}</span></h2>
 {{if .Members}}
 <div class="table-wrap">

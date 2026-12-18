@@ -5,11 +5,12 @@ package permission
 type Permission string
 
 const (
-	OrgUpdate     Permission = "org.update"
-	OrgDelete     Permission = "org.delete"
-	RolesManage   Permission = "roles.manage"
-	MembersManage Permission = "members.manage"
-	MembersInvite Permission = "members.invite"
+	OrgUpdate      Permission = "org.update"
+	OrgDelete      Permission = "org.delete"
+	RolesManage    Permission = "roles.manage"
+	MembersManage  Permission = "members.manage"
+	MembersInvite  Permission = "members.invite"
+	VehiclesManage Permission = "vehicles.manage"
 )
 
 type Definition struct {
@@ -23,6 +24,7 @@ var Catalog = []Definition{
 	{RolesManage, "Create, edit and delete roles"},
 	{MembersManage, "Change members' roles and remove members"},
 	{MembersInvite, "Invite people and revoke pending invites"},
+	{VehiclesManage, "Add, edit and archive vehicles"},
 }
 
 func Valid(key string) bool {

@@ -17,5 +17,6 @@ func All() []any {
 		&MembershipRole{},
 		&Invite{},
 		&InviteRole{},
+		&Vehicle{},
 	}
 }

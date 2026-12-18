@@ -69,6 +69,13 @@ func InitializeRoutes(router *gin.Engine) {
 	core.PUT("/orgs/:org/members/:entity/roles", SetMemberRoles)
 	core.DELETE("/orgs/:org/members/:entity", RemoveMember)
 
+	core.GET("/orgs/:org/vehicles", ListVehicles)
+	core.POST("/orgs/:org/vehicles", CreateVehicle)
+	core.GET("/orgs/:org/vehicles/:vehicle", GetVehicle)
+	core.PATCH("/orgs/:org/vehicles/:vehicle", UpdateVehicle)
+	core.POST("/orgs/:org/vehicles/:vehicle/archive", ArchiveVehicle)
+	core.POST("/orgs/:org/vehicles/:vehicle/unarchive", UnarchiveVehicle)
+
 	core.GET("/orgs/:org/invites", ListInvites)
 	core.POST("/orgs/:org/invites", CreateInvite)
 	core.DELETE("/orgs/:org/invites/:invite", RevokeInvite)
@@ -113,7 +120,7 @@ func respond(c *gin.Context, status int, data any, err error) {
 	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrUsersOnly), errors.Is(err, service.ErrSystemRole):
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
-		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner):
+		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrInvalidToken):
 		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
