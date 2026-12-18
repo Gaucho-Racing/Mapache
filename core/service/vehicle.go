@@ -61,7 +61,8 @@ func CreateVehicle(actor Actor, orgID string, in VehicleInput) (*model.Vehicle, 
 	}
 
 	vehicle := model.Vehicle{
-		ID: id.New(id.Vehicle), OrgID: orgID, Slug: slug, Name: name, Description: description, CreatedBy: &actor.ID,
+		ID: id.New(id.Vehicle), OrgID: orgID, Slug: slug, Name: name, Description: description,
+		CreatedBy: &actor.ID, UpdatedBy: &actor.ID,
 	}
 	if err := database.DB.Create(&vehicle).Error; err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
@@ -101,6 +102,7 @@ func UpdateVehicle(actor Actor, orgID, vehicleID string, in VehicleInput) (*mode
 	}
 	if len(updates) > 0 {
 		updates["updated_at"] = gorm.Expr("now()")
+		updates["updated_by"] = actor.ID
 		err := database.DB.Model(&model.Vehicle{}).Where("org_id = ? AND id = ?", orgID, vehicleID).Updates(updates).Error
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			return nil, ErrSlugTaken
@@ -119,8 +121,8 @@ func ArchiveVehicle(actor Actor, orgID, vehicleID string) (*model.Vehicle, error
 	if _, err := getVehicle(database.DB, orgID, vehicleID); err != nil {
 		return nil, err
 	}
-	if err := database.DB.Exec(`UPDATE core.vehicles SET archived_at = now(), updated_at = now()
-		WHERE org_id = ? AND id = ? AND archived_at IS NULL`, orgID, vehicleID).Error; err != nil {
+	if err := database.DB.Exec(`UPDATE core.vehicles SET archived_at = now(), archived_by = ?, updated_at = now(), updated_by = ?
+		WHERE org_id = ? AND id = ? AND archived_at IS NULL`, actor.ID, actor.ID, orgID, vehicleID).Error; err != nil {
 		return nil, fmt.Errorf("archive vehicle: %w", err)
 	}
 	return getVehicle(database.DB, orgID, vehicleID)
@@ -133,8 +135,8 @@ func UnarchiveVehicle(actor Actor, orgID, vehicleID string) (*model.Vehicle, err
 	if _, err := getVehicle(database.DB, orgID, vehicleID); err != nil {
 		return nil, err
 	}
-	if err := database.DB.Exec(`UPDATE core.vehicles SET archived_at = NULL, updated_at = now()
-		WHERE org_id = ? AND id = ? AND archived_at IS NOT NULL`, orgID, vehicleID).Error; err != nil {
+	if err := database.DB.Exec(`UPDATE core.vehicles SET archived_at = NULL, archived_by = NULL, updated_at = now(), updated_by = ?
+		WHERE org_id = ? AND id = ? AND archived_at IS NOT NULL`, actor.ID, orgID, vehicleID).Error; err != nil {
 		return nil, fmt.Errorf("unarchive vehicle: %w", err)
 	}
 	return getVehicle(database.DB, orgID, vehicleID)

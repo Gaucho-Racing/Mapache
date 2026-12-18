@@ -14,7 +14,13 @@ type vehicle struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
 	ArchivedAt  *time.Time `json:"archived_at"`
+	ArchivedBy  *string    `json:"archived_by"`
 	CreatedBy   *string    `json:"created_by"`
+	UpdatedBy   *string    `json:"updated_by"`
+}
+
+func is(got *string, want string) bool {
+	return got != nil && *got == want
 }
 
 func vehiclesPath(o org) string {
@@ -92,18 +98,28 @@ func TestUpdateAndArchiveVehicle(t *testing.T) {
 	o := createOrg(t, owner)
 	gr25 := createVehicle(t, o, owner, "GR25", "gr25")
 	gr26 := createVehicle(t, o, owner, "GR26", "gr26")
+	if !is(gr26.CreatedBy, owner.ID) || !is(gr26.UpdatedBy, owner.ID) || gr26.ArchivedBy != nil {
+		t.Errorf("new vehicle created_by = %v, updated_by = %v, archived_by = %v", gr26.CreatedBy, gr26.UpdatedBy, gr26.ArchivedBy)
+	}
+	admin := join(t, o, owner, rolesOf(t, o, owner)["Admin"].ID)
 
 	var v vehicle
-	call(t, http.MethodPatch, vehiclesPath(o)+"/"+gr26.ID, map[string]string{"slug": "gr26-ev", "description": "Electric"}, owner.Token).
+	call(t, http.MethodPatch, vehiclesPath(o)+"/"+gr26.ID, map[string]string{"slug": "gr26-ev", "description": "Electric"}, admin.Token).
 		expect(t, http.StatusOK).decode(t, &v)
 	if v.Slug != "gr26-ev" || v.Name != "GR26" || v.Description != "Electric" {
 		t.Errorf("updated vehicle = %+v", v)
+	}
+	if !is(v.CreatedBy, owner.ID) || !is(v.UpdatedBy, admin.ID) {
+		t.Errorf("after edit created_by = %v, updated_by = %v", v.CreatedBy, v.UpdatedBy)
 	}
 	call(t, http.MethodPatch, vehiclesPath(o)+"/"+gr26.ID, map[string]string{"slug": "gr25"}, owner.Token).expect(t, http.StatusConflict)
 
 	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr26.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK).decode(t, &v)
 	if v.ArchivedAt == nil {
 		t.Fatal("vehicle not archived")
+	}
+	if !is(v.ArchivedBy, owner.ID) || !is(v.UpdatedBy, owner.ID) {
+		t.Errorf("after archive archived_by = %v, updated_by = %v", v.ArchivedBy, v.UpdatedBy)
 	}
 	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr26.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
 	call(t, http.MethodPatch, vehiclesPath(o)+"/"+gr26.ID, map[string]string{"name": "Renamed"}, owner.Token).expect(t, http.StatusConflict)
@@ -114,9 +130,12 @@ func TestUpdateAndArchiveVehicle(t *testing.T) {
 		t.Errorf("list = %+v, want the active vehicle before the archived one", list)
 	}
 
-	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr26.ID+"/unarchive", nil, owner.Token).expect(t, http.StatusOK).decode(t, &v)
-	if v.ArchivedAt != nil {
-		t.Error("vehicle still archived")
+	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr26.ID+"/unarchive", nil, admin.Token).expect(t, http.StatusOK).decode(t, &v)
+	if v.ArchivedAt != nil || v.ArchivedBy != nil {
+		t.Errorf("after unarchive archived_at = %v, archived_by = %v", v.ArchivedAt, v.ArchivedBy)
+	}
+	if !is(v.UpdatedBy, admin.ID) {
+		t.Errorf("after unarchive updated_by = %v, want %s", v.UpdatedBy, admin.ID)
 	}
 	call(t, http.MethodPatch, vehiclesPath(o)+"/"+gr26.ID, map[string]string{"name": "Renamed"}, owner.Token).expect(t, http.StatusOK)
 }

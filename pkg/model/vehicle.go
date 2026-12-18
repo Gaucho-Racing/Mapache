@@ -11,7 +11,9 @@ type Vehicle struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
 	ArchivedAt  *time.Time `json:"archived_at"`
+	ArchivedBy  *string    `json:"archived_by"`
 	CreatedBy   *string    `json:"created_by"`
+	UpdatedBy   *string    `json:"updated_by"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
