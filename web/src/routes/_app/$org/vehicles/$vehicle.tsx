@@ -1,68 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import {
-  Activity,
-  ArrowRight,
-  ChevronRight,
-  Database,
-  Flag,
-  Gauge,
-  Pencil,
-  Search,
-  type LucideIcon,
-} from 'lucide-react'
+import { ArrowRight, Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { VehicleDialog } from '@/components/app/vehicle-dialog'
 import { VehicleStatus } from '@/components/app/vehicle-status'
 import { Panel } from '@/components/hud/panel'
+import { Stat, StatGrid } from '@/components/hud/stat'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { ensureVehicle, useCurrentVehicle } from '@/hooks/use-vehicle'
 import { displayName, membersQuery, useSetVehicleArchived } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { vehicleStats } from '@/mocks/vehicle-stats'
 
 export const Route = createFileRoute('/_app/$org/vehicles/$vehicle')({
   beforeLoad: ({ context: { queryClient }, params }) => ensureVehicle(queryClient, params),
   component: VehicleDetails,
 })
-
-type VehiclePage = {
-  label: string
-  description: string
-  icon: LucideIcon
-  to:
-    | '/$org/$vehicle/dashboard'
-    | '/$org/$vehicle/live'
-    | '/$org/$vehicle/sessions'
-    | '/$org/$vehicle/signals'
-    | '/$org/$vehicle/queries'
-}
-
-const pages: VehiclePage[] = [
-  {
-    label: 'Dashboard',
-    description: 'Timing and key channels from the latest session',
-    icon: Gauge,
-    to: '/$org/$vehicle/dashboard',
-  },
-  {
-    label: 'Live',
-    description: 'Telemetry streamed while the car is running',
-    icon: Activity,
-    to: '/$org/$vehicle/live',
-  },
-  {
-    label: 'Sessions',
-    description: 'Every logged run, with laps and drivers',
-    icon: Flag,
-    to: '/$org/$vehicle/sessions',
-  },
-  { label: 'Signals', description: 'Decoded channels, grouped by node', icon: Search, to: '/$org/$vehicle/signals' },
-  { label: 'Queries', description: "SQL over this car's telemetry", icon: Database, to: '/$org/$vehicle/queries' },
-]
 
 function VehicleDetails() {
   const org = useOrg()
@@ -117,29 +75,14 @@ function VehicleDetails() {
           <p className="max-w-2xl text-sm text-muted-foreground">{vehicle.description || 'No description'}</p>
         </section>
 
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel title="Telemetry" className="xl:col-span-7" bodyClassName="px-0 pb-0">
-            <ul className="divide-y border-t">
-              {pages.map((page) => (
-                <li key={page.label}>
-                  <Link
-                    to={page.to}
-                    params={{ org: org.slug, vehicle: vehicle.slug }}
-                    className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
-                  >
-                    <page.icon className="size-4 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium">{page.label}</div>
-                      <div className="truncate text-xs text-muted-foreground">{page.description}</div>
-                    </div>
-                    <ChevronRight className="size-4 text-muted-foreground" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+        <StatGrid className="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+          {vehicleStats.map((stat) => (
+            <Stat key={stat.label} label={stat.label} value={stat.value} unit={stat.unit} hint={stat.hint} size="lg" />
+          ))}
+        </StatGrid>
 
-          <Panel title="Details" className="xl:col-span-5">
+        <div className="grid items-start gap-4 xl:grid-cols-12">
+          <Panel title="Details" className={cn(manage ? 'xl:col-span-7' : 'xl:col-span-12')}>
             <dl className="divide-y text-sm">
               <Detail label="Slug">
                 <span className="font-mono">{vehicle.slug}</span>
@@ -163,38 +106,38 @@ function VehicleDetails() {
               )}
             </dl>
           </Panel>
-        </div>
 
-        {manage && (
-          <Panel title="Manage" bodyClassName="px-0 pb-0">
-            <div className="divide-y border-t">
-              <Setting
-                title={archived ? 'Unarchive' : 'Archive'}
-                description={
-                  archived
-                    ? 'Bring it back to the vehicle switcher and allow edits again.'
-                    : 'Hides it from the vehicle switcher and blocks edits. Its data is kept.'
-                }
-              >
-                {archived ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={archive.isPending}
-                    onClick={() => archive.mutate({ id: vehicle.id, archived: false })}
-                  >
-                    Unarchive
-                  </Button>
-                ) : (
-                  <Button variant="outline" size="sm" onClick={() => setArchiving(true)}>
-                    Archive
-                  </Button>
-                )}
-              </Setting>
-            </div>
-            <FormError error={archive.error} className="px-4 py-3" />
-          </Panel>
-        )}
+          {manage && (
+            <Panel title="Manage" className="xl:col-span-5" bodyClassName="px-0 pb-0">
+              <div className="divide-y border-t">
+                <Setting
+                  title={archived ? 'Unarchive' : 'Archive'}
+                  description={
+                    archived
+                      ? 'Bring it back to the vehicle switcher and allow edits again.'
+                      : 'Hides it from the vehicle switcher and blocks edits. Its data is kept.'
+                  }
+                >
+                  {archived ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={archive.isPending}
+                      onClick={() => archive.mutate({ id: vehicle.id, archived: false })}
+                    >
+                      Unarchive
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={() => setArchiving(true)}>
+                      Archive
+                    </Button>
+                  )}
+                </Setting>
+              </div>
+              <FormError error={archive.error} className="px-4 py-3" />
+            </Panel>
+          )}
+        </div>
       </div>
 
       <VehicleDialog
