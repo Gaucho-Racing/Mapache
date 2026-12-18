@@ -11,13 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as InviteRouteImport } from './routes/invite'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as RegisterRouteImport } from './routes/register'
-import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppOrgRouteImport } from './routes/_app/$org'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAppRouteImport } from './routes/_app/app'
+import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
+import { Route as AuthWelcomeRouteImport } from './routes/_auth/welcome'
 import { Route as AppOrgIndexRouteImport } from './routes/_app/$org/index'
 import { Route as AppOrgVehicleRouteImport } from './routes/_app/$org/$vehicle'
 import { Route as AppOrgSettingsRouteImport } from './routes/_app/$org/settings'
@@ -38,24 +39,13 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/_auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InviteRoute = InviteRouteImport.update({
   id: '/invite',
   path: '/invite',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WelcomeRoute = WelcomeRouteImport.update({
-  id: '/welcome',
-  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppOrgRoute = AppOrgRouteImport.update({
@@ -72,6 +62,21 @@ const AppAppRoute = AppAppRouteImport.update({
   id: '/app',
   path: '/app',
   getParentRoute: () => AppRoute,
+} as any)
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthRegisterRoute = AuthRegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthWelcomeRoute = AuthWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => AuthRoute,
 } as any)
 const AppOrgIndexRoute = AppOrgIndexRouteImport.update({
   id: '/',
@@ -127,12 +132,12 @@ const AppOrgVehicleSignalsRoute = AppOrgVehicleSignalsRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/invite': typeof InviteRoute
-  '/login': typeof LoginRoute
-  '/register': typeof RegisterRoute
-  '/welcome': typeof WelcomeRoute
   '/$org': typeof AppOrgRouteWithChildren
   '/account': typeof AppAccountRoute
   '/app': typeof AppAppRoute
+  '/login': typeof AuthLoginRoute
+  '/register': typeof AuthRegisterRoute
+  '/welcome': typeof AuthWelcomeRoute
   '/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org/vehicles': typeof AppOrgVehiclesRoute
@@ -147,11 +152,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/invite': typeof InviteRoute
-  '/login': typeof LoginRoute
-  '/register': typeof RegisterRoute
-  '/welcome': typeof WelcomeRoute
   '/account': typeof AppAccountRoute
   '/app': typeof AppAppRoute
+  '/login': typeof AuthLoginRoute
+  '/register': typeof AuthRegisterRoute
+  '/welcome': typeof AuthWelcomeRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org/vehicles': typeof AppOrgVehiclesRoute
   '/$org': typeof AppOrgIndexRoute
@@ -166,13 +171,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/_auth': typeof AuthRouteWithChildren
   '/invite': typeof InviteRoute
-  '/login': typeof LoginRoute
-  '/register': typeof RegisterRoute
-  '/welcome': typeof WelcomeRoute
   '/_app/$org': typeof AppOrgRouteWithChildren
   '/_app/account': typeof AppAccountRoute
   '/_app/app': typeof AppAppRoute
+  '/_auth/login': typeof AuthLoginRoute
+  '/_auth/register': typeof AuthRegisterRoute
+  '/_auth/welcome': typeof AuthWelcomeRoute
   '/_app/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/_app/$org/settings': typeof AppOrgSettingsRoute
   '/_app/$org/vehicles': typeof AppOrgVehiclesRoute
@@ -189,12 +195,12 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/invite'
-    | '/login'
-    | '/register'
-    | '/welcome'
     | '/$org'
     | '/account'
     | '/app'
+    | '/login'
+    | '/register'
+    | '/welcome'
     | '/$org/$vehicle'
     | '/$org/settings'
     | '/$org/vehicles'
@@ -209,11 +215,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/invite'
+    | '/account'
+    | '/app'
     | '/login'
     | '/register'
     | '/welcome'
-    | '/account'
-    | '/app'
     | '/$org/settings'
     | '/$org/vehicles'
     | '/$org'
@@ -227,13 +233,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/_auth'
     | '/invite'
-    | '/login'
-    | '/register'
-    | '/welcome'
     | '/_app/$org'
     | '/_app/account'
     | '/_app/app'
+    | '/_auth/login'
+    | '/_auth/register'
+    | '/_auth/welcome'
     | '/_app/$org/$vehicle'
     | '/_app/$org/settings'
     | '/_app/$org/vehicles'
@@ -249,10 +256,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  AuthRoute: typeof AuthRouteWithChildren
   InviteRoute: typeof InviteRoute
-  LoginRoute: typeof LoginRoute
-  RegisterRoute: typeof RegisterRoute
-  WelcomeRoute: typeof WelcomeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -271,32 +276,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_auth': {
+      id: '/_auth'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invite': {
       id: '/invite'
       path: '/invite'
       fullPath: '/invite'
       preLoaderRoute: typeof InviteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/welcome': {
-      id: '/welcome'
-      path: '/welcome'
-      fullPath: '/welcome'
-      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/$org': {
@@ -319,6 +310,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/app'
       preLoaderRoute: typeof AppAppRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_auth/login': {
+      id: '/_auth/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/register': {
+      id: '/_auth/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof AuthRegisterRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/welcome': {
+      id: '/_auth/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof AuthWelcomeRouteImport
+      parentRoute: typeof AuthRoute
     }
     '/_app/$org/': {
       id: '/_app/$org/'
@@ -446,13 +458,25 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface AuthRouteChildren {
+  AuthLoginRoute: typeof AuthLoginRoute
+  AuthRegisterRoute: typeof AuthRegisterRoute
+  AuthWelcomeRoute: typeof AuthWelcomeRoute
+}
+
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthLoginRoute: AuthLoginRoute,
+  AuthRegisterRoute: AuthRegisterRoute,
+  AuthWelcomeRoute: AuthWelcomeRoute,
+}
+
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  AuthRoute: AuthRouteWithChildren,
   InviteRoute: InviteRoute,
-  LoginRoute: LoginRoute,
-  RegisterRoute: RegisterRoute,
-  WelcomeRoute: WelcomeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

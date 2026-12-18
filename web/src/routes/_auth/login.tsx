@@ -1,6 +1,8 @@
+import { ArrowRight } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { AuthCard } from '@/components/app/auth-card'
+import { AuthForm } from '@/components/auth/auth-form'
+import { brandButton, brandLink } from '@/components/auth/styles'
 import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +10,7 @@ import { login } from '@/lib/auth'
 import { redirectSearch, safeRedirect } from '@/lib/redirect'
 import { isSignedIn } from '@/lib/session'
 
-export const Route = createFileRoute('/login')({
+export const Route = createFileRoute('/_auth/login')({
   validateSearch: redirectSearch,
   beforeLoad: ({ search }) => {
     if (isSignedIn()) throw redirect({ href: safeRedirect(search.redirect) })
@@ -29,19 +31,20 @@ function Login() {
   })
 
   return (
-    <AuthCard
-      title="Sign in"
-      description="Welcome back to Mapache."
+    <AuthForm
+      title="Welcome back"
+      description="Sign in to get back on track."
       footer={
         <>
           New here?{' '}
-          <Link to="/register" search={search} className="font-medium text-foreground hover:underline">
+          <Link to="/register" search={search} className={brandLink}>
             Create an account
           </Link>
         </>
       }
     >
       <form
+        noValidate
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
@@ -50,16 +53,30 @@ function Login() {
         }}
       >
         <Field label="Email">
-          <Input name="email" type="email" autoComplete="email" required autoFocus />
+          <Input
+            name="email"
+            className="h-10"
+            placeholder="you@team.com"
+            type="email"
+            autoComplete="email"
+            required
+            autoFocus
+          />
         </Field>
         <Field label="Password">
-          <Input name="password" type="password" autoComplete="current-password" required />
+          <Input name="password" className="h-10" type="password" autoComplete="current-password" required />
         </Field>
         <FormError error={signIn.error} />
-        <Button type="submit" className="w-full" disabled={signIn.isPending}>
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
+        <Button type="submit" className={brandButton} disabled={signIn.isPending}>
+          {signIn.isPending ? (
+            'Signing in…'
+          ) : (
+            <>
+              Sign in <ArrowRight />
+            </>
+          )}
         </Button>
       </form>
-    </AuthCard>
+    </AuthForm>
   )
 }

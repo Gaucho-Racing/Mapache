@@ -1,14 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { TimingClass } from './mock-data'
-
-const TRACK =
-  'M60,150 C20,150 20,95 55,85 L150,58 C190,46 215,30 250,40 C290,52 292,98 258,112 C232,123 205,108 190,124 C176,140 205,168 170,176 C140,183 110,150 60,150 Z'
-
-const SECTOR_BOUNDS: [number, number][] = [
-  [0, 0.34],
-  [0.34, 0.68],
-  [0.68, 1],
-]
+import { SECTOR_BOUNDS, TRACK } from './track'
 
 const timingStroke: Record<TimingClass, string> = {
   best: 'stroke-timing-best',
