@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
@@ -60,12 +60,6 @@ function VehicleDetails() {
             Edit
           </Button>
         )}
-        <Button asChild size="sm">
-          <Link to="/$org/$vehicle/dashboard" params={{ org: org.slug, vehicle: vehicle.slug }}>
-            Open dashboard
-            <ArrowRight />
-          </Link>
-        </Button>
       </PageHeader>
 
       <div className="space-y-6 p-4 md:p-6">
