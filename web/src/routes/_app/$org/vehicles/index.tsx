@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowRight, CarFront, Ellipsis, Plus } from 'lucide-react'
+import { CarFront, ChevronRight, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
@@ -13,7 +13,7 @@ import { useVehicles } from '@/hooks/use-vehicle'
 import { useSetVehicleArchived, useUpdateOrg, type Vehicle } from '@/lib/core'
 import { cn } from '@/lib/utils'
 
-export const Route = createFileRoute('/_app/$org/vehicles')({
+export const Route = createFileRoute('/_app/$org/vehicles/')({
   component: Vehicles,
 })
 
@@ -97,12 +97,23 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
 
   return (
     <section
-      className={cn('flex flex-col overflow-hidden rounded-xl border bg-panel shadow-xs', archived && 'opacity-75')}
+      className={cn(
+        'relative flex flex-col overflow-hidden rounded-xl border bg-panel shadow-xs transition-colors has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50 has-[a:hover]:border-border-strong',
+        archived && 'opacity-75',
+      )}
     >
       <header className="flex items-start gap-3 px-4 pt-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2">
-            <h2 className="truncate font-display text-3xl leading-none font-bold">{vehicle.name}</h2>
+            <h2 className="truncate font-display text-3xl leading-none font-bold">
+              <Link
+                to="/$org/vehicles/$vehicle"
+                params={{ org: org.slug, vehicle: vehicle.slug }}
+                className="outline-none after:absolute after:inset-0"
+              >
+                {vehicle.name}
+              </Link>
+            </h2>
             {isDefault && <Badge variant="outline">Default</Badge>}
           </div>
           <VehicleStatus vehicle={vehicle} />
@@ -110,7 +121,7 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
         {(manage || canSetDefault) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={`${vehicle.name} options`}>
+              <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label={`${vehicle.name} options`}>
                 <Ellipsis />
               </Button>
             </DropdownMenuTrigger>
@@ -138,12 +149,7 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
 
       <footer className="flex items-center gap-3 border-t px-4 py-3">
         <span className="font-mono text-[11px] text-muted-foreground">{vehicle.slug}</span>
-        <Button asChild variant="outline" size="sm" className="ml-auto">
-          <Link to="/$org/$vehicle/dashboard" params={{ org: org.slug, vehicle: vehicle.slug }}>
-            Open
-            <ArrowRight />
-          </Link>
-        </Button>
+        <ChevronRight className="ml-auto size-4 text-muted-foreground" />
       </footer>
     </section>
   )

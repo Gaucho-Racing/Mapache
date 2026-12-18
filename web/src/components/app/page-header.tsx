@@ -19,10 +19,11 @@ import { useCurrentVehicle, useVehicles } from '@/hooks/use-vehicle'
 type PageHeaderProps = {
   title: string
   scope: 'vehicle' | 'org'
+  parent?: ReactNode
   children?: ReactNode
 }
 
-export function PageHeader({ title, scope, children }: PageHeaderProps) {
+export function PageHeader({ title, scope, parent, children }: PageHeaderProps) {
   const org = useOrg()
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
@@ -31,6 +32,12 @@ export function PageHeader({ title, scope, children }: PageHeaderProps) {
       <nav className="flex min-w-0 items-center gap-1.5 text-sm">
         {scope === 'vehicle' ? <VehicleSwitcher /> : <span className="truncate text-muted-foreground">{org.name}</span>}
         <span className="text-subtle-foreground">/</span>
+        {parent && (
+          <>
+            {parent}
+            <span className="text-subtle-foreground">/</span>
+          </>
+        )}
         <span className="truncate font-medium">{title}</span>
       </nav>
       <div className="ml-auto flex items-center gap-2">
