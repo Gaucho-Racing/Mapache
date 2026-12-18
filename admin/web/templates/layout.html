@@ -6,6 +6,14 @@
   <title>{{.Title}} · Mapache Admin</title>
   <link rel="icon" href="{{base}}/static/favicon.png">
   <link rel="stylesheet" href="{{base}}/static/admin.css">
+  <script>
+    (function () {
+      var theme = 'dark'
+      try { theme = localStorage.getItem('mapache-theme') || 'dark' } catch (e) {}
+      var dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.classList.toggle('dark', dark)
+    })()
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -14,6 +22,10 @@
       {{range navItems}}<a href="{{base}}{{.Path}}"{{if eq .Key $.Nav}} class="active"{{end}}>{{.Label}}</a>{{end}}
     </nav>
     <span class="env">{{env}}</span>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
   </header>
   <main>
     {{with .SchemaBehind}}
@@ -21,6 +33,12 @@
     {{end}}
     {{template "content" .}}
   </main>
+  <script>
+    document.getElementById('theme-toggle').addEventListener('click', function () {
+      var dark = document.documentElement.classList.toggle('dark')
+      try { localStorage.setItem('mapache-theme', dark ? 'dark' : 'light') } catch (e) {}
+    })
+  </script>
 </body>
 </html>
 {{end}}
