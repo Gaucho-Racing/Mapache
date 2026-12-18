@@ -82,16 +82,18 @@ export const channels: Channel[] = [
 
 export const link = { transport: 'LTE', carrier: 'Band 66', rssi: -71, latency: 42, loss: 0.3, throughput: 186 }
 
-export const nodeDetail: Record<string, { rate: number; note?: string }> = {
-  VDM: { rate: 100 },
-  BCU: { rate: 10 },
-  Inverter: { rate: 100, note: 'DC bus ripple above 4%' },
-  Pedals: { rate: 200 },
-  IMU: { rate: 100 },
-  GPS: { rate: 10 },
-  Dash: { rate: 20 },
-  Wheels: { rate: 100 },
-}
+export type NodeHealth = 'online' | 'degraded' | 'offline'
+
+export const nodes: { name: string; health: NodeHealth; rate: number; note?: string }[] = [
+  { name: 'VDM', health: 'online', rate: 100 },
+  { name: 'BCU', health: 'online', rate: 10 },
+  { name: 'Inverter', health: 'degraded', rate: 100, note: 'DC bus ripple above 4%' },
+  { name: 'Pedals', health: 'online', rate: 200 },
+  { name: 'IMU', health: 'online', rate: 100 },
+  { name: 'GPS', health: 'online', rate: 10 },
+  { name: 'Dash', health: 'online', rate: 20 },
+  { name: 'Wheels', health: 'online', rate: 100 },
+]
 
 const frameSources = [
   { node: 'Pedals', id: 0x0a0, signal: 'pedals.apps1', channel: 'throttle' },

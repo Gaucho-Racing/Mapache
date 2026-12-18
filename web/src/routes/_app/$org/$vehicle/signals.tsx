@@ -9,7 +9,7 @@ import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useOrg } from '@/hooks/use-org'
-import { useCurrentVehicle, useTelemetry } from '@/hooks/use-vehicle'
+import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import { signalNodes, signals, type Signal } from '@/mocks/signals'
 
@@ -27,7 +27,6 @@ const historyTime = Array.from(
 
 function Signals() {
   const vehicle = useCurrentVehicle()
-  const telemetry = useTelemetry(vehicle)
   const [node, setNode] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Signal>(signals.find((s) => s.name === 'bcu.cell_temp_max')!)
@@ -39,9 +38,6 @@ function Signals() {
   return (
     <>
       <PageHeader title="Signals" scope="vehicle">
-        {telemetry && (
-          <span className="hidden font-mono text-xs text-muted-foreground md:inline">{telemetry.config}</span>
-        )}
         <Button variant="outline" size="sm">
           <Download />
           Export DBC

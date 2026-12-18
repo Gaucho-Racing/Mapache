@@ -4,13 +4,12 @@ import { useState } from 'react'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { VehicleDialog } from '@/components/app/vehicle-dialog'
-import { NodeHealthLabel, VehicleStatus } from '@/components/app/vehicle-status'
-import { Stat, StatGrid } from '@/components/hud/stat'
+import { VehicleStatus } from '@/components/app/vehicle-status'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAccess, useOrg } from '@/hooks/use-org'
-import { useTelemetry, useVehicles } from '@/hooks/use-vehicle'
+import { useVehicles } from '@/hooks/use-vehicle'
 import { useSetVehicleArchived, useUpdateOrg, type Vehicle } from '@/lib/core'
 import { cn } from '@/lib/utils'
 
@@ -64,7 +63,7 @@ function Vehicles() {
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-muted-foreground transition-colors outline-none hover:border-border-strong hover:bg-panel hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="flex min-h-44 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-muted-foreground transition-colors outline-none hover:border-border-strong hover:bg-panel hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <span className="flex size-10 items-center justify-center rounded-lg border bg-panel">
                 <Plus className="size-4" />
@@ -89,7 +88,6 @@ function Vehicles() {
 function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void }) {
   const org = useOrg()
   const access = useAccess(org.id)
-  const telemetry = useTelemetry(vehicle)
   const archive = useSetVehicleArchived(org.id)
   const updateOrg = useUpdateOrg(org.id)
   const archived = vehicle.archived_at !== null
@@ -133,44 +131,13 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
         )}
       </header>
 
-      <div className="flex-1 space-y-4 p-4">
-        {vehicle.description && <p className="text-sm text-muted-foreground">{vehicle.description}</p>}
-        {telemetry ? (
-          <>
-            <StatGrid className="grid-cols-4">
-              <Stat label="Sessions" value={String(telemetry.sessions)} />
-              <Stat label="Laps" value={telemetry.laps.toLocaleString()} />
-              <Stat label="Distance" value={telemetry.distance.toLocaleString()} unit="mi" />
-              <Stat label="Signals" value={String(telemetry.signals)} />
-            </StatGrid>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Nodes</span>
-                <span className="font-mono text-muted-foreground">
-                  {telemetry.nodes.filter((n) => n.health !== 'offline').length}/{telemetry.nodes.length} reporting
-                </span>
-              </div>
-              <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
-                {telemetry.nodes.map((node) => (
-                  <li key={node.name} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate">{node.name}</span>
-                    <NodeHealthLabel value={node.health} compact />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </>
-        ) : (
-          <div className="flex min-h-32 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-            No telemetry yet
-          </div>
-        )}
+      <div className="flex-1 space-y-3 p-4">
+        <p className="text-sm text-muted-foreground">{vehicle.description || 'No description'}</p>
         <FormError error={archive.error ?? updateOrg.error} />
       </div>
 
       <footer className="flex items-center gap-3 border-t px-4 py-3">
-        <span className="font-mono text-[11px] text-muted-foreground">{telemetry?.config ?? vehicle.slug}</span>
+        <span className="font-mono text-[11px] text-muted-foreground">{vehicle.slug}</span>
         <Button asChild variant="outline" size="sm" className="ml-auto">
           <Link to="/$org/$vehicle/dashboard" params={{ org: org.slug, vehicle: vehicle.slug }}>
             Open

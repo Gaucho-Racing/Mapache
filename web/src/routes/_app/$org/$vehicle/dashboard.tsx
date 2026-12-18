@@ -32,7 +32,6 @@ import { Stat, StatGrid } from '@/components/hud/stat'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { isLive, useCurrentVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/dashboard')({
@@ -327,8 +326,6 @@ function Dashboard() {
 }
 
 function TimingStrip() {
-  const vehicle = useCurrentVehicle()
-
   return (
     <PageHeader title="Dashboard" scope="vehicle">
       <div className="hidden items-stretch divide-x rounded-lg border bg-panel lg:flex">
@@ -345,7 +342,6 @@ function TimingStrip() {
         </StripCell>
         <StripCell label="Elapsed">{formatClock(SESSION_ELAPSED_SECONDS)}</StripCell>
       </div>
-      {!isLive(vehicle) && <span className="text-xs text-muted-foreground">Showing last session</span>}
     </PageHeader>
   )
 }

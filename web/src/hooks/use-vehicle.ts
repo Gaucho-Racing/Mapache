@@ -2,7 +2,6 @@ import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { redirect, useParams } from '@tanstack/react-router'
 import { useOrg } from '@/hooks/use-org'
 import { vehiclesQuery, type Organization, type Vehicle } from '@/lib/core'
-import { telemetryFor } from '@/mocks/telemetry'
 
 export function useVehicles() {
   const org = useOrg()
@@ -29,14 +28,6 @@ export function useCurrentVehicle(): Vehicle {
   const vehicle = useVehicle()
   if (!vehicle) throw new Error('useCurrentVehicle used outside a vehicle route')
   return vehicle
-}
-
-export function useTelemetry(vehicle: Vehicle) {
-  return telemetryFor(vehicle.slug)
-}
-
-export function isLive(vehicle: Vehicle) {
-  return !vehicle.archived_at && telemetryFor(vehicle.slug)?.live === true
 }
 
 // Where /app and /$org land: the org's vehicle dashboard, or the vehicles page

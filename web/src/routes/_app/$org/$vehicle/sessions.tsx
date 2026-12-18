@@ -10,15 +10,14 @@ import { Stat, StatGrid } from '@/components/hud/stat'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useCurrentVehicle, useTelemetry } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
 import {
   activityDate,
   activityDays,
-  activityFor,
+  activity,
   activityWeeks,
   sessionTypes,
-  sessionsFor,
+  sessions,
   type SessionType,
 } from '@/mocks/sessions'
 
@@ -29,10 +28,6 @@ export const Route = createFileRoute('/_app/$org/$vehicle/sessions')({
 const weekdays = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun']
 
 function Sessions() {
-  const vehicle = useCurrentVehicle()
-  const telemetry = useTelemetry(vehicle)
-  const sessions = sessionsFor(vehicle.slug)
-  const activity = activityFor(vehicle.slug)
   const [query, setQuery] = useState('')
   const [type, setType] = useState<SessionType | null>(null)
   const [driver, setDriver] = useState<string | null>(null)
@@ -45,7 +40,10 @@ function Sessions() {
       `${s.name} ${s.location}`.toLowerCase().includes(query.toLowerCase()),
   )
   const runDays = activity.filter((v) => v > 0).length
-  const driveHours = ((telemetry?.laps ?? 0) * 80) / 3600
+  const laps = sessions.reduce((sum, s) => sum + s.laps, 0)
+  const distance = sessions.reduce((sum, s) => sum + s.distance, 0)
+  const dataGB = sessions.reduce((sum, s) => sum + s.size, 0)
+  const driveHours = (laps * 80) / 3600
 
   return (
     <>
@@ -60,12 +58,12 @@ function Sessions() {
         <div className="grid gap-4 xl:grid-cols-12">
           <Panel title="All time" className="xl:col-span-4">
             <StatGrid className="grid-cols-2">
-              <Stat label="Sessions" value={String(telemetry?.sessions ?? 0)} size="lg" />
-              <Stat label="Laps" value={(telemetry?.laps ?? 0).toLocaleString()} size="lg" />
-              <Stat label="Distance" value={(telemetry?.distance ?? 0).toLocaleString()} unit="mi" size="lg" />
+              <Stat label="Sessions" value={String(sessions.length)} size="lg" />
+              <Stat label="Laps" value={laps.toLocaleString()} size="lg" />
+              <Stat label="Distance" value={distance.toFixed(1)} unit="mi" size="lg" />
               <Stat label="Drive time" value={driveHours.toFixed(1)} unit="h" size="lg" />
               <Stat label="Run days" value={String(runDays)} hint="last 26 weeks" size="lg" />
-              <Stat label="Data" value={((telemetry?.sessions ?? 0) * 8.6).toFixed(0)} unit="GB" size="lg" />
+              <Stat label="Data" value={dataGB.toFixed(1)} unit="GB" size="lg" />
             </StatGrid>
           </Panel>
 
