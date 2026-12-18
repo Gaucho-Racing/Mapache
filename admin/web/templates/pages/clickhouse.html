@@ -1,0 +1,39 @@
+{{define "content"}}
+{{$ch := .ClickHouse}}
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> /</p>
+<h1>ClickHouse</h1>
+<div class="stats">
+  <div class="stat"><span class="label">Server</span><span class="value">{{$ch.ServerVersion}}</span></div>
+  <div class="stat"><span class="label">Database size</span><span class="value">{{bytes $ch.SizeBytes}}</span></div>
+  <div class="stat"><span class="label">Tables</span><span class="value">{{len $ch.Tables}}</span></div>
+  <a class="stat" href="{{base}}/databases/clickhouse/migrations"><span class="label">Schema version</span><span class="value">{{$ch.Migrations.Current}} <small class="muted">/ {{$ch.Migrations.Latest}}</small></span></a>
+</div>
+
+<h2>Migrations <a class="more" href="{{base}}/databases/clickhouse/migrations">Manage →</a></h2>
+<p>{{template "migrationSummary" $ch.Migrations}}</p>
+
+<h2>Tables</h2>
+{{if $ch.Tables}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Table</th><th>Engine</th><th class="num">Columns</th><th class="num">Rows</th><th class="num">Parts</th><th class="num">Compression</th><th class="num">Size</th><th class="bar-col"></th></tr></thead>
+  <tbody>
+  {{range $ch.Tables}}
+    <tr>
+      <td><a class="mono" href="{{base}}/databases/clickhouse/tables/{{.Name}}">{{.Name}}</a></td>
+      <td class="muted">{{.Engine}}</td>
+      <td class="num">{{.Columns}}</td>
+      <td class="num">{{.Rows}}</td>
+      <td class="num">{{.Parts}}</td>
+      <td class="num">{{if .CompressedBytes}}{{printf "%.1f" .Ratio}}×{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num">{{bytes .SizeBytes}}</td>
+      <td class="bar-col"><div class="bar"><span style="width: {{printf "%.1f" .SizePercent}}%"></span></div></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No tables yet. Apply the pending migrations to create them.</p>
+{{end}}
+{{end}}

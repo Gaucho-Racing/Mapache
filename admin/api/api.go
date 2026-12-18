@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/gaucho-racing/mapache/admin/config"
+	"github.com/gaucho-racing/mapache/admin/service"
 	"github.com/gaucho-racing/mapache/admin/web"
 	"github.com/gin-gonic/gin"
 )
@@ -49,10 +50,15 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET("/databases", Databases)
 	router.GET("/databases/postgres", Postgres)
 	router.GET("/databases/postgres/tables/:schema/:table", PostgresTable)
-	router.GET("/databases/postgres/migrations", PostgresMigrations)
-	router.GET("/databases/postgres/migrations/plan", PlanPostgresMigrations)
-	router.POST("/databases/postgres/migrations/run", RunPostgresMigrations)
-	router.GET("/databases/postgres/migrations/:version", PostgresMigration)
+	router.GET("/databases/clickhouse", ClickHouse)
+	router.GET("/databases/clickhouse/tables/:table", ClickHouseTable)
+	for _, db := range service.Databases {
+		prefix := "/databases/" + db.Key + "/migrations"
+		router.GET(prefix, Migrations(db))
+		router.GET(prefix+"/plan", PlanMigrations(db))
+		router.POST(prefix+"/run", RunMigrations(db))
+		router.GET(prefix+"/:version", Migration(db))
+	}
 	router.GET("/tokens", Tokens)
 	router.POST("/tokens", Tokens)
 }

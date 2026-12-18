@@ -10,5 +10,6 @@ func main() {
 	config.Verify()
 	config.PrintStartupBanner()
 	database.Init()
+	database.InitClickHouse()
 	api.Run()
 }

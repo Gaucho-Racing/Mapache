@@ -29,6 +29,12 @@ func TestAdminPages(t *testing.T) {
 		{"/admin/databases/postgres/tables/auth/sessions", "auth.entities"},
 		{"/admin/databases/postgres/migrations", "00002_create_sessions.sql"},
 		{"/admin/databases/postgres/migrations/2", "DROP TABLE auth.sessions"},
+		{"/admin/databases", "26.8"},
+		{"/admin/databases/clickhouse", "ReplacingMergeTree"},
+		{"/admin/databases/clickhouse/tables/signal", "org_id, vehicle_id, name, ts"},
+		{"/admin/databases/clickhouse/tables/signal", "Gorilla"},
+		{"/admin/databases/clickhouse/migrations", "00001_create_signal.sql"},
+		{"/admin/databases/clickhouse/migrations/1", "DROP TABLE signal"},
 		{"/admin/tokens", "Paste an access token"},
 	}
 	for _, p := range pages {
@@ -44,6 +50,8 @@ func TestAdminPages(t *testing.T) {
 	call(t, http.MethodGet, "/admin/entities/ent_missing", nil, "").expect(t, http.StatusNotFound)
 	call(t, http.MethodGet, "/admin/databases/postgres/tables/auth/missing", nil, "").expect(t, http.StatusNotFound)
 	call(t, http.MethodGet, "/admin/databases/postgres/migrations/999", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/admin/databases/clickhouse/tables/missing", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/admin/databases/clickhouse/migrations/999", nil, "").expect(t, http.StatusNotFound)
 }
 
 func TestAdminDisableAccount(t *testing.T) {
@@ -159,6 +167,44 @@ func TestAdminMigrations(t *testing.T) {
 	call(t, http.MethodGet, "/api/auth/ping", nil, "").expect(t, http.StatusOK)
 	if page := string(plan("action=up").expect(t, http.StatusOK).Body); !strings.Contains(page, "Nothing to do") {
 		t.Error("up plan with nothing pending is not empty")
+	}
+}
+
+func TestAdminClickHouseMigrations(t *testing.T) {
+	run := func(action string, from int64) response {
+		return postForm(t, "/admin/databases/clickhouse/migrations/run", url.Values{
+			"action": {action}, "version": {"0"}, "from": {strconv.FormatInt(from, 10)},
+		})
+	}
+	summary := func() string {
+		return string(call(t, http.MethodGet, "/admin/databases/clickhouse/migrations", nil, "").expect(t, http.StatusOK).Body)
+	}
+	if !strings.Contains(summary(), "Version 1 of 1") {
+		t.Fatal("clickhouse migrations are not applied")
+	}
+	t.Cleanup(func() {
+		if !strings.Contains(summary(), "Version 1 of 1") {
+			run("up", 0)
+		}
+	})
+
+	page := string(call(t, http.MethodGet, "/admin/databases/clickhouse/migrations/plan?action=down", nil, "").expect(t, http.StatusOK).Body)
+	if !strings.Contains(page, "against ClickHouse") || !strings.Contains(page, "DROP TABLE signal") {
+		t.Error("down plan does not preview the ClickHouse down SQL")
+	}
+	run("down", 0).expect(t, http.StatusConflict)
+	run("down", 1).expect(t, http.StatusOK)
+	if !strings.Contains(summary(), "Version 0 of 1") {
+		t.Fatal("clickhouse schema was not rolled back")
+	}
+	if page := string(call(t, http.MethodGet, "/admin/", nil, "").expect(t, http.StatusOK).Body); !strings.Contains(page, "The ClickHouse schema is at version 0") {
+		t.Error("admin does not warn that the ClickHouse schema is behind")
+	}
+	call(t, http.MethodGet, "/admin/databases/clickhouse/tables/signal", nil, "").expect(t, http.StatusNotFound)
+
+	run("up", 0).expect(t, http.StatusOK)
+	if !strings.Contains(summary(), "Version 1 of 1") {
+		t.Fatal("clickhouse schema was not reapplied")
 	}
 }
 

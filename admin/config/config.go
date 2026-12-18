@@ -24,6 +24,9 @@ var Port = os.Getenv("PORT")
 
 var DatabaseURL = os.Getenv("DATABASE_URL")
 
+// ClickHouseURL is optional; without it the ClickHouse pages report it as not configured.
+var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
+
 // AuthServiceURL is where the token inspector fetches the auth service's JWKS.
 var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 
@@ -33,6 +36,9 @@ var BasePath = os.Getenv("BASE_PATH")
 
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 3
+
+// ClickHouseSchemaVersion is the ClickHouse migration this build needs.
+const ClickHouseSchemaVersion = 1
 
 func IsProduction() bool {
 	return Env == "PROD"

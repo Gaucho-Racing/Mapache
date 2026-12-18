@@ -28,8 +28,8 @@
     </button>
   </header>
   <main>
-    {{with .SchemaBehind}}
-    <p class="banner">The database schema is at version {{.Current}}, but this build of admin expects {{.Required}}. Some pages will fail until you <a href="{{base}}/databases/postgres/migrations">apply the pending migrations</a>.</p>
+    {{range .SchemaBehind}}
+    <p class="banner">The {{.DB.Label}} schema is at version {{.Current}}, but this build of admin expects {{.Required}}. Some pages will fail until you <a href="{{base}}/databases/{{.DB.Key}}/migrations">apply the pending migrations</a>.</p>
     {{end}}
     {{template "content" .}}
   </main>

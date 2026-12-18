@@ -48,7 +48,7 @@ func GetPostgresInfo(ctx context.Context) (*PostgresInfo, error) {
 	if info.Tables, err = ListTables(ctx); err != nil {
 		return nil, err
 	}
-	if info.Migrations, err = GetMigrationStatus(ctx); err != nil {
+	if info.Migrations, err = GetMigrationStatus(ctx, Postgres); err != nil {
 		return nil, err
 	}
 	return &info, nil

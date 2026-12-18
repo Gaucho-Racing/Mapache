@@ -1,16 +1,16 @@
 {{define "content"}}
 {{$s := .Status}}
-<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> /</p>
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/{{$.DB.Key}}">{{$.DB.Label}}</a> /</p>
 <h1>Migrations</h1>
 <p class="hint">{{template "migrationSummary" $s}}</p>
 
 <div class="migration-actions">
-  <form method="get" action="{{base}}/databases/postgres/migrations/plan">
+  <form method="get" action="{{base}}/databases/{{$.DB.Key}}/migrations/plan">
     <input type="hidden" name="action" value="up">
     <button type="submit"{{if eq $s.Pending 0}} disabled{{end}}>Apply all pending</button>
   </form>
   {{if $s.Pending}}
-  <form method="get" action="{{base}}/databases/postgres/migrations/plan">
+  <form method="get" action="{{base}}/databases/{{$.DB.Key}}/migrations/plan">
     <input type="hidden" name="action" value="up-to">
     <select name="version" aria-label="Target version">
       {{range $s.Migrations}}{{if not .Applied}}<option value="{{.Version}}">{{.Version}} · {{.File}}</option>{{end}}{{end}}
@@ -18,7 +18,7 @@
     <button type="submit">Apply up to</button>
   </form>
   {{end}}
-  <form method="get" action="{{base}}/databases/postgres/migrations/plan">
+  <form method="get" action="{{base}}/databases/{{$.DB.Key}}/migrations/plan">
     <input type="hidden" name="action" value="down">
     <button type="submit" class="danger"{{if eq $s.Current 0}} disabled{{end}}>Roll back latest</button>
   </form>
@@ -32,7 +32,7 @@
   {{range $s.Migrations}}
     <tr>
       <td class="num mono">{{.Version}}</td>
-      <td><a class="mono" href="{{base}}/databases/postgres/migrations/{{.Version}}">{{.File}}</a></td>
+      <td><a class="mono" href="{{base}}/databases/{{$.DB.Key}}/migrations/{{.Version}}">{{.File}}</a></td>
       <td>{{template "migrationState" .}}</td>
       <td>{{with .AppliedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
     </tr>

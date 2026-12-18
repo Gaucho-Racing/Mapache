@@ -1,5 +1,5 @@
 {{define "content"}}
-<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/postgres">Postgres</a> / <a href="{{base}}/databases/postgres/migrations">Migrations</a> /</p>
+<p class="crumbs"><a href="{{base}}/databases">Databases</a> / <a href="{{base}}/databases/{{$.DB.Key}}">{{$.DB.Label}}</a> / <a href="{{base}}/databases/{{$.DB.Key}}/migrations">Migrations</a> /</p>
 <h1>Migration results</h1>
 {{if .Error}}
 <p class="verdict verdict-bad">{{.Error}}</p>
@@ -16,7 +16,7 @@
   {{range .Results}}
     <tr>
       <td class="num mono">{{.Version}}</td>
-      <td><a class="mono" href="{{base}}/databases/postgres/migrations/{{.Version}}">{{.File}}</a></td>
+      <td><a class="mono" href="{{base}}/databases/{{$.DB.Key}}/migrations/{{.Version}}">{{.File}}</a></td>
       <td><span class="badge badge-{{.Direction}}">{{.Direction}}</span></td>
       <td class="num">{{.Duration}}</td>
       <td>{{if .Error}}<span class="error">{{.Error}}</span>{{else}}<span class="badge badge-active">ok</span>{{end}}</td>
@@ -26,5 +26,5 @@
 </table>
 </div>
 {{end}}
-<p><a href="{{base}}/databases/postgres/migrations">← Back to migrations</a></p>
+<p><a href="{{base}}/databases/{{$.DB.Key}}/migrations">← Back to migrations</a></p>
 {{end}}
