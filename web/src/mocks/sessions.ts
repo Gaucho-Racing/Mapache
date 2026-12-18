@@ -18,7 +18,7 @@ export type Session = {
   date: string
 }
 
-const gr26: Omit<Session, 'id'>[] = [
+const sample: Omit<Session, 'id'>[] = [
   {
     name: 'Endurance practice',
     type: 'Endurance',
@@ -177,43 +177,21 @@ const gr26: Omit<Session, 'id'>[] = [
   },
 ]
 
-const archive = (driver: string[], year: number) =>
-  gr26
-    .filter((s) => s.status !== 'live' && s.status !== 'processing')
-    .map((s, i) => ({
-      ...s,
-      status: 'complete' as const,
-      driver: driver[i % driver.length],
-      date: s.date.replace(/^(Yesterday|Today)/, 'Oct 30').replace(/, \d+:\d+$/, `, ${year}`),
-    }))
-
-const byVehicle: Record<string, Omit<Session, 'id'>[]> = {
-  gr26,
-  gr25: archive(['K. Ito', 'L. Moreno', 'J. Chen'], 2025),
-  gr24: archive(['K. Ito', 'R. Patel'], 2024),
-}
-
-export function sessionsFor(vehicle: string): Session[] {
-  return (byVehicle[vehicle] ?? []).map((s, i) => ({ ...s, id: `${vehicle}-${i}` }))
-}
+export const sessions: Session[] = sample.map((s, i) => ({ ...s, id: `session-${i}` }))
 
 const DAYS = 7
 export const activityWeeks = 26
 
 // Laps per day for the last 26 weeks ending this week, row-major by weekday (Monday first).
-export function activityFor(vehicle: string) {
-  const offset = vehicle.charCodeAt(3) % 7
-  return Array.from({ length: DAYS * activityWeeks }, (_, i) => {
-    const day = Math.floor(i / activityWeeks)
-    const week = i % activityWeeks
-    const hash = Math.abs(Math.sin((i + offset) * 12.9898) * 43758.5453) % 1
-    if (vehicle !== 'gr26') return week < 4 && hash > 0.7 ? Math.round(hash * 30) : 0
-    if (week === activityWeeks - 1 && day > 4) return 0
-    const weekend = day >= 5 ? 2.2 : day === 3 ? 1 : 0.25
-    const ramp = 0.35 + (week / activityWeeks) * 0.9
-    return hash * weekend * ramp > 0.45 ? Math.round(hash * weekend * ramp * 34) : 0
-  })
-}
+export const activity = Array.from({ length: DAYS * activityWeeks }, (_, i) => {
+  const day = Math.floor(i / activityWeeks)
+  const week = i % activityWeeks
+  const hash = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1
+  if (week === activityWeeks - 1 && day > 4) return 0
+  const weekend = day >= 5 ? 2.2 : day === 3 ? 1 : 0.25
+  const ramp = 0.35 + (week / activityWeeks) * 0.9
+  return hash * weekend * ramp > 0.45 ? Math.round(hash * weekend * ramp * 34) : 0
+})
 
 export const activityDays = DAYS
 

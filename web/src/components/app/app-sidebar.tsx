@@ -34,12 +34,11 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar'
-import { isLive, useVehicle } from '@/hooks/use-vehicle'
+import { useVehicle } from '@/hooks/use-vehicle'
 import { useOrg, useOrgs } from '@/hooks/use-org'
 import { logout } from '@/lib/auth'
 import { displayName, meQuery } from '@/lib/core'
@@ -51,7 +50,7 @@ type VehicleRoute =
   | '/$org/$vehicle/signals'
   | '/$org/$vehicle/queries'
 type OrgRoute = '/$org/vehicles' | '/$org/settings'
-type NavItem = { label: string; icon: LucideIcon; live?: boolean } & (
+type NavItem = { label: string; icon: LucideIcon } & (
   { scope: 'vehicle'; to: VehicleRoute } | { scope: 'org'; to: OrgRoute }
 )
 
@@ -60,7 +59,7 @@ const groups: { label: string; items: NavItem[] }[] = [
     label: 'Monitor',
     items: [
       { label: 'Dashboard', icon: Gauge, scope: 'vehicle', to: '/$org/$vehicle/dashboard' },
-      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live', live: true },
+      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live' },
       { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$org/$vehicle/sessions' },
     ],
   },
@@ -139,12 +138,6 @@ export function AppSidebar() {
                       <item.icon />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
-                  )}
-                  {item.live && vehicle && isLive(vehicle) && (
-                    <SidebarMenuBadge className="gap-1.5 font-mono text-[10px] tracking-wider text-status-good uppercase">
-                      <span className="size-1.5 rounded-full bg-status-good" />
-                      Live
-                    </SidebarMenuBadge>
                   )}
                 </SidebarMenuItem>
               ))}

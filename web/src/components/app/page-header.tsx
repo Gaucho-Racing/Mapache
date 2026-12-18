@@ -3,7 +3,6 @@ import { Check, ChevronsUpDown, Settings2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ThemeToggle } from '@/components/app/theme-toggle'
 import { VehicleStatus } from '@/components/app/vehicle-status'
-import { LiveDot } from '@/components/dashboard/status'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +14,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useOrg } from '@/hooks/use-org'
-import { isLive, useCurrentVehicle, useVehicles } from '@/hooks/use-vehicle'
+import { useCurrentVehicle, useVehicles } from '@/hooks/use-vehicle'
 
 type PageHeaderProps = {
   title: string
@@ -51,7 +50,6 @@ function VehicleSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger className="-ml-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
         {current.name}
-        {isLive(current) && <LiveDot className="size-1.5" />}
         <ChevronsUpDown className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">

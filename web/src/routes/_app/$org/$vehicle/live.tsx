@@ -11,9 +11,9 @@ import { Stat, StatGrid } from '@/components/hud/stat'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useOrg } from '@/hooks/use-org'
-import { isLive, useCurrentVehicle, useTelemetry } from '@/hooks/use-vehicle'
+import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { cn } from '@/lib/utils'
-import { FRAME_SECONDS, channels, frame, link, nodeDetail } from '@/mocks/live'
+import { FRAME_SECONDS, channels, frame, link, nodes } from '@/mocks/live'
 import type { Vehicle } from '@/lib/core'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/live')({
@@ -27,8 +27,7 @@ const STREAM_ROWS = 18
 
 function Live() {
   const vehicle = useCurrentVehicle()
-  const telemetry = useTelemetry(vehicle)
-  const live = isLive(vehicle)
+  const live = !vehicle.archived_at
   const [paused, setPaused] = useState(false)
   const [tick, setTick] = useState(0)
 
@@ -38,7 +37,7 @@ function Live() {
     return () => clearInterval(id)
   }, [paused, live])
 
-  if (!live || !telemetry) return <Offline vehicle={vehicle} lastSeen={telemetry?.lastSeen} />
+  if (!live) return <Archived vehicle={vehicle} />
 
   const now = SESSION_START + (tick * TICK_MS) / 1000
   const newestFrame = Math.floor(now / FRAME_SECONDS)
@@ -101,24 +100,18 @@ function Live() {
             </div>
           </Panel>
 
-          <Panel
-            title="Nodes"
-            meta={`${telemetry.nodes.length} on bus`}
-            className="xl:col-span-4"
-            bodyClassName="px-0 pb-0"
-          >
+          <Panel title="Nodes" meta={`${nodes.length} on bus`} className="xl:col-span-4" bodyClassName="px-0 pb-0">
             <ul className="divide-y border-t">
-              {telemetry.nodes.map((node) => {
-                const detail = nodeDetail[node.name]
+              {nodes.map((node) => {
                 return (
                   <li key={node.name} className="flex items-center gap-3 px-4 py-2.5">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{node.name}</div>
-                      {detail.note && node.health !== 'online' && (
-                        <div className="truncate text-xs text-muted-foreground">{detail.note}</div>
+                      {node.note && node.health !== 'online' && (
+                        <div className="truncate text-xs text-muted-foreground">{node.note}</div>
                       )}
                     </div>
-                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{detail.rate} Hz</span>
+                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{node.rate} Hz</span>
                     <NodeHealthLabel value={node.health} className="w-24 justify-end" />
                   </li>
                 )
@@ -162,7 +155,7 @@ function Live() {
   )
 }
 
-function Offline({ vehicle, lastSeen }: { vehicle: Vehicle; lastSeen?: string }) {
+function Archived({ vehicle }: { vehicle: Vehicle }) {
   const org = useOrg()
   return (
     <>
@@ -173,11 +166,9 @@ function Offline({ vehicle, lastSeen }: { vehicle: Vehicle; lastSeen?: string })
             <RadioTower className="size-5 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <h2 className="font-semibold">{vehicle.name} isn't transmitting</h2>
+            <h2 className="font-semibold">{vehicle.name} is archived</h2>
             <p className="text-sm text-muted-foreground">
-              {vehicle.archived_at
-                ? `${vehicle.name} is archived. Its sessions are still available.`
-                : `${lastSeen ? `Last seen ${lastSeen}` : 'No data yet'}. This page starts streaming as soon as the car's uplink connects.`}
+              Archived vehicles don't stream. Their sessions are still available.
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
