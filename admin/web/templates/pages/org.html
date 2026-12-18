@@ -22,7 +22,7 @@
       <td class="mono">{{.ID}}</td>
       <td class="mono">{{.Slug}}</td>
       <td>{{.Name}}{{with .Description}} <span class="muted">· {{.}}</span>{{end}}</td>
-      <td>{{if .ArchivedAt}}<span class="badge badge-expired">archived</span>{{else}}<span class="badge badge-active">active</span>{{end}}{{if eq $.DefaultVehicleID .ID}} <span class="badge">default</span>{{end}}</td>
+      <td>{{if .ArchivedAt}}<span class="badge badge-expired">archived</span>{{else}}<span class="badge badge-active">active</span>{{end}}</td>
       <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
     </tr>
   {{end}}

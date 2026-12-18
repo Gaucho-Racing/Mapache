@@ -5,12 +5,11 @@ import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { VehicleDialog } from '@/components/app/vehicle-dialog'
 import { VehicleStatus } from '@/components/app/vehicle-status'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useVehicles } from '@/hooks/use-vehicle'
-import { useSetVehicleArchived, useUpdateOrg, type Vehicle } from '@/lib/core'
+import { useSetVehicleArchived, type Vehicle } from '@/lib/core'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/$org/vehicles/')({
@@ -89,11 +88,8 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
   const org = useOrg()
   const access = useAccess(org.id)
   const archive = useSetVehicleArchived(org.id)
-  const updateOrg = useUpdateOrg(org.id)
   const archived = vehicle.archived_at !== null
-  const isDefault = org.default_vehicle_id === vehicle.id
   const manage = access.can('vehicles.manage')
-  const canSetDefault = access.can('org.update') && !archived && !isDefault
 
   return (
     <section
@@ -114,11 +110,10 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
                 {vehicle.name}
               </Link>
             </h2>
-            {isDefault && <Badge variant="outline">Default</Badge>}
           </div>
           <VehicleStatus vehicle={vehicle} />
         </div>
-        {(manage || canSetDefault) && (
+        {manage && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label={`${vehicle.name} options`}>
@@ -126,17 +121,10 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
-              {manage && !archived && <DropdownMenuItem onSelect={onEdit}>Edit details</DropdownMenuItem>}
-              {canSetDefault && (
-                <DropdownMenuItem onSelect={() => updateOrg.mutate({ default_vehicle_id: vehicle.id })}>
-                  Set as default
-                </DropdownMenuItem>
-              )}
-              {manage && (
-                <DropdownMenuItem onSelect={() => archive.mutate({ id: vehicle.id, archived: !archived })}>
-                  {archived ? 'Unarchive' : 'Archive'}
-                </DropdownMenuItem>
-              )}
+              {!archived && <DropdownMenuItem onSelect={onEdit}>Edit details</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => archive.mutate({ id: vehicle.id, archived: !archived })}>
+                {archived ? 'Unarchive' : 'Archive'}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -144,7 +132,7 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
 
       <div className="flex-1 space-y-3 p-4">
         <p className="text-sm text-muted-foreground">{vehicle.description || 'No description'}</p>
-        <FormError error={archive.error ?? updateOrg.error} />
+        <FormError error={archive.error} />
       </div>
 
       <footer className="flex items-center gap-3 border-t px-4 py-3">

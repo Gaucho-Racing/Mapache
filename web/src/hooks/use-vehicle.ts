@@ -8,19 +8,17 @@ export function useVehicles() {
   return useSuspenseQuery(vehiclesQuery(org.id)).data
 }
 
-// The default when it is set and active, otherwise the newest active vehicle.
-export function pickVehicle(org: Organization, vehicles: Vehicle[]) {
-  const active = vehicles.filter((v) => !v.archived_at)
-  return active.find((v) => v.id === org.default_vehicle_id) ?? active[0]
+// Core lists vehicles newest first, with archived ones last.
+function newestActive(vehicles: Vehicle[]) {
+  return vehicles.find((v) => !v.archived_at)
 }
 
-// The vehicle in the URL, or the org's pick on org pages. Undefined only when
+// The vehicle in the URL, or the newest active one on org pages. Undefined only when
 // the org has no active vehicles and no vehicle is in the URL.
 export function useVehicle(): Vehicle | undefined {
-  const org = useOrg()
   const vehicles = useVehicles()
   const { vehicle: slug } = useParams({ strict: false })
-  return vehicles.find((v) => v.slug === slug) ?? pickVehicle(org, vehicles)
+  return vehicles.find((v) => v.slug === slug) ?? newestActive(vehicles)
 }
 
 // For pages under /$org/$vehicle, whose route already rejected unknown slugs.
@@ -30,10 +28,10 @@ export function useCurrentVehicle(): Vehicle {
   return vehicle
 }
 
-// Where /app and /$org land: the org's vehicle dashboard, or the vehicles page
+// Where /app and /$org land: the newest active vehicle's dashboard, or the vehicles page
 // when there is no active vehicle to show.
 export async function landOn(queryClient: QueryClient, org: Organization): Promise<never> {
-  const vehicle = pickVehicle(org, await queryClient.ensureQueryData(vehiclesQuery(org.id)))
+  const vehicle = newestActive(await queryClient.ensureQueryData(vehiclesQuery(org.id)))
   if (!vehicle) throw redirect({ to: '/$org/vehicles', params: { org: org.slug } })
   throw redirect({ to: '/$org/$vehicle/dashboard', params: { org: org.slug, vehicle: vehicle.slug } })
 }

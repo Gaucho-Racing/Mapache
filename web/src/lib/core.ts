@@ -24,7 +24,6 @@ export type Organization = {
   slug: string
   name: string
   logo_url: string | null
-  default_vehicle_id: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -84,7 +83,7 @@ export type Invite = {
 export type CreatedInvite = Invite & { token: string }
 
 export type ProfileInput = { first_name: string; last_name: string; avatar_url?: string | null }
-export type OrgInput = { name?: string; slug?: string; logo_url?: string | null; default_vehicle_id?: string }
+export type OrgInput = { name?: string; slug?: string; logo_url?: string | null }
 export type VehicleInput = { name?: string; slug?: string; description?: string }
 export type RoleInput = { name?: string; description?: string; permissions?: string[] }
 
@@ -262,12 +261,8 @@ export function useUpdateVehicle(orgID: string) {
   )
 }
 
-// Archiving can clear the organization's default vehicle, so the org list is refetched too.
 export function useSetVehicleArchived(orgID: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
-      request<Vehicle>('POST', `${org(orgID)}/vehicles/${id}/${archived ? 'archive' : 'unarchive'}`),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.orgs }),
-  })
+  return useOrgMutation(orgID, ({ id, archived }: { id: string; archived: boolean }) =>
+    request<Vehicle>('POST', `${org(orgID)}/vehicles/${id}/${archived ? 'archive' : 'unarchive'}`),
+  )
 }

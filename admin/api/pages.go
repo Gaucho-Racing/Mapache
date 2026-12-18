@@ -110,13 +110,9 @@ func Org(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	var defaultVehicleID string
-	if org.DefaultVehicleID != nil {
-		defaultVehicleID = *org.DefaultVehicleID
-	}
 	render(c, http.StatusOK, "org", gin.H{
 		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites,
-		"Vehicles": vehicles, "DefaultVehicleID": defaultVehicleID,
+		"Vehicles": vehicles,
 	})
 }
 

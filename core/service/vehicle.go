@@ -112,28 +112,16 @@ func UpdateVehicle(actor Actor, orgID, vehicleID string, in VehicleInput) (*mode
 	return getVehicle(database.DB, orgID, vehicleID)
 }
 
-// ArchiveVehicle also clears the organization's default when it pointed here,
-// since an archived vehicle can't be the default.
 func ArchiveVehicle(actor Actor, orgID, vehicleID string) (*model.Vehicle, error) {
 	if _, err := requirePermission(database.DB, orgID, actor, permission.VehiclesManage); err != nil {
 		return nil, err
 	}
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		if _, err := getVehicle(tx, orgID, vehicleID); err != nil {
-			return err
-		}
-		if err := tx.Exec(`UPDATE core.vehicles SET archived_at = now(), updated_at = now()
-			WHERE org_id = ? AND id = ? AND archived_at IS NULL`, orgID, vehicleID).Error; err != nil {
-			return fmt.Errorf("archive vehicle: %w", err)
-		}
-		if err := tx.Exec(`UPDATE core.organizations SET default_vehicle_id = NULL, updated_at = now()
-			WHERE id = ? AND default_vehicle_id = ?`, orgID, vehicleID).Error; err != nil {
-			return fmt.Errorf("clear default vehicle: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
+	if _, err := getVehicle(database.DB, orgID, vehicleID); err != nil {
 		return nil, err
+	}
+	if err := database.DB.Exec(`UPDATE core.vehicles SET archived_at = now(), updated_at = now()
+		WHERE org_id = ? AND id = ? AND archived_at IS NULL`, orgID, vehicleID).Error; err != nil {
+		return nil, fmt.Errorf("archive vehicle: %w", err)
 	}
 	return getVehicle(database.DB, orgID, vehicleID)
 }

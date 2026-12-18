@@ -18,11 +18,10 @@ import { VehicleDialog } from '@/components/app/vehicle-dialog'
 import { VehicleStatus } from '@/components/app/vehicle-status'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { ensureVehicle, useCurrentVehicle } from '@/hooks/use-vehicle'
-import { displayName, membersQuery, useSetVehicleArchived, useUpdateOrg } from '@/lib/core'
+import { displayName, membersQuery, useSetVehicleArchived } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
 
 export const Route = createFileRoute('/_app/$org/vehicles/$vehicle')({
@@ -72,14 +71,11 @@ function VehicleDetails() {
   const navigate = useNavigate()
   const members = useQuery(membersQuery(org.id))
   const archive = useSetVehicleArchived(org.id)
-  const updateOrg = useUpdateOrg(org.id)
   const [editing, setEditing] = useState(false)
   const [archiving, setArchiving] = useState(false)
 
   const archived = vehicle.archived_at !== null
-  const isDefault = org.default_vehicle_id === vehicle.id
   const manage = access.can('vehicles.manage')
-  const canUpdateOrg = access.can('org.update')
   const addedBy = members.data?.find((m) => m.entity_id === vehicle.created_by)
 
   return (
@@ -113,10 +109,7 @@ function VehicleDetails() {
 
       <div className="space-y-6 p-4 md:p-6">
         <section className="space-y-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-4xl leading-none font-bold">{vehicle.name}</h1>
-            {isDefault && <Badge variant="outline">Default</Badge>}
-          </div>
+          <h1 className="font-display text-4xl leading-none font-bold">{vehicle.name}</h1>
           <VehicleStatus vehicle={vehicle} />
           <p className="max-w-2xl text-sm text-muted-foreground">{vehicle.description || 'No description'}</p>
         </section>
@@ -161,61 +154,34 @@ function VehicleDetails() {
           </Panel>
         </div>
 
-        {(manage || canUpdateOrg) && (
+        {manage && (
           <Panel title="Manage" bodyClassName="px-0 pb-0">
             <div className="divide-y border-t">
-              {canUpdateOrg && (
-                <Setting
-                  title="Default vehicle"
-                  description={
-                    isDefault
-                      ? 'Members land on this car after signing in.'
-                      : archived
-                        ? 'Archived vehicles cannot be the default.'
-                        : 'Make this the car members land on after signing in.'
-                  }
-                >
-                  {isDefault ? (
-                    <Badge variant="outline">Default</Badge>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={archived || updateOrg.isPending}
-                      onClick={() => updateOrg.mutate({ default_vehicle_id: vehicle.id })}
-                    >
-                      Set as default
-                    </Button>
-                  )}
-                </Setting>
-              )}
-              {manage && (
-                <Setting
-                  title={archived ? 'Unarchive' : 'Archive'}
-                  description={
-                    archived
-                      ? 'Bring it back to the vehicle switcher and allow edits again.'
-                      : 'Hides it from the vehicle switcher and blocks edits. Its data is kept.'
-                  }
-                >
-                  {archived ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={archive.isPending}
-                      onClick={() => archive.mutate({ id: vehicle.id, archived: false })}
-                    >
-                      Unarchive
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm" onClick={() => setArchiving(true)}>
-                      Archive
-                    </Button>
-                  )}
-                </Setting>
-              )}
+              <Setting
+                title={archived ? 'Unarchive' : 'Archive'}
+                description={
+                  archived
+                    ? 'Bring it back to the vehicle switcher and allow edits again.'
+                    : 'Hides it from the vehicle switcher and blocks edits. Its data is kept.'
+                }
+              >
+                {archived ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={archive.isPending}
+                    onClick={() => archive.mutate({ id: vehicle.id, archived: false })}
+                  >
+                    Unarchive
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => setArchiving(true)}>
+                    Archive
+                  </Button>
+                )}
+              </Setting>
             </div>
-            <FormError error={updateOrg.error ?? archive.error} className="px-4 py-3" />
+            <FormError error={archive.error} className="px-4 py-3" />
           </Panel>
         )}
       </div>
@@ -234,11 +200,7 @@ function VehicleDetails() {
         open={archiving}
         onOpenChange={setArchiving}
         title={`Archive ${vehicle.name}?`}
-        description={
-          isDefault
-            ? 'It is the default vehicle, so members will land on the newest active car instead. You can unarchive it later.'
-            : 'You can unarchive it later. Its data is kept.'
-        }
+        description="You can unarchive it later. Its data is kept."
         action="Archive"
         onConfirm={() => archive.mutateAsync({ id: vehicle.id, archived: true })}
       />

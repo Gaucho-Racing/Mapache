@@ -11,22 +11,21 @@ import (
 )
 
 type Org struct {
-	ID               string
-	Slug             string
-	Name             string
-	LogoURL          *string `gorm:"column:logo_url"`
-	DefaultVehicleID *string
-	CreatedBy        *string
-	CreatorEmail     *string
-	Members          int64
-	Roles            int64
-	PendingInvites   int64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID             string
+	Slug           string
+	Name           string
+	LogoURL        *string `gorm:"column:logo_url"`
+	CreatedBy      *string
+	CreatorEmail   *string
+	Members        int64
+	Roles          int64
+	PendingInvites int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 const orgSelect = `
-	SELECT o.id, o.slug, o.name, o.logo_url, o.default_vehicle_id, o.created_by, e.email AS creator_email, o.created_at, o.updated_at,
+	SELECT o.id, o.slug, o.name, o.logo_url, o.created_by, e.email AS creator_email, o.created_at, o.updated_at,
 		(SELECT count(*) FROM core.memberships m WHERE m.org_id = o.id) AS members,
 		(SELECT count(*) FROM core.roles r WHERE r.org_id = o.id) AS roles,
 		(SELECT count(*) FROM core.invites i

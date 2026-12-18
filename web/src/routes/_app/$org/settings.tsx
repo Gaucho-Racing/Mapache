@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Check, ChevronDown, Ellipsis, KeyRound, Plus } from 'lucide-react'
+import { Ellipsis, KeyRound, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { Field, FormError } from '@/components/app/form'
@@ -13,7 +13,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
-import { pickVehicle, useVehicles } from '@/hooks/use-vehicle'
 import { slugify } from '@/lib/format'
 import { useDeleteOrg, useUpdateOrg, type Organization } from '@/lib/core'
 import { cn } from '@/lib/utils'
@@ -68,42 +67,6 @@ function Settings() {
   )
 }
 
-function DefaultVehicleField({ org, editable }: { org: Organization; editable: boolean }) {
-  const vehicles = useVehicles()
-  const update = useUpdateOrg(org.id)
-  const active = vehicles.filter((v) => !v.archived_at)
-  const current = active.find((v) => v.id === org.default_vehicle_id)
-  const fallback = pickVehicle(org, vehicles)
-
-  return (
-    <div className="space-y-1.5">
-      <Field label="Default vehicle" hint="Where members land after signing in.">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild disabled={!editable || active.length === 0 || update.isPending}>
-            <Button variant="outline" className="w-full justify-between font-normal">
-              {current?.name ?? (fallback ? `Newest active vehicle (${fallback.name})` : 'No active vehicles')}
-              <ChevronDown className="text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-            <DropdownMenuItem onSelect={() => update.mutate({ default_vehicle_id: '' })}>
-              <span className="flex-1">Newest active vehicle</span>
-              {!current && <Check className="stroke-3" />}
-            </DropdownMenuItem>
-            {active.map((v) => (
-              <DropdownMenuItem key={v.id} onSelect={() => update.mutate({ default_vehicle_id: v.id })}>
-                <span className="flex-1">{v.name}</span>
-                {v.id === current?.id && <Check className="stroke-3" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </Field>
-      <FormError error={update.error} />
-    </div>
-  )
-}
-
 function General({ org }: { org: Organization }) {
   const access = useAccess(org.id)
   const update = useUpdateOrg(org.id)
@@ -153,7 +116,6 @@ function General({ org }: { org: Organization }) {
               className="font-mono"
             />
           </Field>
-          <DefaultVehicleField org={org} editable={editable} />
           <Field label="Units" hint="Applies to speed, distance and pressure.">
             <div className="flex h-9 rounded-md border p-0.5">
               {(['Imperial', 'Metric'] as const).map((u) => (

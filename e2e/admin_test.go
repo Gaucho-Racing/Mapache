@@ -217,7 +217,6 @@ func TestAdminOrganizationPages(t *testing.T) {
 	pendingEmail := newEmail()
 	invite(t, o, owner, pendingEmail)
 	car := createVehicle(t, o, owner, "GR26", "gr26")
-	call(t, http.MethodPatch, "/api/core/orgs/"+o.ID, map[string]string{"default_vehicle_id": car.ID}, owner.Token).expect(t, http.StatusOK)
 
 	pages := []struct {
 		path string
@@ -225,7 +224,7 @@ func TestAdminOrganizationPages(t *testing.T) {
 	}{
 		{"/admin/", []string{"Organizations"}},
 		{"/admin/orgs?q=" + o.Slug, []string{o.ID, "E2E Racing", owner.Email}},
-		{"/admin/orgs/" + o.ID, []string{o.Slug, owner.Email, colleague.Email, "Priya Shah", "members.invite", "all permissions", pendingEmail, "pending", "accepted", car.ID, "default"}},
+		{"/admin/orgs/" + o.ID, []string{o.Slug, owner.Email, colleague.Email, "Priya Shah", "members.invite", "all permissions", pendingEmail, "pending", "accepted", car.ID}},
 		{"/admin/entities/" + owner.ID, []string{"Priya Shah", o.ID, "Owner"}},
 		{"/admin/entities/" + colleague.ID, []string{"No profile saved yet", "Admin"}},
 		{"/admin/entities?q=Priya", []string{owner.ID}},
