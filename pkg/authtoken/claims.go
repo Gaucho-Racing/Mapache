@@ -17,8 +17,8 @@ type Claims struct {
 }
 
 // Parse verifies an access token's signature, typ header and registered
-// claims. key resolves the token's kid to the public key that signed it.
-func Parse(raw string, key func(kid string) (ed25519.PublicKey, error)) (*Claims, error) {
+// claims against issuer. key resolves the token's kid to the public key that signed it.
+func Parse(raw, issuer string, key func(kid string) (ed25519.PublicKey, error)) (*Claims, error) {
 	var claims Claims
 	_, err := jwt.ParseWithClaims(raw, &claims,
 		func(t *jwt.Token) (any, error) {
@@ -29,7 +29,7 @@ func Parse(raw string, key func(kid string) (ed25519.PublicKey, error)) (*Claims
 			return key(kid)
 		},
 		jwt.WithValidMethods([]string{Algorithm}),
-		jwt.WithIssuer(Issuer),
+		jwt.WithIssuer(issuer),
 		jwt.WithAudience(Audience),
 		jwt.WithExpirationRequired(),
 		jwt.WithLeeway(Leeway),

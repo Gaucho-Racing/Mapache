@@ -34,6 +34,9 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 // Routes are always registered at the root; only generated links use it.
 var BasePath = os.Getenv("BASE_PATH")
 
+// Issuer is the iss claim on access tokens, shared by auth and every verifier.
+var Issuer = os.Getenv("AUTH_ISSUER")
+
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 4
 

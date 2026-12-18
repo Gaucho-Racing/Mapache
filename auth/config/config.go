@@ -32,6 +32,9 @@ var DatabaseURL = os.Getenv("DATABASE_URL")
 // SigningKey is a base64 Ed25519 seed, e.g. `openssl rand -base64 32`.
 var SigningKey = os.Getenv("AUTH_SIGNING_KEY")
 
+// Issuer is the iss claim on access tokens, shared by auth and every verifier.
+var Issuer = os.Getenv("AUTH_ISSUER")
+
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 2
 

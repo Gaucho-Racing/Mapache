@@ -80,7 +80,7 @@ func TestLogin(t *testing.T) {
 	if exp, _ := claims["exp"].(float64); exp-claims["iat"].(float64) != float64(s.ExpiresIn) {
 		t.Errorf("exp - iat = %v, want expires_in %d", exp-claims["iat"].(float64), s.ExpiresIn)
 	}
-	wantClaims := map[string]any{"sub": e.ID, "type": "user", "sid": s.SessionID, "iss": "mapache-auth"}
+	wantClaims := map[string]any{"sub": e.ID, "type": "user", "sid": s.SessionID, "iss": "https://mapache-development.racing"}
 	for k, v := range wantClaims {
 		if claims[k] != v {
 			t.Errorf("claim %s = %v, want %v", k, claims[k], v)

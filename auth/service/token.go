@@ -63,7 +63,7 @@ func IssueAccessToken(entityID string, entityType model.EntityType, sessionID st
 		EntityType: entityType,
 		SessionID:  sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    authtoken.Issuer,
+			Issuer:    config.Issuer,
 			Subject:   entityID,
 			Audience:  jwt.ClaimStrings{authtoken.Audience},
 			IssuedAt:  jwt.NewNumericDate(issuedAt),
@@ -83,7 +83,7 @@ func IssueAccessToken(entityID string, entityType model.EntityType, sessionID st
 }
 
 func ValidateJWT(token string) (*authtoken.Claims, error) {
-	return authtoken.Parse(token, func(string) (ed25519.PublicKey, error) {
+	return authtoken.Parse(token, config.Issuer, func(string) (ed25519.PublicKey, error) {
 		return signingKey.Public().(ed25519.PublicKey), nil
 	})
 }

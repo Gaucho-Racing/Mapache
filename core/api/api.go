@@ -19,7 +19,7 @@ import (
 var verifier *authtoken.Verifier
 
 func Run() {
-	verifier = authtoken.NewVerifier(config.AuthServiceURL)
+	verifier = authtoken.NewVerifier(config.AuthServiceURL, config.Issuer)
 	router := InitializeRouter()
 	InitializeRoutes(router)
 	if err := router.Run(":" + config.Port); err != nil {
