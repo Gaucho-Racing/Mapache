@@ -6,10 +6,13 @@ CREATE TABLE core.vehicles (
     name        text        NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 100),
     description text        NOT NULL DEFAULT '' CHECK (length(description) <= 500),
     archived_at timestamptz,
+    archived_by text        REFERENCES auth.entities (id) ON DELETE SET NULL,
     created_by  text        REFERENCES auth.entities (id) ON DELETE SET NULL,
+    updated_by  text        REFERENCES auth.entities (id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (org_id, slug)
+    UNIQUE (org_id, slug),
+    CHECK (archived_by IS NULL OR archived_at IS NOT NULL)
 );
 
 INSERT INTO core.role_permissions (role_id, permission)

@@ -76,7 +76,10 @@ function VehicleDetails() {
 
   const archived = vehicle.archived_at !== null
   const manage = access.can('vehicles.manage')
-  const addedBy = members.data?.find((m) => m.entity_id === vehicle.created_by)
+  const byline = (entityID: string | null) => {
+    const member = members.data?.find((m) => m.entity_id === entityID)
+    return member ? ` by ${displayName(member)}` : ''
+  }
 
   return (
     <>
@@ -146,10 +149,18 @@ function VehicleDetails() {
               </Detail>
               <Detail label="Added">
                 {formatDate(vehicle.created_at)}
-                {addedBy && ` by ${displayName(addedBy)}`}
+                {byline(vehicle.created_by)}
               </Detail>
-              <Detail label="Last updated">{formatRelative(vehicle.updated_at)}</Detail>
-              {vehicle.archived_at && <Detail label="Archived">{formatDate(vehicle.archived_at)}</Detail>}
+              <Detail label="Last updated">
+                {formatRelative(vehicle.updated_at)}
+                {byline(vehicle.updated_by)}
+              </Detail>
+              {vehicle.archived_at && (
+                <Detail label="Archived">
+                  {formatDate(vehicle.archived_at)}
+                  {byline(vehicle.archived_by)}
+                </Detail>
+              )}
             </dl>
           </Panel>
         </div>
