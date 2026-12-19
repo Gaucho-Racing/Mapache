@@ -96,9 +96,12 @@ export type APIKey = {
   created_at: string
 }
 
+export type DeviceKind = 'mobile' | 'tcm' | 'custom'
+
 export type Connection = {
   device_id: string
   device_name: string
+  device_kind: DeviceKind
   device_disabled_at: string | null
   vehicle_id: string
   key: APIKey
@@ -109,6 +112,7 @@ export type Connection = {
 export type Device = {
   id: string
   org_id: string
+  kind: DeviceKind
   name: string
   disabled_at: string | null
   created_by: string | null
@@ -315,7 +319,9 @@ export function useSetVehicleArchived(orgID: string) {
 }
 
 export function useCreateDevice(orgID: string) {
-  return useOrgMutation(orgID, (name: string) => request<Device>('POST', `${org(orgID)}/devices`, { name }))
+  return useOrgMutation(orgID, (input: { kind: DeviceKind; name: string }) =>
+    request<Device>('POST', `${org(orgID)}/devices`, input),
+  )
 }
 
 export function useRenameDevice(orgID: string) {

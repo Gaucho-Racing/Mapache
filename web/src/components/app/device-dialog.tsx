@@ -1,5 +1,9 @@
+import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
+import { DeviceKindIcon } from '@/components/app/device-kind'
 import { Field, FormError } from '@/components/app/form'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,7 +14,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { useCreateDevice, useRenameDevice, type Device } from '@/lib/core'
+import { useCreateDevice, useRenameDevice, type Device, type DeviceKind } from '@/lib/core'
+import { deviceKinds } from '@/lib/device-kinds'
+import { cn } from '@/lib/utils'
+
+const comingSoon: DeviceKind[] = ['mobile', 'tcm']
 
 export function DeviceDialog({
   orgID,
@@ -25,55 +33,153 @@ export function DeviceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{device ? `Rename ${device.name}` : 'Add device'}</DialogTitle>
-          <DialogDescription>
-            {device
-              ? 'Uploads it already sent stay attributed to it.'
-              : 'A phone running Mapache Mobile or a logger on the car. Connect it to vehicles to give it upload keys.'}
-          </DialogDescription>
-        </DialogHeader>
-        {open && <DeviceForm orgID={orgID} device={device} onDone={() => onOpenChange(false)} />}
+      <DialogContent className="overflow-hidden sm:max-w-md">
+        {open &&
+          (device ? (
+            <RenameForm orgID={orgID} device={device} onDone={() => onOpenChange(false)} />
+          ) : (
+            <AddDevice orgID={orgID} onDone={() => onOpenChange(false)} />
+          ))}
       </DialogContent>
     </Dialog>
   )
 }
 
-function DeviceForm({ orgID, device, onDone }: { orgID: string; device?: Device; onDone: () => void }) {
+function AddDevice({ orgID, onDone }: { orgID: string; onDone: () => void }) {
+  const [step, setStep] = useState<'pick' | 'custom'>('pick')
+  const [entered, setEntered] = useState(false)
+
+  if (step === 'custom') {
+    return (
+      <div key="custom" className="animate-in space-y-4 duration-200 fade-in slide-in-from-right-8">
+        <DialogHeader>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ml-2"
+              aria-label="Back to device types"
+              onClick={() => {
+                setEntered(true)
+                setStep('pick')
+              }}
+            >
+              <ArrowLeft />
+            </Button>
+            <DialogTitle>Custom device</DialogTitle>
+          </div>
+          <DialogDescription>
+            Name it after the hardware so your team can tell devices apart. You'll get an upload key when you connect it
+            to a vehicle.
+          </DialogDescription>
+        </DialogHeader>
+        <CreateForm orgID={orgID} kind="custom" onDone={onDone} />
+      </div>
+    )
+  }
+
+  return (
+    <div key="pick" className={cn('space-y-4', entered && 'animate-in duration-200 fade-in slide-in-from-left-8')}>
+      <DialogHeader>
+        <DialogTitle>Add device</DialogTitle>
+        <DialogDescription>What will upload data to Mapache?</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-2">
+        {(Object.keys(deviceKinds) as DeviceKind[]).map((kind) => {
+          const { label, description } = deviceKinds[kind]
+          const soon = comingSoon.includes(kind)
+          return (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => {
+                if (soon) toast(`${label} is coming soon`, { description: 'Add a custom device for now.' })
+                else setStep('custom')
+              }}
+              className="flex w-full items-center gap-3 rounded-lg border bg-panel px-3 py-3 text-left transition-colors outline-none hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-hud"
+            >
+              <DeviceKindIcon kind={kind} className="size-9" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {label}
+                  {soon && <Badge variant="outline">Coming soon</Badge>}
+                </div>
+                <div className="text-xs text-muted-foreground">{description}</div>
+              </div>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function CreateForm({ orgID, kind, onDone }: { orgID: string; kind: DeviceKind; onDone: () => void }) {
   const create = useCreateDevice(orgID)
-  const rename = useRenameDevice(orgID)
-  const mutation = device ? rename : create
-  const [name, setName] = useState(device?.name ?? '')
+  const [name, setName] = useState('')
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (device) rename.mutate({ id: device.id, name }, { onSuccess: onDone })
-        else create.mutate(name, { onSuccess: onDone })
+        create.mutate({ kind, name }, { onSuccess: onDone })
       }}
     >
       <Field label="Name">
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Pit phone"
+          placeholder="Data logger"
           required
           autoFocus
           maxLength={100}
         />
       </Field>
-      <FormError error={mutation.error} />
+      <FormError error={create.error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={mutation.isPending}>
-          {device ? 'Save' : 'Add device'}
+        <Button type="submit" disabled={create.isPending}>
+          Add device
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+function RenameForm({ orgID, device, onDone }: { orgID: string; device: Device; onDone: () => void }) {
+  const rename = useRenameDevice(orgID)
+  const [name, setName] = useState(device.name)
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Rename {device.name}</DialogTitle>
+        <DialogDescription>Uploads it already sent stay attributed to it.</DialogDescription>
+      </DialogHeader>
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          rename.mutate({ id: device.id, name }, { onSuccess: onDone })
+        }}
+      >
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={100} />
+        </Field>
+        <FormError error={rename.error} />
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={rename.isPending}>
+            Save
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
   )
 }

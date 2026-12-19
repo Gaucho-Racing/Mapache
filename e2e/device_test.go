@@ -18,6 +18,7 @@ type apiKey struct {
 type connection struct {
 	DeviceID         string     `json:"device_id"`
 	DeviceName       string     `json:"device_name"`
+	DeviceKind       string     `json:"device_kind"`
 	DeviceDisabledAt *time.Time `json:"device_disabled_at"`
 	VehicleID        string     `json:"vehicle_id"`
 	Key              apiKey     `json:"key"`
@@ -27,6 +28,7 @@ type connection struct {
 type device struct {
 	ID          string       `json:"id"`
 	OrgID       string       `json:"org_id"`
+	Kind        string       `json:"kind"`
 	Name        string       `json:"name"`
 	DisabledAt  *time.Time   `json:"disabled_at"`
 	CreatedBy   *string      `json:"created_by"`
@@ -50,7 +52,7 @@ func connectionPath(o org, v vehicle, d device) string {
 func createDevice(t *testing.T, o org, u user, name string) device {
 	t.Helper()
 	var d device
-	call(t, http.MethodPost, devicesPath(o), map[string]string{"name": name}, u.Token).expect(t, http.StatusCreated).decode(t, &d)
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "custom", "name": name}, u.Token).expect(t, http.StatusCreated).decode(t, &d)
 	return d
 }
 
@@ -89,13 +91,13 @@ func TestDeviceConnectsToVehicles(t *testing.T) {
 	gr25 := createVehicle(t, o, owner, "GR25", "gr25")
 
 	d := createDevice(t, o, owner, " Pit phone ")
-	if !strings.HasPrefix(d.ID, "ent_") || d.OrgID != o.ID || d.Name != "Pit phone" || !is(d.CreatedBy, owner.ID) || len(d.Connections) != 0 {
+	if !strings.HasPrefix(d.ID, "ent_") || d.OrgID != o.ID || d.Name != "Pit phone" || d.Kind != "custom" || !is(d.CreatedBy, owner.ID) || len(d.Connections) != 0 {
 		t.Errorf("created device = %+v", d)
 	}
 
 	c26 := connect(t, o, gr26, d, owner)
 	c25 := connect(t, o, gr25, d, owner)
-	if c26.Connection.VehicleID != gr26.ID || c26.Connection.DeviceName != "Pit phone" || !strings.HasPrefix(c26.APIKey, c26.Connection.Key.ID+".") {
+	if c26.Connection.VehicleID != gr26.ID || c26.Connection.DeviceName != "Pit phone" || c26.Connection.DeviceKind != "custom" || !strings.HasPrefix(c26.APIKey, c26.Connection.Key.ID+".") {
 		t.Errorf("connection = %+v", c26)
 	}
 	if c26.Connection.Key.ID == c25.Connection.Key.ID {
@@ -118,7 +120,7 @@ func TestDeviceConnectsToVehicles(t *testing.T) {
 		t.Errorf("device has %d api key login events, want 2", n)
 	}
 	call(t, http.MethodGet, vehiclesPath(o), nil, token).expect(t, http.StatusNotFound)
-	call(t, http.MethodPost, devicesPath(o), map[string]string{"name": "Sneaky"}, token).expect(t, http.StatusNotFound)
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "custom", "name": "Sneaky"}, token).expect(t, http.StatusNotFound)
 
 	var listed []device
 	call(t, http.MethodGet, devicesPath(o), nil, owner.Token).expect(t, http.StatusOK).decode(t, &listed)
@@ -193,14 +195,22 @@ func TestDeviceAccess(t *testing.T) {
 
 	d := createDevice(t, o, admin, "TCM")
 	connect(t, o, v, d, admin)
-	call(t, http.MethodPost, devicesPath(o), map[string]string{"name": "tcm"}, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "custom", "name": "tcm"}, owner.Token).expect(t, http.StatusConflict)
 	createDevice(t, otherOrg, otherOwner, "TCM")
-	call(t, http.MethodPost, devicesPath(o), map[string]string{"name": "  "}, owner.Token).expect(t, http.StatusBadRequest)
+	for _, body := range []map[string]string{
+		{"kind": "custom", "name": "  "},
+		{"name": "Logger"},
+		{"kind": "robot", "name": "Logger"},
+		{"kind": "mobile", "name": "Pit phone"},
+		{"kind": "tcm", "name": "TCM 27"},
+	} {
+		call(t, http.MethodPost, devicesPath(o), body, owner.Token).expect(t, http.StatusBadRequest)
+	}
 
 	call(t, http.MethodGet, devicesPath(o), nil, member.Token).expect(t, http.StatusOK)
 	call(t, http.MethodGet, vehiclesPath(o)+"/"+v.ID+"/devices", nil, member.Token).expect(t, http.StatusOK)
 	call(t, http.MethodGet, devicesPath(o), nil, outsider.Token).expect(t, http.StatusNotFound)
-	call(t, http.MethodPost, devicesPath(o), map[string]string{"name": "Logger"}, member.Token).expect(t, http.StatusForbidden)
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "custom", "name": "Logger"}, member.Token).expect(t, http.StatusForbidden)
 	call(t, http.MethodPost, devicesPath(o)+"/"+d.ID+"/disable", nil, member.Token).expect(t, http.StatusForbidden)
 	call(t, http.MethodPost, connectionPath(o, v, d)+"/key", nil, member.Token).expect(t, http.StatusForbidden)
 	call(t, http.MethodDelete, connectionPath(o, v, d), nil, member.Token).expect(t, http.StatusForbidden)

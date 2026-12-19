@@ -19,7 +19,8 @@ var (
 )
 
 type DeviceInput struct {
-	Name *string `json:"name"`
+	Kind *model.DeviceKind `json:"kind"`
+	Name *string           `json:"name"`
 }
 
 type DeviceView struct {
@@ -30,14 +31,15 @@ type DeviceView struct {
 
 // Connection is a device's link to one vehicle and the key it uploads with.
 type Connection struct {
-	DeviceID         string       `json:"device_id"`
-	DeviceName       string       `json:"device_name"`
-	DeviceDisabledAt *time.Time   `json:"device_disabled_at"`
-	VehicleID        string       `json:"vehicle_id"`
-	APIKeyID         string       `json:"-" gorm:"column:api_key_id"`
-	Key              model.APIKey `json:"key" gorm:"-"`
-	CreatedBy        *string      `json:"created_by"`
-	CreatedAt        time.Time    `json:"created_at"`
+	DeviceID         string           `json:"device_id"`
+	DeviceName       string           `json:"device_name"`
+	DeviceKind       model.DeviceKind `json:"device_kind"`
+	DeviceDisabledAt *time.Time       `json:"device_disabled_at"`
+	VehicleID        string           `json:"vehicle_id"`
+	APIKeyID         string           `json:"-" gorm:"column:api_key_id"`
+	Key              model.APIKey     `json:"key" gorm:"-"`
+	CreatedBy        *string          `json:"created_by"`
+	CreatedAt        time.Time        `json:"created_at"`
 }
 
 // ConnectedKey carries the only copy of a new key's secret.
@@ -61,8 +63,15 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 	if _, err := requirePermission(database.DB, orgID, actor, permission.DevicesManage); err != nil {
 		return nil, err
 	}
-	if in.Name == nil {
-		return nil, invalid("name is required")
+	if in.Name == nil || in.Kind == nil {
+		return nil, invalid("kind and name are required")
+	}
+	switch *in.Kind {
+	case model.DeviceKindCustom:
+	case model.DeviceKindMobile, model.DeviceKindTCM:
+		return nil, invalid("%s devices cannot be added yet", *in.Kind)
+	default:
+		return nil, invalid("kind must be mobile, tcm or custom")
 	}
 	name, err := cleanName("name", *in.Name, 100)
 	if err != nil {
@@ -75,7 +84,7 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 			return fmt.Errorf("create device entity: %w", err)
 		}
 		device := model.Device{
-			EntityID: entityID, EntityType: model.EntityTypeDevice, OrgID: orgID, Name: name,
+			EntityID: entityID, EntityType: model.EntityTypeDevice, OrgID: orgID, Kind: *in.Kind, Name: name,
 			CreatedBy: &actor.ID, UpdatedBy: &actor.ID,
 		}
 		if err := tx.Create(&device).Error; err != nil {
@@ -334,7 +343,7 @@ func deviceViews(db *gorm.DB, orgID string, devices []model.Device) ([]DeviceVie
 func connections(db *gorm.DB, where string, args ...any) ([]Connection, error) {
 	conns := []Connection{}
 	err := db.Raw(`
-		SELECT dv.device_id, d.name AS device_name, e.disabled_at AS device_disabled_at, dv.vehicle_id,
+		SELECT dv.device_id, d.name AS device_name, d.kind AS device_kind, e.disabled_at AS device_disabled_at, dv.vehicle_id,
 			dv.api_key_id, dv.created_by, dv.created_at
 		FROM core.device_vehicles dv
 		JOIN core.devices d ON d.entity_id = dv.device_id

@@ -366,7 +366,7 @@ func TestDeviceConstraints(t *testing.T) {
 		userID, saID, phoneID, tcmID)
 	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'gaucho-racing', 'Gaucho Racing'), ($2, 'sandbox', 'Sandbox')`, orgID, otherOrgID)
 	mustExec(t, db, `INSERT INTO core.vehicles (id, org_id, slug, name) VALUES ($1, $2, 'gr26', 'GR26'), ($3, $4, 'gr26', 'GR26')`, vehicleID, orgID, otherVehicleID, otherOrgID)
-	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, name) VALUES ($1, $2, 'Phone'), ($3, $2, 'TCM')`, phoneID, orgID, tcmID)
+	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, kind, name) VALUES ($1, $2, 'mobile', 'Phone'), ($3, $2, 'tcm', 'TCM')`, phoneID, orgID, tcmID)
 	mustExec(t, db, `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x01'), ($3, $2, 'device', '\x02'), ($4, $5, 'service_account', '\x03')`,
 		phoneKey, phoneID, spareKey, id.New(id.APIKey), saID)
 	mustExec(t, db, `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, orgID, phoneID, vehicleID, phoneKey)
@@ -380,7 +380,8 @@ func TestDeviceConstraints(t *testing.T) {
 		{"users cannot have api keys", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'user', '\x04')`, []any{id.New(id.APIKey), userID}},
 		{"api key entity type must match the entity", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x04')`, []any{id.New(id.APIKey), saID}},
 		{"revoked_by needs revoked_at", `UPDATE auth.api_keys SET revoked_by = $1 WHERE id = $2`, []any{userID, spareKey}},
-		{"devices must be device entities", `INSERT INTO core.devices (entity_id, org_id, name) VALUES ($1, $2, 'Laptop')`, []any{saID, orgID}},
+		{"devices must be device entities", `INSERT INTO core.devices (entity_id, org_id, kind, name) VALUES ($1, $2, 'custom', 'Laptop')`, []any{saID, orgID}},
+		{"device kind must be known", `UPDATE core.devices SET kind = 'robot' WHERE entity_id = $1`, []any{tcmID}},
 		{"device names are unique per organization ignoring case", `UPDATE core.devices SET name = 'phone' WHERE entity_id = $1`, []any{tcmID}},
 		{"device names cannot be blank", `UPDATE core.devices SET name = '  ' WHERE entity_id = $1`, []any{tcmID}},
 		{"a device connects to a vehicle once", `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, []any{orgID, phoneID, vehicleID, spareKey}},

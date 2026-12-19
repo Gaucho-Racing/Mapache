@@ -3,6 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { DeviceDialog } from '@/components/app/device-dialog'
+import { DeviceKindIcon } from '@/components/app/device-kind'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { Panel } from '@/components/hud/panel'
@@ -14,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useVehicles } from '@/hooks/use-vehicle'
 import { devicesQuery, lastUsedAt, useSetDeviceDisabled, type Device } from '@/lib/core'
+import { deviceKinds } from '@/lib/device-kinds'
 import { formatDate, formatRelative } from '@/lib/format'
 
 export const Route = createFileRoute('/_app/$org/devices')({
@@ -71,6 +73,7 @@ function Devices() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Device</TableHead>
+                  <TableHead>Type</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Vehicles</TableHead>
                   <TableHead>Last used</TableHead>
@@ -84,9 +87,15 @@ function Devices() {
                   return (
                     <TableRow key={device.id}>
                       <TableCell>
-                        <div className="font-medium">{device.name}</div>
-                        <div className="font-mono text-[11px] text-subtle-foreground">{device.id}</div>
+                        <div className="flex items-center gap-3">
+                          <DeviceKindIcon kind={device.kind} />
+                          <div className="min-w-0">
+                            <div className="font-medium">{device.name}</div>
+                            <div className="font-mono text-[11px] text-subtle-foreground">{device.id}</div>
+                          </div>
+                        </div>
                       </TableCell>
+                      <TableCell className="text-muted-foreground">{deviceKinds[device.kind].label}</TableCell>
                       <TableCell>
                         {device.disabled_at ? <Badge variant="outline">Disabled</Badge> : <Badge>Active</Badge>}
                       </TableCell>

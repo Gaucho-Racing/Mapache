@@ -28,6 +28,7 @@ CREATE TABLE core.devices (
     entity_id   text        PRIMARY KEY,
     entity_type text        NOT NULL DEFAULT 'device' CHECK (entity_type = 'device'),
     org_id      text        NOT NULL REFERENCES core.organizations (id) ON DELETE CASCADE,
+    kind        text        NOT NULL CHECK (kind IN ('mobile', 'tcm', 'custom')),
     name        citext      NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 100),
     created_by  text        REFERENCES auth.entities (id) ON DELETE SET NULL,
     updated_by  text        REFERENCES auth.entities (id) ON DELETE SET NULL,

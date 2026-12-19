@@ -2,12 +2,23 @@ package model
 
 import "time"
 
+// DeviceKind is what is uploading: Mapache Mobile, our TCM, or a third-party
+// device a team built or bought.
+type DeviceKind string
+
+const (
+	DeviceKindMobile DeviceKind = "mobile"
+	DeviceKindTCM    DeviceKind = "tcm"
+	DeviceKindCustom DeviceKind = "custom"
+)
+
 // Device is an uploader owned by an organization, such as a phone running
 // Mapache Mobile or a TCM. It is an entity, so uploads attribute to it.
 type Device struct {
 	EntityID   string     `json:"id" gorm:"primaryKey"`
 	EntityType EntityType `json:"-"`
 	OrgID      string     `json:"org_id"`
+	Kind       DeviceKind `json:"kind"`
 	Name       string     `json:"name"`
 	CreatedBy  *string    `json:"created_by"`
 	UpdatedBy  *string    `json:"updated_by"`

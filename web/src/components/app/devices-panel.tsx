@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Field, FormError } from '@/components/app/form'
+import { DeviceKindIcon } from '@/components/app/device-kind'
+import { FormError } from '@/components/app/form'
 import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
@@ -17,12 +18,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   devicesQuery,
   useConnectDevice,
-  useCreateDevice,
   useDisconnectDevice,
   useRotateDeviceKey,
   vehicleDevicesQuery,
@@ -31,6 +30,7 @@ import {
   type Vehicle,
 } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
+import { deviceKinds } from '@/lib/device-kinds'
 import { cn } from '@/lib/utils'
 
 export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehicle: Vehicle; manage: boolean }) {
@@ -68,7 +68,7 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
           <Cpu className="size-5 text-muted-foreground" />
           <div className="text-sm font-medium">No devices connected</div>
           <p className="max-w-sm text-xs text-muted-foreground">
-            Connect a phone or logger to give it a key for uploading data from {vehicle.name}.
+            Connect a device to give it a key for uploading data from {vehicle.name}.
           </p>
         </div>
       ) : (
@@ -86,13 +86,18 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
             {list.map((c) => (
               <TableRow key={c.device_id}>
                 <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Link to="/$org/devices" params={{ org: org.slug }} className="font-medium hover:underline">
-                      {c.device_name}
-                    </Link>
-                    {c.device_disabled_at && <Badge variant="outline">Disabled</Badge>}
+                  <div className="flex items-center gap-3">
+                    <DeviceKindIcon kind={c.device_kind} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Link to="/$org/devices" params={{ org: org.slug }} className="font-medium hover:underline">
+                          {c.device_name}
+                        </Link>
+                        {c.device_disabled_at && <Badge variant="outline">Disabled</Badge>}
+                      </div>
+                      <div className="text-xs text-muted-foreground">{deviceKinds[c.device_kind].label}</div>
+                    </div>
                   </div>
-                  <div className="font-mono text-[11px] text-subtle-foreground">{c.device_id}</div>
                 </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">{c.key.id}</TableCell>
                 <TableCell className="text-muted-foreground">
@@ -198,8 +203,6 @@ function ConnectDeviceDialog({
   )
 }
 
-const NEW = 'new'
-
 function ConnectForm({
   org,
   vehicle,
@@ -214,66 +217,58 @@ function ConnectForm({
   onConnected: (name: string, apiKey: string) => void
 }) {
   const devices = useQuery(devicesQuery(org.id))
-  const create = useCreateDevice(org.id)
   const connect = useConnectDevice(org.id, vehicle.id)
   const available = (devices.data ?? []).filter((d) => !connected.some((c) => c.device_id === d.id))
   const [picked, setPicked] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const choice = picked ?? (devices.data ? (available[0]?.id ?? NEW) : null)
+  const choice = picked ?? available[0]?.id ?? null
 
   return (
     <form
       className="space-y-4"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault()
-        if (!choice) return
-        try {
-          const device = choice === NEW ? await create.mutateAsync(name) : available.find((d) => d.id === choice)!
-          const result = await connect.mutateAsync(device.id)
-          onConnected(device.name, result.api_key)
-        } catch {
-          // Shown by FormError from the mutation state.
-        }
+        const device = available.find((d) => d.id === choice)
+        if (!device) return
+        connect.mutate(device.id, { onSuccess: (result) => onConnected(device.name, result.api_key) })
       }}
     >
-      <div role="radiogroup" className="divide-y overflow-hidden rounded-lg border">
-        {available.map((d) => (
-          <Choice key={d.id} selected={choice === d.id} onSelect={() => setPicked(d.id)}>
-            <div className="flex items-center gap-2">
-              <span className="font-medium">{d.name}</span>
-              {d.disabled_at && <Badge variant="outline">Disabled</Badge>}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {d.connections.length === 0
-                ? 'Not connected to any vehicle'
-                : `Connected to ${d.connections.length} other ${d.connections.length === 1 ? 'vehicle' : 'vehicles'}`}
-            </div>
-          </Choice>
-        ))}
-        <Choice selected={choice === NEW} onSelect={() => setPicked(NEW)}>
-          <div className="font-medium">New device</div>
-          {choice === NEW ? (
-            <Field label="Name" className="mt-2">
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Pit phone"
-                required
-                autoFocus
-                maxLength={100}
-              />
-            </Field>
-          ) : (
-            <div className="text-xs text-muted-foreground">Add a device to this organization and connect it</div>
-          )}
-        </Choice>
-      </div>
-      <FormError error={devices.error ?? create.error ?? connect.error} />
+      {devices.data && available.length === 0 ? (
+        <div className="rounded-lg border px-4 py-6 text-center text-sm text-muted-foreground">
+          {devices.data.length === 0
+            ? 'This organization has no devices yet.'
+            : `Every device is already connected to ${vehicle.name}.`}{' '}
+          <Link
+            to="/$org/devices"
+            params={{ org: org.slug }}
+            className="text-foreground underline-offset-4 hover:underline"
+          >
+            Add a device
+          </Link>
+        </div>
+      ) : (
+        <div role="radiogroup" className="divide-y overflow-hidden rounded-lg border">
+          {available.map((d) => (
+            <Choice key={d.id} selected={choice === d.id} onSelect={() => setPicked(d.id)}>
+              <div className="flex items-center gap-2">
+                <span className="font-medium">{d.name}</span>
+                {d.disabled_at && <Badge variant="outline">Disabled</Badge>}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {deviceKinds[d.kind].label} ·{' '}
+                {d.connections.length === 0
+                  ? 'not connected to any vehicle'
+                  : `connected to ${d.connections.length} other ${d.connections.length === 1 ? 'vehicle' : 'vehicles'}`}
+              </div>
+            </Choice>
+          ))}
+        </div>
+      )}
+      <FormError error={devices.error ?? connect.error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!choice || create.isPending || connect.isPending}>
+        <Button type="submit" disabled={!choice || connect.isPending}>
           Connect
         </Button>
       </DialogFooter>
