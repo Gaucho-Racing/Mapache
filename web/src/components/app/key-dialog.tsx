@@ -10,10 +10,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useWhileOpen } from '@/hooks/use-while-open'
 
 export type IssuedKey = { title: string; description: string; apiKey: string }
 
-export function KeyDialog({ issued, onClose }: { issued: IssuedKey | null; onClose: () => void }) {
+export function KeyDialog({ issued: current, onClose }: { issued: IssuedKey | null; onClose: () => void }) {
+  const issued = useWhileOpen(current !== null, current)
   const [copied, setCopied] = useState(false)
   const close = () => {
     setCopied(false)
@@ -21,7 +23,7 @@ export function KeyDialog({ issued, onClose }: { issued: IssuedKey | null; onClo
   }
 
   return (
-    <Dialog open={issued !== null} onOpenChange={(open) => !open && close()}>
+    <Dialog open={current !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{issued?.title}</DialogTitle>

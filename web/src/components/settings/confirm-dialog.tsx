@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useWhileOpen } from '@/hooks/use-while-open'
 
 type ConfirmDialogProps = {
   open: boolean
@@ -31,6 +32,7 @@ export function ConfirmDialog({
   onConfirm,
   confirmText,
 }: ConfirmDialogProps) {
+  const shown = useWhileOpen(open, { title, description, action, confirmText })
   const [typed, setTyped] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -47,13 +49,13 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>{shown.title}</DialogTitle>
+          <DialogDescription>{shown.description}</DialogDescription>
         </DialogHeader>
-        {confirmText && (
+        {shown.confirmText && (
           <label className="block space-y-1.5">
             <span className="text-sm">
-              Type <span className="font-mono font-medium">{confirmText}</span> to confirm.
+              Type <span className="font-mono font-medium">{shown.confirmText}</span> to confirm.
             </span>
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} className="font-mono" autoFocus />
           </label>
@@ -79,7 +81,7 @@ export function ConfirmDialog({
               }
             }}
           >
-            {action}
+            {shown.action}
           </Button>
         </DialogFooter>
       </DialogContent>

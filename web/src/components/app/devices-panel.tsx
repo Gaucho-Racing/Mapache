@@ -186,18 +186,16 @@ function ConnectDeviceDialog({
             The device gets its own key for {vehicle.name}. Its keys for other vehicles keep working.
           </DialogDescription>
         </DialogHeader>
-        {open && (
-          <ConnectForm
-            org={org}
-            vehicle={vehicle}
-            connected={connected}
-            onDone={() => onOpenChange(false)}
-            onConnected={(name, apiKey) => {
-              onOpenChange(false)
-              onConnected(name, apiKey)
-            }}
-          />
-        )}
+        <ConnectForm
+          org={org}
+          vehicle={vehicle}
+          connected={connected}
+          onDone={() => onOpenChange(false)}
+          onConnected={(name, apiKey) => {
+            onOpenChange(false)
+            onConnected(name, apiKey)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )

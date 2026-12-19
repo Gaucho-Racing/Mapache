@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { AutoHeight } from '@/components/app/auto-height'
 import { DeviceKindIcon } from '@/components/app/device-kind'
 import { Field, FormError } from '@/components/app/form'
 import { Badge } from '@/components/ui/badge'
@@ -17,12 +18,15 @@ import { Input } from '@/components/ui/input'
 import { useCreateDevice, useRenameDevice, type Device, type DeviceKind } from '@/lib/core'
 import { deviceKinds } from '@/lib/device-kinds'
 import { cn } from '@/lib/utils'
+import { useWhileOpen } from '@/hooks/use-while-open'
 
 const comingSoon: DeviceKind[] = ['mobile', 'tcm']
 
+type Step = 'pick' | 'custom'
+
 export function DeviceDialog({
   orgID,
-  device,
+  device: current,
   open,
   onOpenChange,
 }: {
@@ -31,22 +35,43 @@ export function DeviceDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const device = useWhileOpen(open, current)
+  const [step, setStep] = useState<Step>('pick')
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setStep('pick')
+  }
+  const wide = !device && step === 'pick'
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn('overflow-hidden', device ? 'sm:max-w-md' : 'sm:max-w-2xl')}>
-        {open &&
-          (device ? (
+      <DialogContent
+        className={cn('overflow-hidden transition-[max-width] ease-out', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
+      >
+        <AutoHeight>
+          {device ? (
             <RenameForm orgID={orgID} device={device} onDone={() => onOpenChange(false)} />
           ) : (
-            <AddDevice orgID={orgID} onDone={() => onOpenChange(false)} />
-          ))}
+            <AddDevice orgID={orgID} step={step} onStep={setStep} onDone={() => onOpenChange(false)} />
+          )}
+        </AutoHeight>
       </DialogContent>
     </Dialog>
   )
 }
 
-function AddDevice({ orgID, onDone }: { orgID: string; onDone: () => void }) {
-  const [step, setStep] = useState<'pick' | 'custom'>('pick')
+function AddDevice({
+  orgID,
+  step,
+  onStep: setStep,
+  onDone,
+}: {
+  orgID: string
+  step: Step
+  onStep: (step: Step) => void
+  onDone: () => void
+}) {
   const [entered, setEntered] = useState(false)
 
   if (step === 'custom') {

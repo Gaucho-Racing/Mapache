@@ -14,9 +14,10 @@ import { Input } from '@/components/ui/input'
 import { useOrg } from '@/hooks/use-org'
 import { useCreateVehicle, useUpdateVehicle, type Vehicle } from '@/lib/core'
 import { slugify } from '@/lib/format'
+import { useWhileOpen } from '@/hooks/use-while-open'
 
 export function VehicleDialog({
-  vehicle,
+  vehicle: current,
   open,
   onOpenChange,
   onSaved,
@@ -26,6 +27,7 @@ export function VehicleDialog({
   onOpenChange: (open: boolean) => void
   onSaved?: (vehicle: Vehicle) => void
 }) {
+  const vehicle = useWhileOpen(open, current)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -37,16 +39,14 @@ export function VehicleDialog({
               : 'Register a car so its telemetry has somewhere to land.'}
           </DialogDescription>
         </DialogHeader>
-        {open && (
-          <VehicleForm
-            vehicle={vehicle}
-            onDone={() => onOpenChange(false)}
-            onSaved={(saved) => {
-              onOpenChange(false)
-              onSaved?.(saved)
-            }}
-          />
-        )}
+        <VehicleForm
+          vehicle={vehicle}
+          onDone={() => onOpenChange(false)}
+          onSaved={(saved) => {
+            onOpenChange(false)
+            onSaved?.(saved)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )
