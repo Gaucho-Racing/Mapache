@@ -96,21 +96,29 @@ export type APIKey = {
   created_at: string
 }
 
+export type Connection = {
+  device_id: string
+  device_name: string
+  device_disabled_at: string | null
+  vehicle_id: string
+  key: APIKey
+  created_by: string | null
+  created_at: string
+}
+
 export type Device = {
   id: string
   org_id: string
-  vehicle_id: string
   name: string
   disabled_at: string | null
   created_by: string | null
   updated_by: string | null
   created_at: string
   updated_at: string
-  keys: APIKey[]
+  connections: Connection[]
 }
 
-export type CreatedDevice = { device: Device; api_key: string }
-export type IssuedKey = { key: APIKey; api_key: string }
+export type ConnectedKey = { connection: Connection; api_key: string }
 
 export type VehicleInput = { name?: string; slug?: string; description?: string }
 export type RoleInput = { name?: string; description?: string; permissions?: string[] }
@@ -127,7 +135,8 @@ export const keys = {
   members: (id: string) => ['orgs', id, 'members'] as const,
   invites: (id: string) => ['orgs', id, 'invites'] as const,
   vehicles: (id: string) => ['orgs', id, 'vehicles'] as const,
-  devices: (id: string, vehicleID: string) => ['orgs', id, 'vehicles', vehicleID, 'devices'] as const,
+  devices: (id: string) => ['orgs', id, 'devices'] as const,
+  vehicleDevices: (id: string, vehicleID: string) => ['orgs', id, 'vehicles', vehicleID, 'devices'] as const,
 }
 
 export const meQuery = queryOptions({
@@ -161,10 +170,13 @@ export const invitesQuery = (orgID: string) =>
 export const vehiclesQuery = (orgID: string) =>
   queryOptions({ queryKey: keys.vehicles(orgID), queryFn: () => request<Vehicle[]>('GET', `${org(orgID)}/vehicles`) })
 
-export const devicesQuery = (orgID: string, vehicleID: string) =>
+export const devicesQuery = (orgID: string) =>
+  queryOptions({ queryKey: keys.devices(orgID), queryFn: () => request<Device[]>('GET', `${org(orgID)}/devices`) })
+
+export const vehicleDevicesQuery = (orgID: string, vehicleID: string) =>
   queryOptions({
-    queryKey: keys.devices(orgID, vehicleID),
-    queryFn: () => request<Device[]>('GET', `${org(orgID)}/vehicles/${vehicleID}/devices`),
+    queryKey: keys.vehicleDevices(orgID, vehicleID),
+    queryFn: () => request<Connection[]>('GET', `${org(orgID)}/vehicles/${vehicleID}/devices`),
   })
 
 export function displayName(person: { first_name: string | null; last_name: string | null; email?: string }) {
@@ -302,37 +314,44 @@ export function useSetVehicleArchived(orgID: string) {
   )
 }
 
-const devices = (orgID: string, vehicleID: string) => `${org(orgID)}/vehicles/${vehicleID}/devices`
-
-export function useCreateDevice(orgID: string, vehicleID: string) {
-  return useOrgMutation(orgID, (name: string) => request<CreatedDevice>('POST', devices(orgID, vehicleID), { name }))
+export function useCreateDevice(orgID: string) {
+  return useOrgMutation(orgID, (name: string) => request<Device>('POST', `${org(orgID)}/devices`, { name }))
 }
 
-export function useRenameDevice(orgID: string, vehicleID: string) {
+export function useRenameDevice(orgID: string) {
   return useOrgMutation(orgID, ({ id, name }: { id: string; name: string }) =>
-    request<Device>('PATCH', `${devices(orgID, vehicleID)}/${id}`, { name }),
+    request<Device>('PATCH', `${org(orgID)}/devices/${id}`, { name }),
   )
 }
 
-export function useSetDeviceDisabled(orgID: string, vehicleID: string) {
+export function useSetDeviceDisabled(orgID: string) {
   return useOrgMutation(orgID, ({ id, disabled }: { id: string; disabled: boolean }) =>
-    request<Device>('POST', `${devices(orgID, vehicleID)}/${id}/${disabled ? 'disable' : 'enable'}`),
+    request<Device>('POST', `${org(orgID)}/devices/${id}/${disabled ? 'disable' : 'enable'}`),
   )
 }
 
-export function useCreateDeviceKey(orgID: string, vehicleID: string) {
+const connection = (orgID: string, vehicleID: string, deviceID: string) =>
+  `${org(orgID)}/vehicles/${vehicleID}/devices/${deviceID}`
+
+export function useConnectDevice(orgID: string, vehicleID: string) {
   return useOrgMutation(orgID, (deviceID: string) =>
-    request<IssuedKey>('POST', `${devices(orgID, vehicleID)}/${deviceID}/keys`),
+    request<ConnectedKey>('PUT', connection(orgID, vehicleID, deviceID)),
   )
 }
 
-export function useRevokeDeviceKey(orgID: string, vehicleID: string) {
-  return useOrgMutation(orgID, ({ deviceID, keyID }: { deviceID: string; keyID: string }) =>
-    request<Device>('DELETE', `${devices(orgID, vehicleID)}/${deviceID}/keys/${keyID}`),
+export function useRotateDeviceKey(orgID: string, vehicleID: string) {
+  return useOrgMutation(orgID, (deviceID: string) =>
+    request<ConnectedKey>('POST', `${connection(orgID, vehicleID, deviceID)}/key`),
   )
 }
 
-export function activeKeys(device: Device) {
-  const now = Date.now()
-  return device.keys.filter((k) => !k.revoked_at && (!k.expires_at || Date.parse(k.expires_at) > now))
+export function useDisconnectDevice(orgID: string, vehicleID: string) {
+  return useOrgMutation(orgID, (deviceID: string) => request<void>('DELETE', connection(orgID, vehicleID, deviceID)))
+}
+
+export function lastUsedAt(keys: APIKey[]) {
+  return keys.reduce<string | null>(
+    (latest, k) => (k.last_used_at && (!latest || k.last_used_at > latest) ? k.last_used_at : latest),
+    null,
+  )
 }

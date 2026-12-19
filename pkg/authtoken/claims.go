@@ -13,6 +13,8 @@ var ErrWrongTokenType = errors.New("token is not an access token")
 type Claims struct {
 	EntityType model.EntityType `json:"type"`
 	SessionID  string           `json:"sid,omitempty"`
+	// APIKeyID is set on tokens exchanged from an API key.
+	APIKeyID string `json:"key,omitempty"`
 	jwt.RegisteredClaims
 }
 

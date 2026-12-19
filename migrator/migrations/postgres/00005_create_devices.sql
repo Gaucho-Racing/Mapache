@@ -27,21 +27,39 @@ ALTER TABLE core.vehicles ADD CONSTRAINT vehicles_org_id_id_key UNIQUE (org_id, 
 CREATE TABLE core.devices (
     entity_id   text        PRIMARY KEY,
     entity_type text        NOT NULL DEFAULT 'device' CHECK (entity_type = 'device'),
-    org_id      text        NOT NULL,
-    vehicle_id  text        NOT NULL,
+    org_id      text        NOT NULL REFERENCES core.organizations (id) ON DELETE CASCADE,
     name        citext      NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 100),
     created_by  text        REFERENCES auth.entities (id) ON DELETE SET NULL,
     updated_by  text        REFERENCES auth.entities (id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (entity_id, entity_type) REFERENCES auth.entities (id, type) ON DELETE CASCADE,
-    FOREIGN KEY (org_id, vehicle_id) REFERENCES core.vehicles (org_id, id) ON DELETE CASCADE,
-    CONSTRAINT devices_vehicle_id_name_key UNIQUE (vehicle_id, name)
+    CONSTRAINT devices_org_id_name_key UNIQUE (org_id, name),
+    CONSTRAINT devices_org_id_entity_id_key UNIQUE (org_id, entity_id)
 );
 
-CREATE INDEX devices_org_id_idx ON core.devices (org_id);
+-- One row per vehicle a device uploads for, each with its own key.
+CREATE TABLE core.device_vehicles (
+    org_id     text        NOT NULL,
+    device_id  text        NOT NULL,
+    vehicle_id text        NOT NULL,
+    api_key_id text        NOT NULL UNIQUE REFERENCES auth.api_keys (id) ON DELETE CASCADE,
+    created_by text        REFERENCES auth.entities (id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (device_id, vehicle_id),
+    FOREIGN KEY (org_id, device_id) REFERENCES core.devices (org_id, entity_id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, vehicle_id) REFERENCES core.vehicles (org_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX device_vehicles_vehicle_id_idx ON core.device_vehicles (vehicle_id);
+
+INSERT INTO core.role_permissions (role_id, permission)
+SELECT role_id, 'devices.manage' FROM core.role_permissions WHERE permission = 'vehicles.manage'
+ON CONFLICT DO NOTHING;
 
 -- +goose Down
+DELETE FROM core.role_permissions WHERE permission = 'devices.manage';
+DROP TABLE core.device_vehicles;
 DROP TABLE core.devices;
 ALTER TABLE core.vehicles DROP CONSTRAINT vehicles_org_id_id_key;
 DROP TABLE auth.api_keys;

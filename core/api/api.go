@@ -76,13 +76,16 @@ func InitializeRoutes(router *gin.Engine) {
 	core.POST("/orgs/:org/vehicles/:vehicle/archive", ArchiveVehicle)
 	core.POST("/orgs/:org/vehicles/:vehicle/unarchive", UnarchiveVehicle)
 
-	core.GET("/orgs/:org/vehicles/:vehicle/devices", ListDevices)
-	core.POST("/orgs/:org/vehicles/:vehicle/devices", CreateDevice)
-	core.PATCH("/orgs/:org/vehicles/:vehicle/devices/:device", UpdateDevice)
-	core.POST("/orgs/:org/vehicles/:vehicle/devices/:device/disable", DisableDevice)
-	core.POST("/orgs/:org/vehicles/:vehicle/devices/:device/enable", EnableDevice)
-	core.POST("/orgs/:org/vehicles/:vehicle/devices/:device/keys", CreateDeviceKey)
-	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device/keys/:key", RevokeDeviceKey)
+	core.GET("/orgs/:org/vehicles/:vehicle/devices", ListVehicleDevices)
+	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device", ConnectDevice)
+	core.POST("/orgs/:org/vehicles/:vehicle/devices/:device/key", RotateDeviceKey)
+	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device", DisconnectDevice)
+
+	core.GET("/orgs/:org/devices", ListDevices)
+	core.POST("/orgs/:org/devices", CreateDevice)
+	core.PATCH("/orgs/:org/devices/:device", UpdateDevice)
+	core.POST("/orgs/:org/devices/:device/disable", DisableDevice)
+	core.POST("/orgs/:org/devices/:device/enable", EnableDevice)
 
 	core.GET("/orgs/:org/invites", ListInvites)
 	core.POST("/orgs/:org/invites", CreateInvite)
@@ -128,7 +131,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrUsersOnly), errors.Is(err, service.ErrSystemRole):
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
-		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken):
+		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
+		errors.Is(err, service.ErrAlreadyConnected):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrInvalidToken):
 		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})

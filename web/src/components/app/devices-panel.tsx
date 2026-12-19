@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, Cpu, Ellipsis, KeyRound, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { Cpu, Ellipsis, Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Field, FormError } from '@/components/app/form'
+import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -14,71 +16,59 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
-  activeKeys,
   devicesQuery,
+  useConnectDevice,
   useCreateDevice,
-  useCreateDeviceKey,
-  useRenameDevice,
-  useRevokeDeviceKey,
-  useSetDeviceDisabled,
-  type Device,
+  useDisconnectDevice,
+  useRotateDeviceKey,
+  vehicleDevicesQuery,
+  type Connection,
+  type Organization,
   type Vehicle,
 } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-type Secret = { title: string; deviceName: string; apiKey: string }
-
-export function DevicesPanel({ orgID, vehicle, manage }: { orgID: string; vehicle: Vehicle; manage: boolean }) {
-  const devices = useQuery(devicesQuery(orgID, vehicle.id))
-  const setDisabled = useSetDeviceDisabled(orgID, vehicle.id)
-  const createKey = useCreateDeviceKey(orgID, vehicle.id)
-  const [adding, setAdding] = useState(false)
-  const [renaming, setRenaming] = useState<Device | null>(null)
-  const [keysOf, setKeysOf] = useState<string | null>(null)
-  const [disabling, setDisabling] = useState<Device | null>(null)
-  const [secret, setSecret] = useState<Secret | null>(null)
+export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehicle: Vehicle; manage: boolean }) {
+  const connections = useQuery(vehicleDevicesQuery(org.id, vehicle.id))
+  const rotate = useRotateDeviceKey(org.id, vehicle.id)
+  const disconnect = useDisconnectDevice(org.id, vehicle.id)
+  const [connecting, setConnecting] = useState(false)
+  const [rotating, setRotating] = useState<Connection | null>(null)
+  const [removing, setRemoving] = useState<Connection | null>(null)
+  const [issued, setIssued] = useState<IssuedKey | null>(null)
 
   const archived = vehicle.archived_at !== null
-  const list = devices.data ?? []
-  const keysDevice = list.find((d) => d.id === keysOf) ?? null
-
-  const issueKey = (device: Device) =>
-    createKey.mutate(device.id, {
-      onSuccess: (issued) => setSecret({ title: 'New key created', deviceName: device.name, apiKey: issued.api_key }),
-    })
+  const list = connections.data ?? []
+  const keyFor = (name: string, apiKey: string, title: string) =>
+    setIssued({ title, description: `Copy this key onto ${name} to upload data for ${vehicle.name}.`, apiKey })
 
   return (
     <Panel
       title="Devices"
-      meta={devices.data && `${list.length} ${list.length === 1 ? 'device' : 'devices'}`}
+      meta={connections.data && `${list.length} connected`}
       bodyClassName="px-0 pb-0"
       actions={
         manage &&
         !archived && (
-          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+          <Button variant="outline" size="sm" onClick={() => setConnecting(true)}>
             <Plus />
-            Add device
+            Connect device
           </Button>
         )
       }
     >
-      <FormError error={devices.error ?? setDisabled.error ?? createKey.error} className="px-4 pb-3" />
-      {devices.data && list.length === 0 ? (
+      <FormError error={connections.error} className="px-4 pb-3" />
+      {connections.data && list.length === 0 ? (
         <div className="flex flex-col items-center gap-2 border-t px-4 py-10 text-center">
           <Cpu className="size-5 text-muted-foreground" />
-          <div className="text-sm font-medium">No devices yet</div>
+          <div className="text-sm font-medium">No devices connected</div>
           <p className="max-w-sm text-xs text-muted-foreground">
-            Add the hardware on this car, like its TCM, to give it a key for uploading data.
+            Connect a phone or logger to give it a key for uploading data from {vehicle.name}.
           </p>
         </div>
       ) : (
@@ -86,363 +76,231 @@ export function DevicesPanel({ orgID, vehicle, manage }: { orgID: string; vehicl
           <TableHeader>
             <TableRow>
               <TableHead>Device</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Keys</TableHead>
+              <TableHead>Upload key</TableHead>
               <TableHead>Last used</TableHead>
-              <TableHead>Added</TableHead>
+              <TableHead>Connected</TableHead>
               {manage && <TableHead className="w-10" />}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list.map((device) => {
-              const disabled = device.disabled_at !== null
-              const lastUsed = lastUsedAt(device)
-              return (
-                <TableRow key={device.id}>
+            {list.map((c) => (
+              <TableRow key={c.device_id}>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Link to="/$org/devices" params={{ org: org.slug }} className="font-medium hover:underline">
+                      {c.device_name}
+                    </Link>
+                    {c.device_disabled_at && <Badge variant="outline">Disabled</Badge>}
+                  </div>
+                  <div className="font-mono text-[11px] text-subtle-foreground">{c.device_id}</div>
+                </TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">{c.key.id}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {c.key.last_used_at ? formatRelative(c.key.last_used_at) : 'Never'}
+                </TableCell>
+                <TableCell className="text-muted-foreground">{formatDate(c.created_at)}</TableCell>
+                {manage && (
                   <TableCell>
-                    <div className="font-medium">{device.name}</div>
-                    <div className="font-mono text-[11px] text-subtle-foreground">{device.id}</div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${c.device_name}`}>
+                          <Ellipsis />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        {!archived && (
+                          <DropdownMenuItem onSelect={() => setRotating(c)}>New upload key</DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(c)}>
+                          Disconnect
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
-                  <TableCell>{disabled ? <Badge variant="outline">Disabled</Badge> : <Badge>Active</Badge>}</TableCell>
-                  <TableCell className="tabular-nums">{activeKeys(device).length}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {lastUsed ? formatRelative(lastUsed) : 'Never'}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{formatDate(device.created_at)}</TableCell>
-                  {manage && (
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${device.name}`}>
-                            <Ellipsis />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem onSelect={() => setKeysOf(device.id)}>Manage keys</DropdownMenuItem>
-                          {!archived && (
-                            <>
-                              <DropdownMenuItem onSelect={() => issueKey(device)}>New key</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => setRenaming(device)}>Rename</DropdownMenuItem>
-                            </>
-                          )}
-                          <DropdownMenuSeparator />
-                          {disabled ? (
-                            <DropdownMenuItem onSelect={() => setDisabled.mutate({ id: device.id, disabled: false })}>
-                              Enable
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem variant="destructive" onSelect={() => setDisabling(device)}>
-                              Disable
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  )}
-                </TableRow>
-              )
-            })}
+                )}
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       )}
 
-      <AddDeviceDialog
-        orgID={orgID}
+      <ConnectDeviceDialog
+        org={org}
         vehicle={vehicle}
-        open={adding}
-        onOpenChange={setAdding}
-        onCreated={(name, apiKey) => setSecret({ title: 'Device added', deviceName: name, apiKey })}
-      />
-      <RenameDeviceDialog orgID={orgID} vehicleID={vehicle.id} device={renaming} onClose={() => setRenaming(null)} />
-      <KeysDialog
-        orgID={orgID}
-        vehicleID={vehicle.id}
-        device={keysDevice}
-        canCreate={!archived}
-        creating={createKey.isPending}
-        onCreate={(device) => {
-          setKeysOf(null)
-          issueKey(device)
-        }}
-        onClose={() => setKeysOf(null)}
+        connected={list}
+        open={connecting}
+        onOpenChange={setConnecting}
+        onConnected={(name, apiKey) => keyFor(name, apiKey, `${name} connected`)}
       />
       <ConfirmDialog
-        open={disabling !== null}
-        onOpenChange={(open) => !open && setDisabling(null)}
-        title={`Disable ${disabling?.name}?`}
-        description="Its keys stop working within 15 minutes. You can enable it again later."
-        action="Disable"
-        onConfirm={() => setDisabled.mutateAsync({ id: disabling!.id, disabled: true })}
+        open={rotating !== null}
+        onOpenChange={(open) => !open && setRotating(null)}
+        title={`Replace ${rotating?.device_name}'s upload key?`}
+        description="The current key stops working within 15 minutes, so update the device right away."
+        action="Replace key"
+        onConfirm={async () => {
+          const name = rotating!.device_name
+          const result = await rotate.mutateAsync(rotating!.device_id)
+          keyFor(name, result.api_key, 'New upload key')
+        }}
       />
-      <SecretDialog secret={secret} onClose={() => setSecret(null)} />
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={`Disconnect ${removing?.device_name}?`}
+        description={`Its key for ${vehicle.name} stops working within 15 minutes. Data it already uploaded is kept.`}
+        action="Disconnect"
+        onConfirm={() => disconnect.mutateAsync(removing!.device_id)}
+      />
+      <KeyDialog issued={issued} onClose={() => setIssued(null)} />
     </Panel>
   )
 }
 
-function lastUsedAt(device: Device) {
-  return device.keys.reduce<string | null>(
-    (latest, k) => (k.last_used_at && (!latest || k.last_used_at > latest) ? k.last_used_at : latest),
-    null,
-  )
-}
-
-function AddDeviceDialog({
-  orgID,
+function ConnectDeviceDialog({
+  org,
   vehicle,
+  connected,
   open,
   onOpenChange,
-  onCreated,
+  onConnected,
 }: {
-  orgID: string
+  org: Organization
   vehicle: Vehicle
+  connected: Connection[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreated: (name: string, apiKey: string) => void
+  onConnected: (name: string, apiKey: string) => void
 }) {
-  const create = useCreateDevice(orgID, vehicle.id)
-  const [name, setName] = useState('')
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setName('')
-          create.reset()
-        }
-        onOpenChange(next)
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add device</DialogTitle>
-          <DialogDescription>A device can only upload data for {vehicle.name}.</DialogDescription>
+          <DialogTitle>Connect device</DialogTitle>
+          <DialogDescription>
+            The device gets its own key for {vehicle.name}. Its keys for other vehicles keep working.
+          </DialogDescription>
         </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            create.mutate(name, {
-              onSuccess: (created) => {
-                onOpenChange(false)
-                setName('')
-                onCreated(created.device.name, created.api_key)
-              },
-            })
-          }}
-        >
-          <Field label="Name">
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="TCM"
-              required
-              autoFocus
-              maxLength={100}
-            />
-          </Field>
-          <FormError error={create.error} />
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={create.isPending}>
-              Add device
-            </Button>
-          </DialogFooter>
-        </form>
+        {open && (
+          <ConnectForm
+            org={org}
+            vehicle={vehicle}
+            connected={connected}
+            onDone={() => onOpenChange(false)}
+            onConnected={(name, apiKey) => {
+              onOpenChange(false)
+              onConnected(name, apiKey)
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
-function RenameDeviceDialog({
-  orgID,
-  vehicleID,
-  device,
-  onClose,
-}: {
-  orgID: string
-  vehicleID: string
-  device: Device | null
-  onClose: () => void
-}) {
-  return (
-    <Dialog open={device !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Rename {device?.name}</DialogTitle>
-          <DialogDescription>Uploads already sent keep pointing at this device.</DialogDescription>
-        </DialogHeader>
-        {device && <RenameForm orgID={orgID} vehicleID={vehicleID} device={device} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  )
-}
+const NEW = 'new'
 
-function RenameForm({
-  orgID,
-  vehicleID,
-  device,
+function ConnectForm({
+  org,
+  vehicle,
+  connected,
   onDone,
+  onConnected,
 }: {
-  orgID: string
-  vehicleID: string
-  device: Device
+  org: Organization
+  vehicle: Vehicle
+  connected: Connection[]
   onDone: () => void
+  onConnected: (name: string, apiKey: string) => void
 }) {
-  const rename = useRenameDevice(orgID, vehicleID)
-  const [name, setName] = useState(device.name)
+  const devices = useQuery(devicesQuery(org.id))
+  const create = useCreateDevice(org.id)
+  const connect = useConnectDevice(org.id, vehicle.id)
+  const available = (devices.data ?? []).filter((d) => !connected.some((c) => c.device_id === d.id))
+  const [picked, setPicked] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const choice = picked ?? (devices.data ? (available[0]?.id ?? NEW) : null)
+
   return (
     <form
       className="space-y-4"
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault()
-        rename.mutate({ id: device.id, name }, { onSuccess: onDone })
+        if (!choice) return
+        try {
+          const device = choice === NEW ? await create.mutateAsync(name) : available.find((d) => d.id === choice)!
+          const result = await connect.mutateAsync(device.id)
+          onConnected(device.name, result.api_key)
+        } catch {
+          // Shown by FormError from the mutation state.
+        }
       }}
     >
-      <Field label="Name">
-        <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={100} />
-      </Field>
-      <FormError error={rename.error} />
+      <div role="radiogroup" className="divide-y overflow-hidden rounded-lg border">
+        {available.map((d) => (
+          <Choice key={d.id} selected={choice === d.id} onSelect={() => setPicked(d.id)}>
+            <div className="flex items-center gap-2">
+              <span className="font-medium">{d.name}</span>
+              {d.disabled_at && <Badge variant="outline">Disabled</Badge>}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {d.connections.length === 0
+                ? 'Not connected to any vehicle'
+                : `Connected to ${d.connections.length} other ${d.connections.length === 1 ? 'vehicle' : 'vehicles'}`}
+            </div>
+          </Choice>
+        ))}
+        <Choice selected={choice === NEW} onSelect={() => setPicked(NEW)}>
+          <div className="font-medium">New device</div>
+          {choice === NEW ? (
+            <Field label="Name" className="mt-2">
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Pit phone"
+                required
+                autoFocus
+                maxLength={100}
+              />
+            </Field>
+          ) : (
+            <div className="text-xs text-muted-foreground">Add a device to this organization and connect it</div>
+          )}
+        </Choice>
+      </div>
+      <FormError error={devices.error ?? create.error ?? connect.error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={rename.isPending}>
-          Save
+        <Button type="submit" disabled={!choice || create.isPending || connect.isPending}>
+          Connect
         </Button>
       </DialogFooter>
     </form>
   )
 }
 
-function KeysDialog({
-  orgID,
-  vehicleID,
-  device,
-  canCreate,
-  creating,
-  onCreate,
-  onClose,
-}: {
-  orgID: string
-  vehicleID: string
-  device: Device | null
-  canCreate: boolean
-  creating: boolean
-  onCreate: (device: Device) => void
-  onClose: () => void
-}) {
-  const revoke = useRevokeDeviceKey(orgID, vehicleID)
-  const keys = device ? activeKeys(device) : []
-
+function Choice({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: ReactNode }) {
   return (
-    <Dialog
-      open={device !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          revoke.reset()
-          onClose()
+    <div
+      role="radio"
+      aria-checked={selected}
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) {
+          e.preventDefault()
+          onSelect()
         }
       }}
+      className={cn(
+        'flex cursor-pointer gap-3 px-3 py-2.5 text-sm outline-none focus-visible:bg-panel-raised',
+        selected && 'bg-panel-raised',
+      )}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Keys for {device?.name}</DialogTitle>
-          <DialogDescription>
-            Add a new key before revoking the old one to rotate without downtime. A revoked key stops working within 15
-            minutes.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="divide-y rounded-lg border">
-          {keys.length === 0 && (
-            <div className="px-3 py-6 text-center text-sm text-muted-foreground">No active keys</div>
-          )}
-          {keys.map((key) => (
-            <div key={key.id} className="flex items-center gap-3 px-3 py-2.5">
-              <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-mono text-xs">{key.id}</div>
-                <div className="text-xs text-muted-foreground">
-                  Created {formatDate(key.created_at)} ·{' '}
-                  {key.last_used_at ? `last used ${formatRelative(key.last_used_at)}` : 'never used'}
-                  {key.expires_at && ` · expires ${formatRelative(key.expires_at)}`}
-                </div>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={revoke.isPending}
-                onClick={() => revoke.mutate({ deviceID: device!.id, keyID: key.id })}
-              >
-                Revoke
-              </Button>
-            </div>
-          ))}
-        </div>
-        <FormError error={revoke.error} />
-        <DialogFooter>
-          {canCreate && device && (
-            <Button variant="outline" disabled={creating} onClick={() => onCreate(device)}>
-              <Plus />
-              New key
-            </Button>
-          )}
-          <Button onClick={onClose}>Done</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
-
-  return (
-    <Dialog
-      open={secret !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          setCopied(false)
-          onClose()
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{secret?.title}</DialogTitle>
-          <DialogDescription>Copy this key onto {secret?.deviceName}. It won't be shown again.</DialogDescription>
-        </DialogHeader>
-        <div className="flex gap-2">
-          <Input
-            readOnly
-            value={secret?.apiKey ?? ''}
-            className="font-mono text-xs"
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <Button
-            variant="outline"
-            onClick={async () => {
-              await navigator.clipboard.writeText(secret!.apiKey)
-              setCopied(true)
-            }}
-          >
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-        </div>
-        <DialogFooter>
-          <Button
-            onClick={() => {
-              setCopied(false)
-              onClose()
-            }}
-          >
-            Done
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <span className={cn('mt-1 size-3.5 shrink-0 rounded-full border', selected && 'border-4 border-hud')} />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   )
 }

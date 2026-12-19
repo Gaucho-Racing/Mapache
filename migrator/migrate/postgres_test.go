@@ -354,33 +354,38 @@ func TestDeviceConstraints(t *testing.T) {
 
 	userID := id.New(id.Entity)
 	saID := id.New(id.Entity)
-	deviceID := id.New(id.Entity)
-	laptopID := id.New(id.Entity)
-	spareID := id.New(id.Entity)
+	phoneID := id.New(id.Entity)
+	tcmID := id.New(id.Entity)
 	orgID := id.New(id.Organization)
 	otherOrgID := id.New(id.Organization)
 	vehicleID := id.New(id.Vehicle)
-	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com'), ($2, 'service_account', 'sa@example.com'), ($3, 'device', 'tcm@example.com'), ($4, 'device', 'laptop@example.com'), ($5, 'device', 'spare@example.com')`,
-		userID, saID, deviceID, laptopID, spareID)
+	otherVehicleID := id.New(id.Vehicle)
+	phoneKey := id.New(id.APIKey)
+	spareKey := id.New(id.APIKey)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com'), ($2, 'service_account', 'sa@example.com'), ($3, 'device', 'phone@example.com'), ($4, 'device', 'tcm@example.com')`,
+		userID, saID, phoneID, tcmID)
 	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'gaucho-racing', 'Gaucho Racing'), ($2, 'sandbox', 'Sandbox')`, orgID, otherOrgID)
-	mustExec(t, db, `INSERT INTO core.vehicles (id, org_id, slug, name) VALUES ($1, $2, 'gr26', 'GR26')`, vehicleID, orgID)
-	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, vehicle_id, name) VALUES ($1, $2, $3, 'TCM'), ($4, $2, $3, 'Laptop')`, deviceID, orgID, vehicleID, laptopID)
-	mustExec(t, db, `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x01'), ($3, $4, 'service_account', '\x02')`,
-		id.New(id.APIKey), deviceID, id.New(id.APIKey), saID)
+	mustExec(t, db, `INSERT INTO core.vehicles (id, org_id, slug, name) VALUES ($1, $2, 'gr26', 'GR26'), ($3, $4, 'gr26', 'GR26')`, vehicleID, orgID, otherVehicleID, otherOrgID)
+	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, name) VALUES ($1, $2, 'Phone'), ($3, $2, 'TCM')`, phoneID, orgID, tcmID)
+	mustExec(t, db, `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x01'), ($3, $2, 'device', '\x02'), ($4, $5, 'service_account', '\x03')`,
+		phoneKey, phoneID, spareKey, id.New(id.APIKey), saID)
+	mustExec(t, db, `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, orgID, phoneID, vehicleID, phoneKey)
 
 	rejected := []struct {
 		name  string
 		query string
 		args  []any
 	}{
-		{"api key id must have the key prefix", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x03')`, []any{id.New(id.Entity), deviceID}},
-		{"users cannot have api keys", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'user', '\x03')`, []any{id.New(id.APIKey), userID}},
-		{"api key entity type must match the entity", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x03')`, []any{id.New(id.APIKey), saID}},
-		{"revoked_by needs revoked_at", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash, revoked_by) VALUES ($1, $2, 'device', '\x03', $3)`, []any{id.New(id.APIKey), deviceID, userID}},
-		{"devices must be device entities", `INSERT INTO core.devices (entity_id, org_id, vehicle_id, name) VALUES ($1, $2, $3, 'Spare')`, []any{saID, orgID, vehicleID}},
-		{"a device's vehicle must be in its organization", `INSERT INTO core.devices (entity_id, org_id, vehicle_id, name) VALUES ($1, $2, $3, 'Spare')`, []any{spareID, otherOrgID, vehicleID}},
-		{"device names are unique per vehicle ignoring case", `UPDATE core.devices SET name = 'tcm' WHERE entity_id = $1`, []any{laptopID}},
-		{"device names cannot be blank", `UPDATE core.devices SET name = '  ' WHERE entity_id = $1`, []any{deviceID}},
+		{"api key id must have the key prefix", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x04')`, []any{id.New(id.Entity), phoneID}},
+		{"users cannot have api keys", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'user', '\x04')`, []any{id.New(id.APIKey), userID}},
+		{"api key entity type must match the entity", `INSERT INTO auth.api_keys (id, entity_id, entity_type, token_hash) VALUES ($1, $2, 'device', '\x04')`, []any{id.New(id.APIKey), saID}},
+		{"revoked_by needs revoked_at", `UPDATE auth.api_keys SET revoked_by = $1 WHERE id = $2`, []any{userID, spareKey}},
+		{"devices must be device entities", `INSERT INTO core.devices (entity_id, org_id, name) VALUES ($1, $2, 'Laptop')`, []any{saID, orgID}},
+		{"device names are unique per organization ignoring case", `UPDATE core.devices SET name = 'phone' WHERE entity_id = $1`, []any{tcmID}},
+		{"device names cannot be blank", `UPDATE core.devices SET name = '  ' WHERE entity_id = $1`, []any{tcmID}},
+		{"a device connects to a vehicle once", `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, []any{orgID, phoneID, vehicleID, spareKey}},
+		{"a device cannot connect to another organization's vehicle", `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, []any{otherOrgID, phoneID, otherVehicleID, spareKey}},
+		{"each connection has its own key", `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, []any{orgID, tcmID, vehicleID, phoneKey}},
 	}
 	for _, tc := range rejected {
 		if _, err := db.ExecContext(ctx, tc.query, tc.args...); err == nil {
@@ -388,13 +393,13 @@ func TestDeviceConstraints(t *testing.T) {
 		}
 	}
 
-	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, deviceID)
+	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, phoneID)
 	var n int
-	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM core.devices WHERE entity_id = $1) + (SELECT count(*) FROM auth.api_keys WHERE entity_id = $1)`, deviceID).Scan(&n); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM core.devices WHERE entity_id = $1) + (SELECT count(*) FROM core.device_vehicles WHERE device_id = $1) + (SELECT count(*) FROM auth.api_keys WHERE entity_id = $1)`, phoneID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
-		t.Errorf("deleting the device entity left %d device row(s) and key(s), want cascade", n)
+		t.Errorf("deleting the device entity left %d device row(s), connection(s) and key(s), want cascade", n)
 	}
 }
 

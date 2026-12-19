@@ -20,5 +20,6 @@ func All() []any {
 		&InviteRole{},
 		&Vehicle{},
 		&Device{},
+		&DeviceVehicle{},
 	}
 }

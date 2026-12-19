@@ -60,7 +60,7 @@ func ExchangeAPIKey(raw, ip, userAgent string) (*Token, error) {
 		return nil, ErrDisabled
 	}
 
-	access, jti, err := IssueAccessToken(row.EntityID, row.EntityType, "")
+	access, jti, err := IssueAccessToken(row.EntityID, row.EntityType, "", row.ID)
 	if err != nil {
 		return nil, err
 	}

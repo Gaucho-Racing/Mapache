@@ -136,7 +136,7 @@ function VehicleDetails() {
           )}
         </div>
 
-        <DevicesPanel orgID={org.id} vehicle={vehicle} manage={manage} />
+        <DevicesPanel org={org} vehicle={vehicle} manage={access.can('devices.manage')} />
       </div>
 
       <VehicleDialog
