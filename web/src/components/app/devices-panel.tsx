@@ -238,7 +238,7 @@ function ConnectForm({
           <Link
             to="/$org/devices"
             params={{ org: org.slug }}
-            className="text-foreground underline-offset-4 hover:underline"
+            className="font-medium text-hud underline-offset-4 hover:underline"
           >
             Add a device
           </Link>
