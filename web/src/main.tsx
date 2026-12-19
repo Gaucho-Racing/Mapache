@@ -5,6 +5,7 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
 import { ApiError } from '@/lib/api'
 import { SessionExpiredError } from '@/lib/session'
+import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/lib/theme'
 import '@/lib/fonts'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -40,6 +41,7 @@ createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
         <TooltipProvider delayDuration={150}>
           <RouterProvider router={router} />
+          <Toaster position="bottom-right" />
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

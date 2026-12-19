@@ -41,6 +41,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET("/entities/:entityID", Entity)
 	router.POST("/entities/:entityID/disable", DisableEntity)
 	router.POST("/entities/:entityID/enable", EnableEntity)
+	router.POST("/entities/:entityID/keys/:keyID/revoke", RevokeAPIKey)
 	router.GET("/orgs", Orgs)
 	router.GET("/orgs/:orgID", Org)
 	router.GET("/sessions", Sessions)

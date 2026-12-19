@@ -39,6 +39,7 @@ import {
   type Role,
 } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
+import { useWhileOpen } from '@/hooks/use-while-open'
 
 export function MembersPanel({ org }: { org: Organization }) {
   const { data: me } = useSuspenseQuery(meQuery)
@@ -244,13 +245,14 @@ function InviteForm({
   )
 }
 
-function InviteLinkDialog({ invite, onClose }: { invite: CreatedInvite | null; onClose: () => void }) {
+function InviteLinkDialog({ invite: current, onClose }: { invite: CreatedInvite | null; onClose: () => void }) {
+  const invite = useWhileOpen(current !== null, current)
   const [copied, setCopied] = useState(false)
   const link = invite ? inviteLink(invite.token) : ''
 
   return (
     <Dialog
-      open={invite !== null}
+      open={current !== null}
       onOpenChange={(open) => {
         if (!open) {
           setCopied(false)

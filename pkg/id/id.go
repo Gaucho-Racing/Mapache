@@ -13,6 +13,7 @@ const (
 	AuthEvent    Prefix = "aev"
 	AccessToken  Prefix = "mpat"
 	RefreshToken Prefix = "mprt"
+	APIKey       Prefix = "mpk"
 	Session      Prefix = "ses"
 	Organization Prefix = "org"
 	Invite       Prefix = "inv"

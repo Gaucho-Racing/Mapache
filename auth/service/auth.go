@@ -212,7 +212,7 @@ type issuedSession struct {
 // Refresh tokens are "<token id>.<secret>". Only a SHA-256 of the secret is
 // stored; it is 256 random bits, so a slow hash adds nothing.
 func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityType) (*issuedSession, error) {
-	access, jti, err := IssueAccessToken(session.EntityID, entityType, session.ID)
+	access, jti, err := IssueAccessToken(session.EntityID, entityType, session.ID, "")
 	if err != nil {
 		return nil, err
 	}

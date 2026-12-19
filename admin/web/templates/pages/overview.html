@@ -1,8 +1,9 @@
 {{define "content"}}
 <h1>Overview</h1>
 <div class="stats">
-  <a class="stat" href="{{base}}/entities"><span class="label">Users</span><span class="value">{{.Overview.Users}}</span></a>
-  <a class="stat" href="{{base}}/entities"><span class="label">Service accounts</span><span class="value">{{.Overview.ServiceAccounts}}</span></a>
+  <a class="stat" href="{{base}}/entities?type=user"><span class="label">Users</span><span class="value">{{.Overview.Users}}</span></a>
+  <a class="stat" href="{{base}}/entities?type=service_account"><span class="label">Service accounts</span><span class="value">{{.Overview.ServiceAccounts}}</span></a>
+  <a class="stat" href="{{base}}/entities?type=device"><span class="label">Devices</span><span class="value">{{.Overview.Devices}}</span></a>
   <a class="stat" href="{{base}}/orgs"><span class="label">Organizations</span><span class="value">{{.Overview.Organizations}}</span></a>
   <div class="stat"><span class="label">Disabled</span><span class="value">{{.Overview.Disabled}}</span></div>
   <a class="stat" href="{{base}}/sessions?status=active"><span class="label">Active sessions</span><span class="value">{{.Overview.ActiveSessions}}</span></a>

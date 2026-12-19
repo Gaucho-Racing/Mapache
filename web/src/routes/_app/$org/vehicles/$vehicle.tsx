@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { DevicesPanel } from '@/components/app/devices-panel'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { VehicleDialog } from '@/components/app/vehicle-dialog'
@@ -134,6 +135,8 @@ function VehicleDetails() {
             </Panel>
           )}
         </div>
+
+        <DevicesPanel org={org} vehicle={vehicle} manage={access.can('devices.manage')} />
       </div>
 
       <VehicleDialog

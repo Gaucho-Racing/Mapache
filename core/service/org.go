@@ -26,7 +26,7 @@ var defaultRoles = []struct {
 	{"Owner", "Full access to everything, including deleting the organization", true, nil},
 	{"Admin", "Manage the organization, its roles and its members", false, []permission.Permission{
 		permission.OrgUpdate, permission.RolesManage, permission.MembersManage, permission.MembersInvite,
-		permission.VehiclesManage,
+		permission.VehiclesManage, permission.DevicesManage,
 	}},
 	{"Member", "Access to the organization's data", false, nil},
 }
@@ -155,10 +155,22 @@ func DeleteOrg(actor Actor, orgID string) error {
 	if _, err := requirePermission(database.DB, orgID, actor, permission.OrgDelete); err != nil {
 		return err
 	}
-	if err := database.DB.Exec(`DELETE FROM core.organizations WHERE id = ?`, orgID).Error; err != nil {
-		return fmt.Errorf("delete organization: %w", err)
-	}
-	return nil
+	// Device entities live in auth and outlast the organization, so shut them
+	// off before their device rows cascade away.
+	return database.DB.Transaction(func(tx *gorm.DB) error {
+		devices := `SELECT entity_id FROM core.devices WHERE org_id = ?`
+		if err := tx.Exec(`UPDATE auth.api_keys SET revoked_at = now(), revoked_by = ? WHERE revoked_at IS NULL AND entity_id IN (`+devices+`)`,
+			actor.ID, orgID).Error; err != nil {
+			return fmt.Errorf("revoke device keys: %w", err)
+		}
+		if err := tx.Exec(`UPDATE auth.entities SET disabled_at = now() WHERE disabled_at IS NULL AND id IN (`+devices+`)`, orgID).Error; err != nil {
+			return fmt.Errorf("disable devices: %w", err)
+		}
+		if err := tx.Exec(`DELETE FROM core.organizations WHERE id = ?`, orgID).Error; err != nil {
+			return fmt.Errorf("delete organization: %w", err)
+		}
+		return nil
+	})
 }
 
 func getOrg(orgID string) (*model.Organization, error) {

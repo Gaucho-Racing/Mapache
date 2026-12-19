@@ -7,6 +7,7 @@ type EntityType string
 const (
 	EntityTypeUser           EntityType = "user"
 	EntityTypeServiceAccount EntityType = "service_account"
+	EntityTypeDevice         EntityType = "device"
 )
 
 type Entity struct {

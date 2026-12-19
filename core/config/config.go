@@ -35,8 +35,11 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
 
+// DeviceEmailDomain gives device entities a synthetic email on the issuer's host.
+var DeviceEmailDomain string
+
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 func IsProduction() bool {
 	return Env == "PROD"

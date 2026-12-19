@@ -36,7 +36,7 @@ var SigningKey = os.Getenv("AUTH_SIGNING_KEY")
 var Issuer = os.Getenv("AUTH_ISSUER")
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 2
+const SchemaVersion = 5
 
 func IsProduction() bool {
 	return Env == "PROD"

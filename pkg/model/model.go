@@ -9,6 +9,7 @@ func All() []any {
 		&AuthEvent{},
 		&Session{},
 		&RefreshToken{},
+		&APIKey{},
 		&User{},
 		&Organization{},
 		&Role{},
@@ -18,5 +19,7 @@ func All() []any {
 		&Invite{},
 		&InviteRole{},
 		&Vehicle{},
+		&Device{},
+		&DeviceVehicle{},
 	}
 }

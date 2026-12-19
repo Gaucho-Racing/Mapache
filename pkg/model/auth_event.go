@@ -13,7 +13,10 @@ const (
 
 type AuthMethod string
 
-const AuthMethodPassword AuthMethod = "password"
+const (
+	AuthMethodPassword AuthMethod = "password"
+	AuthMethodAPIKey   AuthMethod = "api_key"
+)
 
 type RevokeReason string
 

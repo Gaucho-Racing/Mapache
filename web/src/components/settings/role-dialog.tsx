@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { useAccess } from '@/hooks/use-org'
 import { catalogQuery, useCreateRole, useUpdateRole, type Role } from '@/lib/core'
+import { useWhileOpen } from '@/hooks/use-while-open'
 
 type RoleDialogProps = {
   orgID: string
@@ -23,10 +24,11 @@ type RoleDialogProps = {
 }
 
 export function RoleDialog(props: RoleDialogProps) {
+  const role = useWhileOpen(props.open, props.role)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {props.open && <RoleForm key={props.role?.id ?? 'new'} {...props} />}
+        <RoleForm key={role?.id ?? 'new'} {...props} role={role} />
       </DialogContent>
     </Dialog>
   )

@@ -35,7 +35,7 @@ function AcceptInvite() {
         footer={
           <>
             New to Mapache?{' '}
-            <Link to="/register" search={back} className="font-medium text-foreground hover:underline">
+            <Link to="/register" search={back} className="font-medium text-hud underline-offset-4 hover:underline">
               Create an account
             </Link>
           </>
