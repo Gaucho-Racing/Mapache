@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 
@@ -22,6 +23,12 @@ func Verify() {
 		Issuer = authtoken.DevIssuer
 		slog.Info("AUTH_ISSUER is not set, defaulting to " + Issuer)
 	}
+	issuer, err := url.Parse(Issuer)
+	if err != nil || issuer.Hostname() == "" {
+		slog.Error("AUTH_ISSUER must be a URL with a host", "issuer", Issuer)
+		os.Exit(1)
+	}
+	DeviceEmailDomain = "devices." + issuer.Hostname()
 	if Port == "" {
 		Port = "8082"
 		slog.Info("PORT is not set, defaulting to " + Port)

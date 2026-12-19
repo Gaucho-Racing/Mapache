@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/gaucho-racing/mapache/core/config"
 	"github.com/gaucho-racing/mapache/core/database"
 	"github.com/gaucho-racing/mapache/pkg/apikey"
 	"github.com/gaucho-racing/mapache/pkg/id"
@@ -79,7 +80,7 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 	}
 	entityID := id.New(id.Entity)
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		entity := model.Entity{ID: entityID, Type: model.EntityTypeDevice, Email: entityID + "@devices.mapache.racing"}
+		entity := model.Entity{ID: entityID, Type: model.EntityTypeDevice, Email: entityID + "@" + config.DeviceEmailDomain}
 		if err := tx.Create(&entity).Error; err != nil {
 			return fmt.Errorf("create device entity: %w", err)
 		}

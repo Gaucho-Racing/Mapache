@@ -94,6 +94,13 @@ func TestDeviceConnectsToVehicles(t *testing.T) {
 	if !strings.HasPrefix(d.ID, "ent_") || d.OrgID != o.ID || d.Name != "Pit phone" || d.Kind != "custom" || !is(d.CreatedBy, owner.ID) || len(d.Connections) != 0 {
 		t.Errorf("created device = %+v", d)
 	}
+	var email string
+	if err := db.QueryRow(`SELECT email FROM auth.entities WHERE id = $1`, d.ID).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if email != d.ID+"@devices.mapache-development.racing" {
+		t.Errorf("device email = %q", email)
+	}
 
 	c26 := connect(t, o, gr26, d, owner)
 	c25 := connect(t, o, gr25, d, owner)
