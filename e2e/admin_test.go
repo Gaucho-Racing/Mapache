@@ -242,3 +242,38 @@ func TestAdminOrganizationPages(t *testing.T) {
 	}
 	call(t, http.MethodGet, "/admin/orgs/org_missing", nil, "").expect(t, http.StatusNotFound)
 }
+
+func TestAdminDevices(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	v := createVehicle(t, o, owner, "GR26", "gr26")
+	d := createDevice(t, o, owner, "Admin logger")
+	c := connect(t, o, v, d, owner)
+	deviceToken(t, c.APIKey)
+
+	pages := []struct {
+		path string
+		want string
+	}{
+		{"/admin/", "Devices"},
+		{"/admin/entities?type=device&q=" + url.QueryEscape("Admin logger"), d.ID},
+		{"/admin/entities/" + d.ID, "Admin logger"},
+		{"/admin/entities/" + d.ID, c.Connection.Key.ID},
+		{"/admin/entities/" + d.ID, o.Name},
+		{"/admin/orgs/" + o.ID, d.ID},
+	}
+	for _, p := range pages {
+		r := call(t, http.MethodGet, p.path, nil, "").expect(t, http.StatusOK)
+		if !strings.Contains(string(r.Body), p.want) {
+			t.Errorf("%s does not mention %q", p.path, p.want)
+		}
+	}
+	if r := call(t, http.MethodGet, "/admin/entities?type=user&q="+url.QueryEscape("Admin logger"), nil, ""); strings.Contains(string(r.Body), d.ID) {
+		t.Error("type filter let a device through")
+	}
+
+	postForm(t, "/admin/entities/"+d.ID+"/keys/"+c.Connection.Key.ID+"/revoke", nil).expect(t, http.StatusSeeOther)
+	exchange(t, c.APIKey).expect(t, http.StatusUnauthorized)
+	postForm(t, "/admin/entities/"+d.ID+"/keys/"+c.Connection.Key.ID+"/revoke", nil).expect(t, http.StatusNotFound)
+	postForm(t, "/admin/entities/"+owner.ID+"/keys/"+c.Connection.Key.ID+"/revoke", nil).expect(t, http.StatusNotFound)
+}

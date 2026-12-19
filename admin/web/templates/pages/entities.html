@@ -1,24 +1,28 @@
 {{define "content"}}
 <h1>Entities</h1>
 <form class="filters" method="get">
-  <input type="search" name="q" value="{{.Query}}" placeholder="Search by ID, email or name" autofocus>
+  <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Search by ID, email or name" autofocus>
+  <select name="type">
+    <option value="">Any type</option>
+    {{range .Types}}<option value="{{.}}"{{if eq . $.Filter.Type}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
   <button type="submit">Search</button>
-  {{if .Query}}<a href="{{base}}/entities">Clear</a>{{end}}
+  {{if or .Filter.Query .Filter.Type}}<a href="{{base}}/entities">Clear</a>{{end}}
 </form>
 {{if .Entities}}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>ID</th><th>Type</th><th>Email</th><th>Name</th><th class="num">Orgs</th><th>Status</th><th>Active sessions</th><th>Last login</th><th>Created</th></tr></thead>
+  <thead><tr><th>ID</th><th>Type</th><th>Email</th><th>Name</th><th class="num">Orgs</th><th>Status</th><th>Active</th><th>Last login</th><th>Created</th></tr></thead>
   <tbody>
   {{range .Entities}}
     <tr>
       <td>{{template "entityLink" .ID}}</td>
       <td>{{.Type}}</td>
       <td>{{with .Email}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
-      <td>{{template "personName" .}}</td>
+      <td>{{if .DeviceName}}{{.DeviceName}} <span class="muted">· {{.DeviceKind}}</span>{{else}}{{template "personName" .}}{{end}}</td>
       <td class="num">{{.Orgs}}</td>
       <td>{{if .DisabledAt}}<span class="badge badge-revoked">disabled</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</td>
-      <td>{{.ActiveSessions}}</td>
+      <td>{{if eq .Type "user"}}{{.ActiveSessions}} {{if eq .ActiveSessions 1}}session{{else}}sessions{{end}}{{else}}{{.ActiveKeys}} {{if eq .ActiveKeys 1}}key{{else}}keys{{end}}{{end}}</td>
       <td>{{with .LastLoginAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
       <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
     </tr>
@@ -28,6 +32,6 @@
 </div>
 {{template "pager" .}}
 {{else}}
-<p class="empty">No entities{{if .Query}} match “{{.Query}}”{{end}}.</p>
+<p class="empty">No entities{{if or .Filter.Query .Filter.Type}} match these filters{{end}}.</p>
 {{end}}
 {{end}}

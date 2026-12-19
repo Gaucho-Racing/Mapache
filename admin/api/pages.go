@@ -27,16 +27,16 @@ func Overview(c *gin.Context) {
 }
 
 func Entities(c *gin.Context) {
-	query := strings.TrimSpace(c.Query("q"))
+	filter := service.EntityFilter{Query: strings.TrimSpace(c.Query("q")), Type: c.Query("type")}
 	page := pageNumber(c)
-	entities, more, err := service.ListEntities(c.Request.Context(), query, page)
+	entities, more, err := service.ListEntities(c.Request.Context(), filter, page)
 	if err != nil {
 		renderError(c, err)
 		return
 	}
 	prev, next := pagerURLs(c, page, more)
 	render(c, http.StatusOK, "entities", gin.H{
-		"Title": "Entities", "Nav": "entities", "Query": query, "Entities": entities, "PrevURL": prev, "NextURL": next,
+		"Title": "Entities", "Nav": "entities", "Filter": filter, "Types": service.EntityTypes, "Entities": entities, "PrevURL": prev, "NextURL": next,
 	})
 }
 
@@ -63,8 +63,19 @@ func Entity(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	device, err := service.GetDevice(ctx, entityID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	keys, err := service.ListAPIKeys(ctx, entityID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	render(c, http.StatusOK, "entity", gin.H{
 		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Sessions": sessions, "Events": events, "Orgs": orgs,
+		"Device": device, "Keys": keys,
 	})
 }
 
@@ -110,9 +121,14 @@ func Org(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	devices, err := service.ListOrgDevices(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	render(c, http.StatusOK, "org", gin.H{
 		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites,
-		"Vehicles": vehicles,
+		"Vehicles": vehicles, "Devices": devices,
 	})
 }
 
@@ -123,6 +139,15 @@ func EnableEntity(c *gin.Context) { setDisabled(c, false) }
 func setDisabled(c *gin.Context, disabled bool) {
 	entityID := c.Param("entityID")
 	if err := service.SetDisabled(c.Request.Context(), entityID, disabled, c.ClientIP(), c.Request.UserAgent()); err != nil {
+		renderError(c, err)
+		return
+	}
+	c.Redirect(http.StatusSeeOther, link("/entities/"+entityID))
+}
+
+func RevokeAPIKey(c *gin.Context) {
+	entityID := c.Param("entityID")
+	if err := service.RevokeAPIKey(c.Request.Context(), entityID, c.Param("keyID")); err != nil {
 		renderError(c, err)
 		return
 	}
