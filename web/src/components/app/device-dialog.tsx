@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { DeviceKindIcon } from '@/components/app/device-kind'
@@ -33,7 +33,7 @@ export function DeviceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-hidden sm:max-w-md">
+      <DialogContent className={cn('overflow-hidden', device ? 'sm:max-w-md' : 'sm:max-w-2xl')}>
         {open &&
           (device ? (
             <RenameForm orgID={orgID} device={device} onDone={() => onOpenChange(false)} />
@@ -84,7 +84,7 @@ function AddDevice({ orgID, onDone }: { orgID: string; onDone: () => void }) {
         <DialogTitle>Add device</DialogTitle>
         <DialogDescription>What will upload data to Mapache?</DialogDescription>
       </DialogHeader>
-      <div className="space-y-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         {(Object.keys(deviceKinds) as DeviceKind[]).map((kind) => {
           const { label, description } = deviceKinds[kind]
           const soon = comingSoon.includes(kind)
@@ -96,17 +96,18 @@ function AddDevice({ orgID, onDone }: { orgID: string; onDone: () => void }) {
                 if (soon) toast(`${label} is coming soon`, { description: 'Add a custom device for now.' })
                 else setStep('custom')
               }}
-              className="flex w-full items-center gap-3 rounded-lg border bg-panel px-3 py-3 text-left transition-colors outline-none hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-hud"
+              className="group relative flex flex-col items-start gap-3 rounded-xl border bg-panel p-4 text-left transition-colors outline-none hover:border-foreground/20 hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-hud"
             >
-              <DeviceKindIcon kind={kind} className="size-9" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  {label}
-                  {soon && <Badge variant="outline">Coming soon</Badge>}
-                </div>
+              <DeviceKindIcon kind={kind} className="size-10 group-hover:text-foreground" />
+              {soon && (
+                <Badge variant="outline" className="absolute top-4 right-4">
+                  Coming soon
+                </Badge>
+              )}
+              <div className="space-y-1">
+                <div className="text-sm font-medium">{label}</div>
                 <div className="text-xs text-muted-foreground">{description}</div>
               </div>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </button>
           )
         })}
