@@ -93,7 +93,7 @@ function AddDevice({
             </Button>
             <DialogTitle>Custom device</DialogTitle>
           </div>
-          <DialogDescription>Any third-party device that sends telemetry.</DialogDescription>
+          <DialogDescription>Choose a recognizable name for this device.</DialogDescription>
         </DialogHeader>
         <CreateForm orgID={orgID} kind="custom" onDone={onDone} />
       </div>
