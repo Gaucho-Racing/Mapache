@@ -201,3 +201,52 @@ func UnarchiveVehicle(c *gin.Context) {
 	vehicle, err := service.UnarchiveVehicle(actor(c), c.Param("org"), c.Param("vehicle"))
 	respond(c, http.StatusOK, vehicle, err)
 }
+
+func ListDevices(c *gin.Context) {
+	devices, err := service.ListDevices(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, devices, err)
+}
+
+func CreateDevice(c *gin.Context) {
+	var in service.DeviceInput
+	if !bind(c, &in) {
+		return
+	}
+	created, err := service.CreateDevice(actor(c), c.Param("org"), c.Param("vehicle"), in)
+	c.Header("Cache-Control", "no-store")
+	respond(c, http.StatusCreated, created, err)
+}
+
+func UpdateDevice(c *gin.Context) {
+	var in service.DeviceInput
+	if !bind(c, &in) {
+		return
+	}
+	device, err := service.UpdateDevice(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"), in)
+	respond(c, http.StatusOK, device, err)
+}
+
+func DisableDevice(c *gin.Context) {
+	device, err := service.SetDeviceDisabled(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"), true)
+	respond(c, http.StatusOK, device, err)
+}
+
+func EnableDevice(c *gin.Context) {
+	device, err := service.SetDeviceDisabled(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"), false)
+	respond(c, http.StatusOK, device, err)
+}
+
+func CreateDeviceKey(c *gin.Context) {
+	var in service.KeyInput
+	if c.Request.ContentLength != 0 && !bind(c, &in) {
+		return
+	}
+	key, err := service.CreateDeviceKey(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"), in)
+	c.Header("Cache-Control", "no-store")
+	respond(c, http.StatusCreated, key, err)
+}
+
+func RevokeDeviceKey(c *gin.Context) {
+	device, err := service.RevokeDeviceKey(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"), c.Param("key"))
+	respond(c, http.StatusOK, device, err)
+}

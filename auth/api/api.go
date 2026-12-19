@@ -47,6 +47,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/auth/login", Login)
 	router.POST("/auth/refresh", Refresh)
 	router.POST("/auth/logout", Logout)
+	router.POST("/auth/token", Token)
 	router.PUT("/auth/password", ChangePassword)
 	router.GET(authtoken.JWKSPath, JWKS)
 }

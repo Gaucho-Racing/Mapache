@@ -50,6 +50,31 @@ func Logout(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+type tokenRequest struct {
+	APIKey string `json:"api_key" binding:"required"`
+}
+
+// Token exchanges a device or service account's API key for an access token.
+func Token(c *gin.Context) {
+	var req tokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "api_key is required"})
+		return
+	}
+	token, err := service.ExchangeAPIKey(req.APIKey, c.ClientIP(), c.Request.UserAgent())
+	switch {
+	case errors.Is(err, service.ErrInvalidAPIKey):
+		c.JSON(http.StatusUnauthorized, gin.H{"message": err.Error()})
+	case errors.Is(err, service.ErrDisabled):
+		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
+	case err != nil:
+		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+	default:
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, token)
+	}
+}
+
 func JWKS(c *gin.Context) {
 	c.Header("Cache-Control", "public, max-age=300")
 	c.JSON(http.StatusOK, service.JWKS())

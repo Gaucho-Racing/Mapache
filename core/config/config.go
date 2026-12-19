@@ -36,7 +36,7 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 var Issuer = os.Getenv("AUTH_ISSUER")
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 func IsProduction() bool {
 	return Env == "PROD"

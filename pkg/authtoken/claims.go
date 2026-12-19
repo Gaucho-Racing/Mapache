@@ -12,7 +12,7 @@ var ErrWrongTokenType = errors.New("token is not an access token")
 
 type Claims struct {
 	EntityType model.EntityType `json:"type"`
-	SessionID  string           `json:"sid"`
+	SessionID  string           `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 

@@ -157,7 +157,7 @@ func TestAdminMigrations(t *testing.T) {
 
 	plan("action=up-to&version=999").expect(t, http.StatusBadRequest)
 	plan("action=sideways").expect(t, http.StatusBadRequest)
-	if page := string(plan("action=up-to&version="+strconv.FormatInt(latest, 10)).expect(t, http.StatusOK).Body); !strings.Contains(page, "CREATE TABLE auth.sessions") {
+	if page := string(plan("action=up-to&version="+strconv.FormatInt(latest, 10)).expect(t, http.StatusOK).Body); !strings.Contains(page, "CREATE TABLE auth.api_keys") {
 		t.Error("up-to plan does not preview the up SQL")
 	}
 	run("up-to", latest, behind).expect(t, http.StatusOK)
