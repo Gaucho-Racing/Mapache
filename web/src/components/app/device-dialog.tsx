@@ -93,10 +93,7 @@ function AddDevice({
             </Button>
             <DialogTitle>Custom device</DialogTitle>
           </div>
-          <DialogDescription>
-            Name it after the hardware so your team can tell devices apart. You'll get an upload key when you connect it
-            to a vehicle.
-          </DialogDescription>
+          <DialogDescription>Any third-party device that sends telemetry.</DialogDescription>
         </DialogHeader>
         <CreateForm orgID={orgID} kind="custom" onDone={onDone} />
       </div>
