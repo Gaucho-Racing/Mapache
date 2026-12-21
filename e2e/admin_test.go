@@ -285,18 +285,18 @@ func TestAdminRateLimits(t *testing.T) {
 	orgPage := "/admin/orgs/" + o.ID
 
 	page := string(call(t, http.MethodGet, orgPage, nil, "").expect(t, http.StatusOK).Body)
-	if !strings.Contains(page, "ingest.http.org.readings") || !strings.Contains(page, "100,000,000") {
+	if !strings.Contains(page, "ingest.http.org.signal_count") || !strings.Contains(page, "100,000,000") {
 		t.Error("org page does not list the rate limits with their defaults")
 	}
 
-	setRateLimit(t, o, "ingest.http.key.readings", 5_000_000, 9_000_000)
+	setRateLimit(t, o, "ingest.http.key.signal_count", 5_000_000, 9_000_000)
 	postForm(t, orgPage+"/rate-limits/ingest.http.key.concurrent_uploads", url.Values{"burst": {"4"}}).expect(t, http.StatusSeeOther)
 	page = string(call(t, http.MethodGet, orgPage, nil, "").expect(t, http.StatusOK).Body)
 	if !strings.Contains(page, "5,000,000") || !strings.Contains(page, "9,000,000") || strings.Count(page, ">override<") != 2 {
 		t.Error("org page does not show the overrides")
 	}
 	registry := string(call(t, http.MethodGet, "/admin/rate-limits", nil, "").expect(t, http.StatusOK).Body)
-	if !strings.Contains(registry, o.ID) || !strings.Contains(registry, "ingest.http.key.requests") {
+	if !strings.Contains(registry, o.ID) || !strings.Contains(registry, "ingest.http.key.request_count") {
 		t.Error("registry page does not list the catalog and the override")
 	}
 
@@ -309,14 +309,75 @@ func TestAdminRateLimits(t *testing.T) {
 		t.Errorf("concurrency override = %v/%d", perMinute, burst)
 	}
 
-	postForm(t, orgPage+"/rate-limits/ingest.http.key.readings", url.Values{"per_minute": {"0"}, "burst": {"10"}}).expect(t, http.StatusBadRequest)
-	postForm(t, orgPage+"/rate-limits/ingest.http.key.readings", url.Values{"per_minute": {"lots"}, "burst": {"10"}}).expect(t, http.StatusBadRequest)
+	postForm(t, orgPage+"/rate-limits/ingest.http.key.signal_count", url.Values{"per_minute": {"0"}, "burst": {"10"}}).expect(t, http.StatusBadRequest)
+	postForm(t, orgPage+"/rate-limits/ingest.http.key.signal_count", url.Values{"per_minute": {"lots"}, "burst": {"10"}}).expect(t, http.StatusBadRequest)
 	postForm(t, orgPage+"/rate-limits/ingest.nope", url.Values{"burst": {"10"}}).expect(t, http.StatusNotFound)
-	postForm(t, "/admin/orgs/org_missing/rate-limits/ingest.http.key.readings", url.Values{"per_minute": {"1"}, "burst": {"1"}}).expect(t, http.StatusNotFound)
+	postForm(t, "/admin/orgs/org_missing/rate-limits/ingest.http.key.signal_count", url.Values{"per_minute": {"1"}, "burst": {"1"}}).expect(t, http.StatusNotFound)
 
-	postForm(t, orgPage+"/rate-limits/ingest.http.key.readings/reset", nil).expect(t, http.StatusSeeOther)
+	postForm(t, orgPage+"/rate-limits/ingest.http.key.signal_count/reset", nil).expect(t, http.StatusSeeOther)
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM core.org_rate_limits WHERE org_id = $1`, o.ID).Scan(&n); err != nil || n != 1 {
+		t.Errorf("overrides after reset = %d, %v", n, err)
+	}
+}
+
+func TestAdminRateLimitUsage(t *testing.T) {
+	o, _, d, c, _ := connectedDevice(t)
+	setRateLimit(t, o, "ingest.http.org.signal_count", 1, 1000)
+	setRateLimit(t, o, "ingest.http.key.signal_count", 1, 2000)
+	orgPage := "/admin/orgs/" + o.ID
+
+	page := string(call(t, http.MethodGet, orgPage, nil, "").expect(t, http.StatusOK).Body)
+	if !strings.Contains(page, "0 of 1,000") || strings.Contains(page, "Keys in use") {
+		t.Error("org page shows usage before any upload")
+	}
+
+	uploadOK(t, c.APIKey, readings(400, "x"))
+	page = string(call(t, http.MethodGet, orgPage, nil, "").expect(t, http.StatusOK).Body)
+	for _, want := range []string{"400 of 1,000", "400 of 2,000", "Keys in use", d.Name, "busiest: " + d.Name} {
+		if !strings.Contains(page, want) {
+			t.Errorf("org page is missing %q", want)
+		}
+	}
+}
+
+func TestAdminAddRateLimitOverride(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+
+	r := postForm(t, "/admin/rate-limits/overrides", url.Values{
+		"org": {o.Slug}, "limit": {"ingest.http.key.request_count"}, "per_minute": {"12"}, "burst": {"3"},
+	}).expect(t, http.StatusSeeOther)
+	if loc := r.Header.Get("Location"); loc != "/admin/orgs/"+o.ID+"#rate-limits" {
+		t.Errorf("redirect = %q", loc)
+	}
+	var perMinute, burst int64
+	if err := db.QueryRow(`SELECT per_minute, burst FROM core.org_rate_limits WHERE org_id = $1 AND limit_key = 'ingest.http.key.request_count'`, o.ID).Scan(&perMinute, &burst); err != nil {
+		t.Fatal(err)
+	}
+	if perMinute != 12 || burst != 3 {
+		t.Errorf("override = %d/%d", perMinute, burst)
+	}
+
+	postForm(t, "/admin/rate-limits/overrides", url.Values{"org": {o.ID}, "limit": {"ingest.http.key.concurrent_uploads"}, "burst": {"5"}}).expect(t, http.StatusSeeOther)
+	postForm(t, "/admin/rate-limits/overrides", url.Values{"org": {"no-such-org"}, "limit": {"ingest.http.key.request_count"}, "per_minute": {"1"}, "burst": {"1"}}).expect(t, http.StatusNotFound)
+	postForm(t, "/admin/rate-limits/overrides", url.Values{"org": {o.ID}, "limit": {"ingest.nope"}, "burst": {"1"}}).expect(t, http.StatusNotFound)
+
+	registry := string(call(t, http.MethodGet, "/admin/rate-limits", nil, "").expect(t, http.StatusOK).Body)
+	if !strings.Contains(registry, o.Slug) {
+		t.Error("registry page does not offer the org in the override form")
+	}
+
+	r = postForm(t, "/admin/orgs/"+o.ID+"/rate-limits/ingest.http.key.request_count/reset?return=/admin/rate-limits", nil).expect(t, http.StatusSeeOther)
+	if loc := r.Header.Get("Location"); loc != "/admin/rate-limits" {
+		t.Errorf("reset redirect = %q", loc)
+	}
+	r = postForm(t, "/admin/orgs/"+o.ID+"/rate-limits/ingest.http.key.concurrent_uploads/reset?return=//evil.example", nil).expect(t, http.StatusSeeOther)
+	if loc := r.Header.Get("Location"); loc != "/admin/orgs/"+o.ID+"#rate-limits" {
+		t.Errorf("reset redirect to another host = %q", loc)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM core.org_rate_limits WHERE org_id = $1`, o.ID).Scan(&n); err != nil || n != 0 {
 		t.Errorf("overrides after reset = %d, %v", n, err)
 	}
 }

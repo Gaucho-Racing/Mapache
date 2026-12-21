@@ -6,6 +6,7 @@ package ratelimit
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 type Scope string
@@ -44,21 +45,21 @@ type Limit struct {
 // Limit keys are namespaced by service and path, so realtime ingest over MQTT
 // can get limits of its own.
 const (
-	IngestHTTPKeyRequests          = "ingest.http.key.requests"
-	IngestHTTPKeyReadings          = "ingest.http.key.readings"
+	IngestHTTPKeyRequestCount      = "ingest.http.key.request_count"
+	IngestHTTPKeySignalCount       = "ingest.http.key.signal_count"
 	IngestHTTPKeyConcurrentUploads = "ingest.http.key.concurrent_uploads"
-	IngestHTTPOrgReadings          = "ingest.http.org.readings"
+	IngestHTTPOrgSignalCount       = "ingest.http.org.signal_count"
 )
 
 var Catalog = []Limit{
 	{
-		Key: IngestHTTPKeyRequests, Name: "HTTP uploads per key", Scope: ScopeKey, Kind: KindRate, Unit: "uploads",
-		Description: "Signal upload requests one key may send.",
+		Key: IngestHTTPKeyRequestCount, Name: "HTTP requests per key", Scope: ScopeKey, Kind: KindRate, Unit: "requests",
+		Description: "Upload requests one key may send, however many signals each carries.",
 		Default:     Value{PerMinute: 30, Burst: 10},
 	},
 	{
-		Key: IngestHTTPKeyReadings, Name: "HTTP readings per key", Scope: ScopeKey, Kind: KindRate, Unit: "readings",
-		Description: "Readings one key may upload. An upload larger than the burst is refused outright.",
+		Key: IngestHTTPKeySignalCount, Name: "HTTP signals per key", Scope: ScopeKey, Kind: KindRate, Unit: "signals",
+		Description: "Signals one key may upload, counted across all its requests. An upload with more signals than the burst is refused outright.",
 		Default:     Value{PerMinute: 20_000_000, Burst: 40_000_000},
 	},
 	{
@@ -67,8 +68,8 @@ var Catalog = []Limit{
 		Default:     Value{Burst: 2},
 	},
 	{
-		Key: IngestHTTPOrgReadings, Name: "HTTP readings per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "readings",
-		Description: "Readings all of an organization's keys may upload over HTTP together.",
+		Key: IngestHTTPOrgSignalCount, Name: "HTTP signals per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "signals",
+		Description: "Signals all of an organization's keys may upload over HTTP together.",
 		Default:     Value{PerMinute: 100_000_000, Burst: 200_000_000},
 	},
 }
@@ -119,4 +120,29 @@ func Effective(overrides map[string]Value) map[string]Value {
 		}
 	}
 	return out
+}
+
+// StaleSlot is how long a concurrency slot survives a service instance that
+// died before releasing it.
+const StaleSlot = 30 * time.Minute
+
+// StateKey is where a limit's state lives in Valkey. It hashes on the
+// organization, so every bucket one operation touches lands in the same slot
+// if Valkey is ever clustered.
+func StateKey(l Limit, orgID, keyID string) string {
+	k := "ratelimit:{" + orgID + "}:" + l.Key
+	if l.Scope == ScopeKey {
+		k += ":" + keyID
+	}
+	return k
+}
+
+// Level is how many tokens a bucket holds at now (Unix milliseconds), given
+// the state ingest last stored. A bucket with no state is full.
+func Level(v Value, tokens float64, updatedMs, nowMs int64, hasState bool) float64 {
+	if !hasState {
+		return float64(v.Burst)
+	}
+	refill := float64(max(0, nowMs-updatedMs)) * float64(v.PerMinute) / 60000
+	return min(float64(v.Burst), tokens+refill)
 }

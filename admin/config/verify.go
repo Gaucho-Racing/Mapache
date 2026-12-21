@@ -39,4 +39,7 @@ func Verify() {
 	if ClickHouseURL == "" {
 		slog.Info("CLICKHOUSE_URL is not set, ClickHouse pages are disabled")
 	}
+	if ValkeyURL == "" {
+		slog.Info("VALKEY_URL is not set, rate limit usage is hidden")
+	}
 }

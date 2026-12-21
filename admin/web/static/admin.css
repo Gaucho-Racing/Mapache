@@ -214,3 +214,10 @@ pre.sql { white-space: pre-wrap; }
 .limit-desc { display: block; font-size: 12px; margin-top: 2px; }
 td.limit-name { white-space: normal; min-width: 260px; }
 td.limit-cell { width: 1%; }
+.bar-warn span { background: var(--amber); }
+.bar-full span { background: var(--red); }
+.usage-text { display: block; font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.usage-note { margin: 12px 0 0; }
+.usage-head { font-size: 14px; margin: 20px 0 8px; }
+.override-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.override-form input.limit-input { width: 150px; }

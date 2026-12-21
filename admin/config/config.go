@@ -27,6 +27,9 @@ var DatabaseURL = os.Getenv("DATABASE_URL")
 // ClickHouseURL is optional; without it the ClickHouse pages report it as not configured.
 var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
 
+// ValkeyURL is optional; without it rate limit usage is not shown.
+var ValkeyURL = os.Getenv("VALKEY_URL")
+
 // AuthServiceURL is where the token inspector fetches the auth service's JWKS.
 var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 

@@ -81,7 +81,7 @@ func UploadSignals(c *gin.Context) {
 		failDecode(c, err)
 		return
 	}
-	if err := limiter.TakeReadings(c.Request.Context(), uploader, batch.Len()); err != nil {
+	if err := limiter.TakeSignals(c.Request.Context(), uploader, batch.Len()); err != nil {
 		failLimit(c, err)
 		return
 	}
@@ -164,7 +164,7 @@ func failLimit(c *gin.Context, err error) {
 			status = http.StatusServiceUnavailable
 		}
 		fail(c, status, limit.Message)
-	case errors.Is(err, service.ErrTooManyReadings):
+	case errors.Is(err, service.ErrSignalsOverBurst):
 		fail(c, http.StatusRequestEntityTooLarge, err.Error())
 	default:
 		slog.Error("rate limit", "error", err)

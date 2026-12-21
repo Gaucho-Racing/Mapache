@@ -60,13 +60,14 @@
 <h2 id="rate-limits">Rate limits <a class="more" href="{{base}}/rate-limits">Registry →</a></h2>
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Limit</th><th>Default</th><th class="num">Per minute</th><th class="num">Burst / max at once</th><th></th></tr></thead>
+  <thead><tr><th>Limit</th><th>Default</th><th class="bar-col">In use</th><th class="num">Per minute</th><th class="num">Burst / max at once</th><th></th></tr></thead>
   <tbody>
   {{range .RateLimits}}
     {{$form := print "limit-" .Limit.Key}}
     <tr>
       <td class="limit-name">{{.Limit.Name}}{{if .Override}} <span class="badge badge-rotated">override</span>{{end}}<span class="limit-desc muted"><span class="mono">{{.Limit.Key}}</span> · {{.Limit.Description}}</span></td>
       <td class="mono muted">{{template "limitValue" (dict "Limit" .Limit "Value" .Limit.Default)}}</td>
+      <td class="bar-col">{{if and $.Usage.Configured (not $.Usage.Err)}}{{template "usage" (dict "Limit" .Limit "Usage" (index $.Usage.Limits .Limit.Key))}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td class="num">{{if eq .Limit.Kind "rate"}}<input class="limit-input mono" form="{{$form}}" name="per_minute" inputmode="numeric" value="{{num .Effective.PerMinute}}" aria-label="{{.Limit.Name}} per minute">{{else}}<span class="muted">—</span>{{end}}</td>
       <td class="num"><input class="limit-input mono" form="{{$form}}" name="burst" inputmode="numeric" value="{{num .Effective.Burst}}" aria-label="{{.Limit.Name}} {{.Limit.BurstLabel}}"></td>
       <td class="limit-cell">
@@ -80,6 +81,28 @@
   </tbody>
 </table>
 </div>
+{{if not .Usage.Configured}}
+<p class="muted usage-note">Set <span class="mono">VALKEY_URL</span> on admin to see how much of each limit is in use.</p>
+{{else if .Usage.Err}}
+<p class="verdict verdict-warn usage-note">Usage unavailable: {{.Usage.Err}}</p>
+{{else if .Usage.Keys}}
+<h3 class="usage-head">Keys in use <span class="muted">{{len .Usage.Keys}}</span></h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Device</th><th>Vehicle</th><th>Key</th>{{range .RateLimits}}{{if eq .Limit.Scope "key"}}<th class="bar-col">{{.Limit.Name}}</th>{{end}}{{end}}</tr></thead>
+  <tbody>
+  {{range $k := .Usage.Keys}}
+    <tr>
+      <td><a href="{{base}}/entities/{{$k.DeviceID}}">{{$k.DeviceName}}</a></td>
+      <td>{{$k.VehicleName}}</td>
+      <td class="mono muted">{{$k.KeyID}}</td>
+      {{range $.RateLimits}}{{if eq .Limit.Scope "key"}}<td class="bar-col">{{template "meter" (index $k.Limits .Limit.Key)}}</td>{{end}}{{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
 
 <h2>Members <span class="muted">{{len .Members}}</span></h2>
 {{if .Members}}
