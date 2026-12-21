@@ -115,10 +115,10 @@ func (l *Limiter) Begin(ctx context.Context, up *Uploader) (release func(), err 
 	}
 	releaseGlobal := func() { <-l.global }
 
-	slotKey := bucketKey(up, ratelimit.IngestKeyConcurrentUploads)
+	slotKey := bucketKey(up, ratelimit.IngestHTTPKeyConcurrentUploads)
 	slot := randomID()
 	acquired, err := acquireSlot.Exec(ctx, l.client, []string{slotKey}, []string{
-		strconv.FormatInt(up.Limits[ratelimit.IngestKeyConcurrentUploads].Burst, 10), slot, strconv.FormatInt(staleUpload.Milliseconds(), 10),
+		strconv.FormatInt(up.Limits[ratelimit.IngestHTTPKeyConcurrentUploads].Burst, 10), slot, strconv.FormatInt(staleUpload.Milliseconds(), 10),
 	}).AsInt64()
 	if err != nil {
 		slog.Warn("rate limiter unavailable, admitting upload", "error", err)
@@ -137,7 +137,7 @@ func (l *Limiter) Begin(ctx context.Context, up *Uploader) (release func(), err 
 		releaseGlobal()
 	}
 
-	if err := l.take(ctx, up, 1, "too many uploads for this key", ratelimit.IngestKeyRequests); err != nil {
+	if err := l.take(ctx, up, 1, "too many uploads for this key", ratelimit.IngestHTTPKeyRequests); err != nil {
 		releaseSlot()
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (l *Limiter) TakeReadings(ctx context.Context, up *Uploader, n int) error {
 	if n == 0 {
 		return nil
 	}
-	return l.take(ctx, up, int64(n), "too many readings uploaded", ratelimit.IngestKeyReadings, ratelimit.IngestOrgReadings)
+	return l.take(ctx, up, int64(n), "too many readings uploaded", ratelimit.IngestHTTPKeyReadings, ratelimit.IngestHTTPOrgReadings)
 }
 
 func (l *Limiter) take(ctx context.Context, up *Uploader, cost int64, message string, limits ...string) error {

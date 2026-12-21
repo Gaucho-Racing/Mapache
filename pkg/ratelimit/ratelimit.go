@@ -41,32 +41,34 @@ type Limit struct {
 	Default     Value
 }
 
+// Limit keys are namespaced by service and path, so realtime ingest over MQTT
+// can get limits of its own.
 const (
-	IngestKeyRequests          = "ingest.key.requests"
-	IngestKeyReadings          = "ingest.key.readings"
-	IngestKeyConcurrentUploads = "ingest.key.concurrent_uploads"
-	IngestOrgReadings          = "ingest.org.readings"
+	IngestHTTPKeyRequests          = "ingest.http.key.requests"
+	IngestHTTPKeyReadings          = "ingest.http.key.readings"
+	IngestHTTPKeyConcurrentUploads = "ingest.http.key.concurrent_uploads"
+	IngestHTTPOrgReadings          = "ingest.http.org.readings"
 )
 
 var Catalog = []Limit{
 	{
-		Key: IngestKeyRequests, Name: "Uploads per key", Scope: ScopeKey, Kind: KindRate, Unit: "uploads",
+		Key: IngestHTTPKeyRequests, Name: "HTTP uploads per key", Scope: ScopeKey, Kind: KindRate, Unit: "uploads",
 		Description: "Signal upload requests one key may send.",
 		Default:     Value{PerMinute: 30, Burst: 10},
 	},
 	{
-		Key: IngestKeyReadings, Name: "Readings per key", Scope: ScopeKey, Kind: KindRate, Unit: "readings",
+		Key: IngestHTTPKeyReadings, Name: "HTTP readings per key", Scope: ScopeKey, Kind: KindRate, Unit: "readings",
 		Description: "Readings one key may upload. An upload larger than the burst is refused outright.",
 		Default:     Value{PerMinute: 20_000_000, Burst: 40_000_000},
 	},
 	{
-		Key: IngestKeyConcurrentUploads, Name: "Concurrent uploads per key", Scope: ScopeKey, Kind: KindConcurrency, Unit: "uploads",
+		Key: IngestHTTPKeyConcurrentUploads, Name: "Concurrent HTTP uploads per key", Scope: ScopeKey, Kind: KindConcurrency, Unit: "uploads",
 		Description: "Uploads one key may have in progress at the same time.",
 		Default:     Value{Burst: 2},
 	},
 	{
-		Key: IngestOrgReadings, Name: "Readings per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "readings",
-		Description: "Readings all of an organization's keys may upload together.",
+		Key: IngestHTTPOrgReadings, Name: "HTTP readings per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "readings",
+		Description: "Readings all of an organization's keys may upload over HTTP together.",
 		Default:     Value{PerMinute: 100_000_000, Burst: 200_000_000},
 	},
 }
