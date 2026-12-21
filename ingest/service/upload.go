@@ -198,30 +198,61 @@ func syntaxError(err error) error {
 	return err
 }
 
+// Part is one upload's readings and who they are attributed to.
+type Part struct {
+	Uploader *Uploader
+	UploadID string
+	Batch    *Batch
+}
+
 // Insert writes the batch in blocks. A failure partway leaves earlier blocks
 // written; that is safe because retrying the upload rewrites the same
 // (org, vehicle, name, ts) keys, which the table replaces rather than duplicates.
 func Insert(ctx context.Context, conn driver.Conn, up *Uploader, uploadID string, b *Batch, blockSize int) error {
-	for start := 0; start < b.Len(); start += blockSize {
-		end := min(start+blockSize, b.Len())
-		batch, err := conn.PrepareBatch(ctx,
-			"INSERT INTO signal (org_id, vehicle_id, name, ts, value, device_id, uploader_id, can_schema_id, upload_id)")
-		if err != nil {
-			return fmt.Errorf("prepare insert: %w", err)
+	return InsertParts(ctx, conn, []Part{{Uploader: up, UploadID: uploadID, Batch: b}}, blockSize)
+}
+
+// InsertParts writes several uploads together, so many small MQTT messages
+// become one ClickHouse insert.
+func InsertParts(ctx context.Context, conn driver.Conn, parts []Part, blockSize int) error {
+	var block driver.Batch
+	rows := 0
+	send := func() error {
+		if block == nil {
+			return nil
 		}
-		for i := start; i < end; i++ {
-			err := batch.Append(up.OrgID, up.VehicleID, b.names[b.name[i]], time.UnixMicro(b.ts[i]).UTC(), b.value[i],
-				up.DeviceID, up.EntityID, "", uploadID)
+		err := block.Send()
+		block, rows = nil, 0
+		if err != nil {
+			return fmt.Errorf("insert signals: %w", err)
+		}
+		return nil
+	}
+	for _, p := range parts {
+		up, b := p.Uploader, p.Batch
+		for i := 0; i < b.Len(); i++ {
+			if block == nil {
+				var err error
+				block, err = conn.PrepareBatch(ctx,
+					"INSERT INTO signal (org_id, vehicle_id, name, ts, value, device_id, uploader_id, can_schema_id, upload_id)")
+				if err != nil {
+					return fmt.Errorf("prepare insert: %w", err)
+				}
+			}
+			err := block.Append(up.OrgID, up.VehicleID, b.names[b.name[i]], time.UnixMicro(b.ts[i]).UTC(), b.value[i],
+				up.DeviceID, up.EntityID, "", p.UploadID)
 			if err != nil {
-				_ = batch.Abort()
-				return fmt.Errorf("append reading %d: %w", i, err)
+				_ = block.Abort()
+				return fmt.Errorf("append signal %d of %s: %w", i, p.UploadID, err)
+			}
+			if rows++; rows == blockSize {
+				if err := send(); err != nil {
+					return err
+				}
 			}
 		}
-		if err := batch.Send(); err != nil {
-			return fmt.Errorf("insert readings %d-%d: %w", start, end-1, err)
-		}
 	}
-	return nil
+	return send()
 }
 
 func NewUploadID() string {

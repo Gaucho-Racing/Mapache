@@ -48,6 +48,13 @@ func Verify() {
 		CacheTTL = ttl
 	}
 	positiveInt("INGEST_MAX_CONCURRENT_UPLOADS", &MaxConcurrentUploads)
+
+	if MQTTURL == "" {
+		slog.Info("INGEST_MQTT_URL is not set, MQTT ingest is off")
+	} else if len(MQTTPassword) < 16 {
+		slog.Error("INGEST_MQTT_PASSWORD must be at least 16 characters when INGEST_MQTT_URL is set")
+		os.Exit(1)
+	}
 }
 
 func serviceURL(name, value, fallback string) string {

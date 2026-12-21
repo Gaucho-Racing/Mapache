@@ -34,7 +34,20 @@ for path in /api/auth/ping /api/core/ping /api/ingest/ping /admin/ping /; do
   done
 done
 
+# Ingest subscribes only once EMQX can reach its auth hook, so this also means
+# devices can connect.
+for attempt in $(seq 1 60); do
+  "${compose[@]}" exec -T emqx emqx ctl subscriptions list 2>/dev/null | grep -q 'share/ingest/' && break
+  if [[ $attempt == 60 ]]; then
+    echo "timed out waiting for ingest's mqtt subscription" >&2
+    "${compose[@]}" logs --tail 50 ingest emqx
+    exit 1
+  fi
+  sleep 1
+done
+
 E2E_BASE_URL=$base_url \
 E2E_DATABASE_URL="postgres://mapache:mapache@localhost:15432/mapache?sslmode=disable" \
 E2E_CLICKHOUSE_URL="http://mapache:mapache@localhost:18123/?database=mapache" \
+E2E_MQTT_ADDR=localhost:11883 \
   go test -C e2e -count=1 "$@" ./...

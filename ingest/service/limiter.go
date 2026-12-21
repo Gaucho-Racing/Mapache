@@ -144,6 +144,18 @@ func (l *Limiter) TakeSignals(ctx context.Context, up *Uploader, n int) error {
 	return l.take(ctx, up, int64(n), "too many signals uploaded", ratelimit.IngestHTTPKeySignalCount, ratelimit.IngestHTTPOrgSignalCount)
 }
 
+// TakeMessage charges one MQTT message carrying n signals. Unlike HTTP there
+// is no way to ask the publisher to retry, so a refused message is dropped.
+func (l *Limiter) TakeMessage(ctx context.Context, up *Uploader, n int) error {
+	if err := l.take(ctx, up, 1, "too many messages published for this key", ratelimit.IngestMQTTKeyMessageCount); err != nil {
+		return err
+	}
+	if n == 0 {
+		return nil
+	}
+	return l.take(ctx, up, int64(n), "too many signals published", ratelimit.IngestMQTTKeySignalCount, ratelimit.IngestMQTTOrgSignalCount)
+}
+
 func (l *Limiter) take(ctx context.Context, up *Uploader, cost int64, message string, limits ...string) error {
 	keys := make([]string, len(limits))
 	args := []string{strconv.FormatInt(cost, 10)}

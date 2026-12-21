@@ -2,7 +2,10 @@ module github.com/gaucho-racing/mapache/e2e
 
 go 1.27.0
 
-require github.com/jackc/pgx/v5 v5.13.0
+require (
+	github.com/eclipse/paho.golang v0.24.0
+	github.com/jackc/pgx/v5 v5.13.0
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect

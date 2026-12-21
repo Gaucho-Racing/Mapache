@@ -42,6 +42,24 @@ var CoreServiceURL = os.Getenv("CORE_SERVICE_URL")
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
 
+// MQTTURL is EMQX's internal listener. Ingest consumes MQTT only when it is set.
+var MQTTURL = os.Getenv("INGEST_MQTT_URL")
+
+// MQTTPassword is what ingest's own subscriber presents to EMQX. Ingest also
+// answers EMQX's auth hook, so the secret never leaves ingest's own config.
+var MQTTPassword = os.Getenv("INGEST_MQTT_PASSWORD")
+
+const (
+	MQTTUsername       = "ingest"
+	MQTTShareGroup     = "ingest"
+	MQTTSessionExpiry  = 30
+	MQTTMaxSignals     = 100_000
+	MQTTFlushInterval  = 250 * time.Millisecond
+	MQTTFlushSignals   = 100_000
+	MQTTFlushMessages  = 5_000
+	MQTTReceiveMaximum = 10_000
+)
+
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
 const ClickHouseSchemaVersion = 1
 

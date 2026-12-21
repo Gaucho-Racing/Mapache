@@ -49,6 +49,9 @@ const (
 	IngestHTTPKeySignalCount       = "ingest.http.key.signal_count"
 	IngestHTTPKeyConcurrentUploads = "ingest.http.key.concurrent_uploads"
 	IngestHTTPOrgSignalCount       = "ingest.http.org.signal_count"
+	IngestMQTTKeyMessageCount      = "ingest.mqtt.key.message_count"
+	IngestMQTTKeySignalCount       = "ingest.mqtt.key.signal_count"
+	IngestMQTTOrgSignalCount       = "ingest.mqtt.org.signal_count"
 )
 
 var Catalog = []Limit{
@@ -71,6 +74,21 @@ var Catalog = []Limit{
 		Key: IngestHTTPOrgSignalCount, Name: "HTTP signals per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "signals",
 		Description: "Signals all of an organization's keys may upload over HTTP together.",
 		Default:     Value{PerMinute: 100_000_000, Burst: 200_000_000},
+	},
+	{
+		Key: IngestMQTTKeyMessageCount, Name: "MQTT messages per key", Scope: ScopeKey, Kind: KindRate, Unit: "messages",
+		Description: "Messages one key may publish, however many signals each carries.",
+		Default:     Value{PerMinute: 12_000, Burst: 2_000},
+	},
+	{
+		Key: IngestMQTTKeySignalCount, Name: "MQTT signals per key", Scope: ScopeKey, Kind: KindRate, Unit: "signals",
+		Description: "Signals one key may publish, counted across all its messages.",
+		Default:     Value{PerMinute: 6_000_000, Burst: 1_000_000},
+	},
+	{
+		Key: IngestMQTTOrgSignalCount, Name: "MQTT signals per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "signals",
+		Description: "Signals all of an organization's keys may publish over MQTT together.",
+		Default:     Value{PerMinute: 30_000_000, Burst: 5_000_000},
 	},
 }
 

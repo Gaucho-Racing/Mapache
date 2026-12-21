@@ -24,18 +24,20 @@ var (
 	ErrDevicesOnly       = errors.New("only devices can upload signals")
 	ErrDisabled          = errors.New("this device is disabled")
 	ErrArchived          = errors.New("this vehicle is archived")
+	ErrKeyRevoked        = errors.New("this key is revoked or expired")
 	ErrUnavailable       = errors.New("cannot verify credentials right now; retry later")
 )
 
 // Uploader is who an upload is attributed to, worked out from its credential
 // alone: nothing in the request body can change it.
 type Uploader struct {
-	KeyID     string
-	EntityID  string
-	OrgID     string
-	VehicleID string
-	DeviceID  string
-	Limits    map[string]ratelimit.Value
+	KeyID        string
+	EntityID     string
+	OrgID        string
+	VehicleID    string
+	DeviceID     string
+	KeyExpiresAt *time.Time
+	Limits       map[string]ratelimit.Value
 }
 
 type identity struct {
@@ -51,6 +53,8 @@ type connection struct {
 	DeviceID          string                     `json:"device_id"`
 	DeviceDisabledAt  *time.Time                 `json:"device_disabled_at"`
 	VehicleArchivedAt *time.Time                 `json:"vehicle_archived_at"`
+	KeyRevokedAt      *time.Time                 `json:"key_revoked_at"`
+	KeyExpiresAt      *time.Time                 `json:"key_expires_at"`
 	Limits            map[string]ratelimit.Value `json:"limits"`
 }
 
@@ -104,21 +108,35 @@ func (r *Resolver) Resolve(ctx context.Context, bearer string) (*Uploader, error
 	if id.EntityType != model.EntityTypeDevice || id.KeyID == "" {
 		return nil, ErrDevicesOnly
 	}
-	conn, err := r.connection(ctx, id.KeyID)
+	up, err := r.ResolveKeyID(ctx, id.KeyID)
+	if err != nil {
+		return nil, err
+	}
+	if up.EntityID != id.EntityID {
+		return nil, ErrNotConnected
+	}
+	return up, nil
+}
+
+// ResolveKeyID attributes a message by the key ID alone. It is only for
+// callers that already proved the key, such as EMQX authenticating a client
+// and then allowing it to publish only to that key's topic.
+func (r *Resolver) ResolveKeyID(ctx context.Context, keyID string) (*Uploader, error) {
+	conn, err := r.connection(ctx, keyID)
 	if err != nil {
 		return nil, err
 	}
 	switch {
-	case conn.DeviceID != id.EntityID:
-		return nil, ErrNotConnected
+	case conn.KeyRevokedAt != nil, conn.KeyExpiresAt != nil && !time.Now().Before(*conn.KeyExpiresAt):
+		return nil, ErrKeyRevoked
 	case conn.DeviceDisabledAt != nil:
 		return nil, ErrDisabled
 	case conn.VehicleArchivedAt != nil:
 		return nil, ErrArchived
 	}
 	return &Uploader{
-		KeyID: id.KeyID, EntityID: id.EntityID, OrgID: conn.OrgID, VehicleID: conn.VehicleID, DeviceID: conn.DeviceID,
-		Limits: ratelimit.Effective(conn.Limits),
+		KeyID: keyID, EntityID: conn.DeviceID, OrgID: conn.OrgID, VehicleID: conn.VehicleID, DeviceID: conn.DeviceID,
+		KeyExpiresAt: conn.KeyExpiresAt, Limits: ratelimit.Effective(conn.Limits),
 	}, nil
 }
 
