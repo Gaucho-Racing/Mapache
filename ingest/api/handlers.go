@@ -190,6 +190,7 @@ func failDecode(c *gin.Context, err error) {
 type mqttAuthRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	ClientID string `json:"clientid"`
 }
 
 // MQTTAuth answers EMQX's HTTP authentication hook. A 503 makes EMQX treat
@@ -200,7 +201,7 @@ func MQTTAuth(c *gin.Context) {
 		c.JSON(http.StatusOK, service.MQTTAuth{Result: "deny"})
 		return
 	}
-	auth, err := resolver.AuthenticateMQTT(c.Request.Context(), req.Username, req.Password)
+	auth, err := resolver.AuthenticateMQTT(c.Request.Context(), req.Username, req.Password, req.ClientID)
 	if err != nil {
 		slog.Error("authenticate mqtt client", "username", req.Username, "error", err)
 		fail(c, http.StatusServiceUnavailable, service.ErrUnavailable.Error())

@@ -33,7 +33,7 @@ type mqttClient struct {
 	received chan *paho.Publish
 }
 
-func dialMQTT(t *testing.T, username, password string) (*mqttClient, error) {
+func dialMQTT(t *testing.T, username, password, clientID string) (*mqttClient, error) {
 	t.Helper()
 	conn, err := net.DialTimeout("tcp", mqttAddr, 5*time.Second)
 	if err != nil {
@@ -50,7 +50,7 @@ func dialMQTT(t *testing.T, username, password string) (*mqttClient, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_, err = c.Connect(ctx, &paho.Connect{
-		ClientID:     newSlug(),
+		ClientID:     clientID,
 		Username:     username,
 		UsernameFlag: true,
 		Password:     []byte(password),
@@ -69,7 +69,7 @@ func dialMQTT(t *testing.T, username, password string) (*mqttClient, error) {
 func connectMQTT(t *testing.T, key string) *mqttClient {
 	t.Helper()
 	keyID, _, _ := strings.Cut(key, ".")
-	c, err := dialMQTT(t, keyID, key)
+	c, err := dialMQTT(t, keyID, key, keyID+"-"+newSlug())
 	if err != nil {
 		t.Fatalf("connect mqtt: %v", err)
 	}
@@ -186,20 +186,20 @@ func TestMQTTConnectNeedsAValidDeviceKey(t *testing.T) {
 	o, v, d, c, owner := connectedDevice(t)
 	keyID := keyIDOf(c.APIKey)
 
-	if _, err := dialMQTT(t, keyID, keyID+".wrong"); err == nil {
+	if _, err := dialMQTT(t, keyID, keyID+".wrong", keyID); err == nil {
 		t.Error("connected with a wrong secret")
 	}
 	other := connect(t, o, createVehicle(t, o, owner, "GR27", "gr27"), d, owner)
-	if _, err := dialMQTT(t, keyIDOf(other.APIKey), c.APIKey); err == nil {
+	if _, err := dialMQTT(t, keyIDOf(other.APIKey), c.APIKey, keyIDOf(other.APIKey)); err == nil {
 		t.Error("connected with a username that is not the key's ID")
 	}
-	if _, err := dialMQTT(t, "ingest", "local-ingest-mqtt-password-guess"); err == nil {
+	if _, err := dialMQTT(t, "ingest", "local-ingest-mqtt-password-guess", "ingest-"+newSlug()); err == nil {
 		t.Error("connected as ingest with a guessed password")
 	}
 
 	call(t, http.MethodPost, devicesPath(o)+"/"+d.ID+"/disable", nil, owner.Token).expect(t, http.StatusOK)
 	time.Sleep(cacheTTL + 200*time.Millisecond)
-	if _, err := dialMQTT(t, keyID, c.APIKey); err == nil {
+	if _, err := dialMQTT(t, keyID, c.APIKey, keyID); err == nil {
 		t.Error("connected with a disabled device's key")
 	}
 	call(t, http.MethodPost, devicesPath(o)+"/"+d.ID+"/enable", nil, owner.Token).expect(t, http.StatusOK)
@@ -208,8 +208,25 @@ func TestMQTTConnectNeedsAValidDeviceKey(t *testing.T) {
 
 	call(t, http.MethodPost, vehiclesPath(o)+"/"+v.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
 	time.Sleep(cacheTTL + 200*time.Millisecond)
-	if _, err := dialMQTT(t, keyID, c.APIKey); err == nil {
+	if _, err := dialMQTT(t, keyID, c.APIKey, keyID); err == nil {
 		t.Error("connected with an archived vehicle's key")
+	}
+}
+
+func TestMQTTClientIDMustStartWithTheKeyID(t *testing.T) {
+	o, _, d, c, owner := connectedDevice(t)
+	keyID := keyIDOf(c.APIKey)
+	other := connect(t, o, createVehicle(t, o, owner, "GR27", "gr27"), d, owner)
+
+	for _, clientID := range []string{"", "car", "ingest-" + newSlug(), keyIDOf(other.APIKey), keyID + "x", "x-" + keyID} {
+		if _, err := dialMQTT(t, keyID, c.APIKey, clientID); err == nil {
+			t.Errorf("connected with client ID %q", clientID)
+		}
+	}
+	for _, clientID := range []string{keyID, keyID + "-car"} {
+		if _, err := dialMQTT(t, keyID, c.APIKey, clientID); err != nil {
+			t.Errorf("client ID %q refused: %v", clientID, err)
+		}
 	}
 }
 
@@ -315,7 +332,7 @@ func TestMQTTDropsMessagesFromAReplacedKey(t *testing.T) {
 	if report, _ := client.nextReport(t); report.Message == "" {
 		t.Errorf("report = %+v", report)
 	}
-	if _, err := dialMQTT(t, keyID, c.APIKey); err == nil {
+	if _, err := dialMQTT(t, keyID, c.APIKey, keyID); err == nil {
 		t.Error("connected with a replaced key")
 	}
 	expectNoSignals(t, v)

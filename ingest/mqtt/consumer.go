@@ -104,7 +104,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter) (*Consumer, err
 		},
 		OnConnectError: func(err error) { slog.Error("connect to mqtt", "error", err) },
 		ClientConfig: paho.ClientConfig{
-			ClientID:                   "ingest-" + host,
+			ClientID:                   config.MQTTClientIDPrefix + host,
 			EnableManualAcknowledgment: true,
 			OnPublishReceived: []func(paho.PublishReceived) (bool, error){func(pr paho.PublishReceived) (bool, error) {
 				c.msgs <- received{pub: pr.Packet, client: pr.Client, conn: c.conn.Load()}

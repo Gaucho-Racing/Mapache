@@ -51,6 +51,7 @@ var MQTTPassword = os.Getenv("INGEST_MQTT_PASSWORD")
 
 const (
 	MQTTUsername       = "ingest"
+	MQTTClientIDPrefix = "ingest-"
 	MQTTShareGroup     = "ingest"
 	MQTTSessionExpiry  = 30
 	MQTTMaxSignals     = 100_000
