@@ -44,15 +44,20 @@ var denied = &MQTTAuth{Result: "deny"}
 // connect with their key ID as the username and the whole key as the
 // password, and may then only publish to their own signals topic and read
 // their own errors topic. Ingest's own subscriber is the only superuser.
-func (r *Resolver) AuthenticateMQTT(ctx context.Context, username, password string) (*MQTTAuth, error) {
+// EMQX hands a session to whoever reconnects with its client ID, so client IDs
+// are namespaced by key ID (or the ingest prefix) to stop session takeover.
+func (r *Resolver) AuthenticateMQTT(ctx context.Context, username, password, clientID string) (*MQTTAuth, error) {
 	if username == config.MQTTUsername {
+		if !strings.HasPrefix(clientID, config.MQTTClientIDPrefix) {
+			return denied, nil
+		}
 		if config.MQTTPassword != "" && subtle.ConstantTimeCompare([]byte(password), []byte(config.MQTTPassword)) == 1 {
 			return &MQTTAuth{Result: "allow", IsSuperuser: true}, nil
 		}
 		return denied, nil
 	}
 	keyID, _, ok := strings.Cut(password, ".")
-	if !ok || keyID != username {
+	if !ok || keyID != username || !ownsClientID(keyID, clientID) {
 		return denied, nil
 	}
 	id, err := r.introspect(ctx, password)
@@ -76,6 +81,10 @@ func (r *Resolver) AuthenticateMQTT(ctx context.Context, username, password stri
 		auth.ExpireAt = up.KeyExpiresAt.Unix()
 	}
 	return auth, nil
+}
+
+func ownsClientID(keyID, clientID string) bool {
+	return clientID == keyID || strings.HasPrefix(clientID, keyID+"-")
 }
 
 func deniedUnlessUnavailable(err error) (*MQTTAuth, error) {
