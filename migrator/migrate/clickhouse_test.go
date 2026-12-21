@@ -68,3 +68,32 @@ func TestClickHouseMigrationsRoundTrip(t *testing.T) {
 		t.Fatalf("up after full rollback: %v", err)
 	}
 }
+
+func TestSignalConstraints(t *testing.T) {
+	db := freshClickHouse(t)
+	ctx := context.Background()
+	p, err := NewClickHouse(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewClickHouse: %v", err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	insert := func(deviceID string) error {
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO signal (org_id, vehicle_id, name, ts, value, device_id, uploader_id, upload_id)
+			VALUES ('org_1', 'veh_1', 'inverter.motor_temp', '2026-12-20 00:00:00', 61.5, ?, 'ent_1', 'upl_1')`, deviceID)
+		return err
+	}
+	for _, ok := range []string{"", "ent_01kd0000000000000000000000"} {
+		if err := insert(ok); err != nil {
+			t.Errorf("device_id %q rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"tcm-26", "veh_1"} {
+		if err := insert(bad); err == nil {
+			t.Errorf("device_id %q accepted", bad)
+		}
+	}
+}

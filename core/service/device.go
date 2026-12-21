@@ -374,3 +374,34 @@ func connections(db *gorm.DB, where string, args ...any) ([]Connection, error) {
 	}
 	return conns, nil
 }
+
+type KeyConnection struct {
+	KeyID             string     `json:"key_id"`
+	OrgID             string     `json:"org_id"`
+	VehicleID         string     `json:"vehicle_id"`
+	DeviceID          string     `json:"device_id"`
+	DeviceKind        string     `json:"device_kind"`
+	DeviceDisabledAt  *time.Time `json:"device_disabled_at"`
+	VehicleArchivedAt *time.Time `json:"vehicle_archived_at"`
+}
+
+// GetKeyConnection resolves an upload key to the one vehicle it writes for.
+// It trusts the caller to have authenticated the key already.
+func GetKeyConnection(keyID string) (*KeyConnection, error) {
+	var rows []KeyConnection
+	err := database.DB.Raw(`
+		SELECT dv.api_key_id AS key_id, dv.org_id, dv.vehicle_id, dv.device_id, d.kind AS device_kind,
+			e.disabled_at AS device_disabled_at, v.archived_at AS vehicle_archived_at
+		FROM core.device_vehicles dv
+		JOIN core.devices d ON d.entity_id = dv.device_id
+		JOIN auth.entities e ON e.id = dv.device_id
+		JOIN core.vehicles v ON v.id = dv.vehicle_id
+		WHERE dv.api_key_id = ?`, keyID).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("look up connection for key %s: %w", keyID, err)
+	}
+	if len(rows) == 0 {
+		return nil, ErrNotFound
+	}
+	return &rows[0], nil
+}

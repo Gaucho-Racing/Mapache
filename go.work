@@ -5,6 +5,7 @@ use (
 	./auth
 	./core
 	./e2e
+	./ingest
 	./migrator
 	./pkg
 )

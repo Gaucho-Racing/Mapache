@@ -256,3 +256,9 @@ func DisconnectDevice(c *gin.Context) {
 	err := service.DisconnectDevice(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"))
 	respond(c, http.StatusNoContent, nil, err)
 }
+
+// GetKeyConnection is mounted outside /core, so the gateway never routes to it.
+func GetKeyConnection(c *gin.Context) {
+	conn, err := service.GetKeyConnection(c.Param("key"))
+	respond(c, http.StatusOK, conn, err)
+}
