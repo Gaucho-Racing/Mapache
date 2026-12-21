@@ -1,0 +1,221 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gaucho-racing/mapache/pkg/authtoken"
+	"github.com/gaucho-racing/mapache/pkg/model"
+)
+
+var (
+	ErrInvalidCredential = errors.New("invalid api key or access token")
+	ErrNotConnected      = errors.New("this key is no longer connected to a vehicle")
+	ErrDevicesOnly       = errors.New("only devices can upload signals")
+	ErrDisabled          = errors.New("this device is disabled")
+	ErrArchived          = errors.New("this vehicle is archived")
+	ErrUnavailable       = errors.New("cannot verify credentials right now; retry later")
+)
+
+// Uploader is who an upload is attributed to, worked out from its credential
+// alone: nothing in the request body can change it.
+type Uploader struct {
+	KeyID     string
+	EntityID  string
+	OrgID     string
+	VehicleID string
+	DeviceID  string
+}
+
+type identity struct {
+	KeyID      string           `json:"key_id"`
+	EntityID   string           `json:"entity_id"`
+	EntityType model.EntityType `json:"entity_type"`
+}
+
+type connection struct {
+	KeyID             string     `json:"key_id"`
+	OrgID             string     `json:"org_id"`
+	VehicleID         string     `json:"vehicle_id"`
+	DeviceID          string     `json:"device_id"`
+	DeviceDisabledAt  *time.Time `json:"device_disabled_at"`
+	VehicleArchivedAt *time.Time `json:"vehicle_archived_at"`
+}
+
+type cached[T any] struct {
+	value   T
+	expires time.Time
+}
+
+// Resolver turns a bearer credential into an Uploader. Only successful
+// lookups are cached, so revoking a key, disabling a device or archiving a
+// vehicle takes effect within one TTL.
+type Resolver struct {
+	verifier *authtoken.Verifier
+	authURL  string
+	coreURL  string
+	ttl      time.Duration
+	client   *http.Client
+
+	mu sync.Mutex
+	// Keyed by a hash of the whole raw key, never the key ID: the ID is not
+	// secret, so a cache hit on it would let a wrong secret through.
+	keys  map[[sha256.Size]byte]cached[identity]
+	conns map[string]cached[connection]
+}
+
+func NewResolver(authURL, coreURL, issuer string, ttl time.Duration) *Resolver {
+	r := &Resolver{
+		verifier: authtoken.NewVerifier(authURL, issuer),
+		authURL:  authURL,
+		coreURL:  coreURL,
+		ttl:      ttl,
+		client:   &http.Client{Timeout: 5 * time.Second},
+		keys:     map[[sha256.Size]byte]cached[identity]{},
+		conns:    map[string]cached[connection]{},
+	}
+	go r.evictExpired()
+	return r
+}
+
+func (r *Resolver) Resolve(ctx context.Context, bearer string) (*Uploader, error) {
+	var id *identity
+	var err error
+	if strings.HasPrefix(bearer, "mpk_") {
+		id, err = r.introspect(ctx, bearer)
+	} else {
+		id, err = r.verifyToken(ctx, bearer)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if id.EntityType != model.EntityTypeDevice || id.KeyID == "" {
+		return nil, ErrDevicesOnly
+	}
+	conn, err := r.connection(ctx, id.KeyID)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case conn.DeviceID != id.EntityID:
+		return nil, ErrNotConnected
+	case conn.DeviceDisabledAt != nil:
+		return nil, ErrDisabled
+	case conn.VehicleArchivedAt != nil:
+		return nil, ErrArchived
+	}
+	return &Uploader{
+		KeyID: id.KeyID, EntityID: id.EntityID, OrgID: conn.OrgID, VehicleID: conn.VehicleID, DeviceID: conn.DeviceID,
+	}, nil
+}
+
+func (r *Resolver) verifyToken(ctx context.Context, raw string) (*identity, error) {
+	claims, err := r.verifier.Verify(ctx, raw)
+	if err != nil {
+		return nil, ErrInvalidCredential
+	}
+	return &identity{KeyID: claims.APIKeyID, EntityID: claims.Subject, EntityType: claims.EntityType}, nil
+}
+
+func (r *Resolver) introspect(ctx context.Context, raw string) (*identity, error) {
+	hash := sha256.Sum256([]byte(raw))
+	r.mu.Lock()
+	hit, ok := r.keys[hash]
+	r.mu.Unlock()
+	if ok && time.Now().Before(hit.expires) {
+		return &hit.value, nil
+	}
+
+	body, err := json.Marshal(map[string]string{"api_key": raw})
+	if err != nil {
+		return nil, err
+	}
+	var id identity
+	status, err := r.do(ctx, http.MethodPost, r.authURL+"/internal/keys/introspect", body, &id)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusUnauthorized:
+		return nil, ErrInvalidCredential
+	case status == http.StatusForbidden:
+		return nil, ErrDisabled
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("%w: auth answered %d", ErrUnavailable, status)
+	}
+	r.mu.Lock()
+	r.keys[hash] = cached[identity]{value: id, expires: time.Now().Add(r.ttl)}
+	r.mu.Unlock()
+	return &id, nil
+}
+
+func (r *Resolver) connection(ctx context.Context, keyID string) (*connection, error) {
+	r.mu.Lock()
+	hit, ok := r.conns[keyID]
+	r.mu.Unlock()
+	if ok && time.Now().Before(hit.expires) {
+		return &hit.value, nil
+	}
+
+	var conn connection
+	status, err := r.do(ctx, http.MethodGet, r.coreURL+"/internal/keys/"+url.PathEscape(keyID)+"/connection", nil, &conn)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusNotFound:
+		return nil, ErrNotConnected
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
+	}
+	r.mu.Lock()
+	r.conns[keyID] = cached[connection]{value: conn, expires: time.Now().Add(r.ttl)}
+	r.mu.Unlock()
+	return &conn, nil
+}
+
+func (r *Resolver) do(ctx context.Context, method, target string, body []byte, out any) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := r.client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			return 0, fmt.Errorf("%w: decode %s: %v", ErrUnavailable, target, err)
+		}
+	}
+	return resp.StatusCode, nil
+}
+
+func (r *Resolver) evictExpired() {
+	for range time.Tick(time.Minute) {
+		now := time.Now()
+		r.mu.Lock()
+		for k, v := range r.keys {
+			if now.After(v.expires) {
+				delete(r.keys, k)
+			}
+		}
+		for k, v := range r.conns {
+			if now.After(v.expires) {
+				delete(r.conns, k)
+			}
+		}
+		r.mu.Unlock()
+	}
+}

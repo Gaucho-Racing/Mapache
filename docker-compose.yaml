@@ -84,6 +84,21 @@ services:
       postgres:
         condition: service_healthy
 
+  # /ingest/ping stays 503 until the ClickHouse migrations it needs have been applied.
+  ingest:
+    build:
+      context: .
+      dockerfile: ingest/Dockerfile
+    environment:
+      ENV: DEV
+      AUTH_ISSUER: https://mapache-development.racing
+      CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache
+      AUTH_SERVICE_URL: http://auth:8080
+      CORE_SERVICE_URL: http://core:8082
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
   # its links match that mount, so it isn't published on its own port.
   admin:
@@ -125,6 +140,8 @@ services:
       - "127.0.0.1:10310:10310"
     depends_on:
       - auth
+      - core
+      - ingest
       - admin
       - web
 

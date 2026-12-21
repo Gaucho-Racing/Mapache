@@ -1,0 +1,64 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+type ServiceInfo struct {
+	Name    string
+	Version string
+}
+
+func (s ServiceInfo) FormattedNameWithVersion() string {
+	return fmt.Sprintf("%s v%s", s.Name, s.Version)
+}
+
+func (s ServiceInfo) PathPrefix() string {
+	return strings.ToLower(s.Name)
+}
+
+var Service = ServiceInfo{
+	Name:    "Ingest",
+	Version: "4.0.0",
+}
+
+var Env = os.Getenv("ENV")
+var Port = os.Getenv("PORT")
+
+var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
+
+// AuthServiceURL is where ingest fetches the JWKS and introspects raw API keys.
+var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
+
+// CoreServiceURL is where ingest resolves an upload key to its vehicle.
+var CoreServiceURL = os.Getenv("CORE_SERVICE_URL")
+
+// Issuer is the iss claim on access tokens, shared by auth and every verifier.
+var Issuer = os.Getenv("AUTH_ISSUER")
+
+// ClickHouseSchemaVersion is the ClickHouse migration this build needs.
+const ClickHouseSchemaVersion = 1
+
+const (
+	MaxBodyBytes        = 64 << 20
+	MaxDecodedBytes     = 512 << 20
+	MaxSignalsPerUpload = 2_000_000
+	InsertBlockSize     = 100_000
+)
+
+var (
+	CacheTTL                = 30 * time.Second
+	RequestsPerMinute       = 30
+	RequestBurst            = 10
+	ReadingsPerMinute       = 20_000_000
+	ReadingsBurst           = 40_000_000
+	ConcurrentUploadsPerKey = 2
+	MaxConcurrentUploads    = 16
+)
+
+func IsProduction() bool {
+	return Env == "PROD"
+}

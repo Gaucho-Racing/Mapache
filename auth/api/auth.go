@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gaucho-racing/mapache/auth/service"
@@ -72,6 +73,27 @@ func Token(c *gin.Context) {
 	default:
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, token)
+	}
+}
+
+// IntrospectAPIKey is mounted outside /auth, so the gateway never routes to it.
+func IntrospectAPIKey(c *gin.Context) {
+	var req tokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "api_key is required"})
+		return
+	}
+	identity, err := service.IntrospectAPIKey(req.APIKey)
+	switch {
+	case errors.Is(err, service.ErrInvalidAPIKey):
+		c.JSON(http.StatusUnauthorized, gin.H{"message": err.Error()})
+	case errors.Is(err, service.ErrDisabled):
+		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
+	case err != nil:
+		slog.Error("introspect api key", "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "internal server error"})
+	default:
+		c.JSON(http.StatusOK, identity)
 	}
 }
 

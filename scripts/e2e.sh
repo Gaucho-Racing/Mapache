@@ -19,10 +19,10 @@ fi
 "${compose[@]}" up -d --wait postgres clickhouse
 "${compose[@]}" run --rm --build migrator up
 "${compose[@]}" run --rm migrator -db clickhouse up
-"${compose[@]}" up -d --build auth core admin web kerbecs
+"${compose[@]}" up -d --build auth core ingest admin web kerbecs
 
 base_url=http://localhost:20310
-for path in /api/auth/ping /api/core/ping /admin/ping /; do
+for path in /api/auth/ping /api/core/ping /api/ingest/ping /admin/ping /; do
   for attempt in $(seq 1 60); do
     curl -sf "$base_url$path" >/dev/null && break
     if [[ $attempt == 60 ]]; then
@@ -36,4 +36,5 @@ done
 
 E2E_BASE_URL=$base_url \
 E2E_DATABASE_URL="postgres://mapache:mapache@localhost:15432/mapache?sslmode=disable" \
+E2E_CLICKHOUSE_URL="http://mapache:mapache@localhost:18123/?database=mapache" \
   go test -C e2e -count=1 "$@" ./...

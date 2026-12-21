@@ -39,6 +39,12 @@ upstreams:
     instances:
       - http://core:8082
 
+  ingest:
+    name: mapache-ingest
+    version: 4.0.0
+    instances:
+      - http://ingest:8083
+
   admin:
     name: mapache-admin
     version: 4.0.0
@@ -73,6 +79,14 @@ routes:
     match:
       path: /api/core/*
     upstream: core
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  - name: ingest
+    match:
+      path: /api/ingest/*
+    upstream: ingest
     rewrite:
       strip_prefix: /api
     envelope: default

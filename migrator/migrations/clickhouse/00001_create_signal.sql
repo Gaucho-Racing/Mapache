@@ -17,7 +17,7 @@ CREATE TABLE signal (
     CONSTRAINT uploader_id_prefix CHECK startsWith(uploader_id, 'ent_'),
     CONSTRAINT upload_id_prefix   CHECK startsWith(upload_id, 'upl_'),
     CONSTRAINT name_format        CHECK length(name) <= 128 AND match(name, '^[a-z0-9_]+(\\.[a-z0-9_]+)*$'),
-    CONSTRAINT device_id_format   CHECK match(device_id, '^[a-z0-9][a-z0-9._-]{0,63}$'),
+    CONSTRAINT device_id_prefix   CHECK device_id = '' OR startsWith(device_id, 'ent_'),
     CONSTRAINT ts_floor           CHECK ts >= toDateTime64('2000-01-01 00:00:00', 6, 'UTC'),
     CONSTRAINT value_finite       CHECK isFinite(value)
 )

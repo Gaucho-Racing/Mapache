@@ -8,10 +8,11 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 
 | Module | Role |
 | --- | --- |
-| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (access token claims, parsing and the JWKS `Verifier` other services use), `permission` (the permission catalog), `dbversion` (schema version checks), `logger` |
+| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (access token claims, parsing and the JWKS `Verifier` other services use), `apikey` (the API key format), `signal` (validation rules for the `signal` table, shared by every write path), `permission` (the permission catalog), `dbversion` (schema version checks), `logger` |
 | `migrator/` | goose CLI and the only owner of every schema. SQL lives in `migrator/migrations/postgres/` and `migrator/migrations/clickhouse/`; `-db clickhouse` selects ClickHouse |
-| `auth/` | Authentication only: register, login, refresh, logout, password change, API key exchange, JWKS. No profile data |
+| `auth/` | Authentication only: register, login, refresh, logout, password change, API key exchange and introspection, JWKS. No profile data |
 | `core/` | The control plane API: user profiles, organizations, roles, members, invites, vehicles and devices. Verifies access tokens with auth's JWKS |
+| `ingest/` | Batch signal uploads over HTTP into ClickHouse. No Postgres: it asks auth and core who a credential belongs to |
 | `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations for both databases by importing `migrator/migrate`. ClickHouse is optional (`CLICKHOUSE_URL`) and only gets stats, never row browsing |
 | `e2e/` | Black-box test suite run against the full stack |
 | `web/` | The web app: React + Vite + TypeScript, TanStack Router (file-based routes in `src/routes`), Tailwind v4 and shadcn/ui. Built to static files and served by nginx. Not part of the Go workspace |
@@ -22,10 +23,11 @@ Each service follows the same shape: `main.go`, `config/` (env vars as package v
 - `/api/auth/*` → auth, with `/api` stripped and JSON wrapped in the kerbecs envelope
 - `/api/auth/jwks.json` → auth, passthrough (JWKS must stay a bare key set)
 - `/api/core/*` → core, with `/api` stripped and JSON wrapped in the kerbecs envelope
+- `/api/ingest/*` → ingest, with `/api` stripped and JSON wrapped in the kerbecs envelope
 - `/admin`, `/admin/*` → admin, with `/admin` stripped, passthrough
 - `/`, `/*` → web, passthrough. This catch-all must stay the last route
 
-Services never include their gateway mount in their own routes. Admin's routes live at `/`, and `BASE_PATH` only prefixes the links it generates. In production admin will be served from its own host.
+Services never include their gateway mount in their own routes. Service-to-service routes live under `/internal/…`, outside the service's own prefix, so kerbecs never forwards to them; nothing outside the cluster network may reach them. Admin's routes live at `/`, and `BASE_PATH` only prefixes the links it generates. In production admin will be served from its own host.
 
 ## Domain rules
 
@@ -35,16 +37,18 @@ Services never include their gateway mount in their own routes. Admin's routes l
 - **Token responses** from login and refresh follow the OAuth 2.0 shape: `access_token`, `token_type`, `expires_in`, `refresh_token`, plus `refresh_expires_at` (the absolute session end) and `session_id`.
 - **Sessions** (`auth.sessions`) are first-class and last at most 7 days from login. Refresh never extends them.
 - **Refresh tokens** are opaque `mprt_<ulid>.<secret>` strings. Only a SHA-256 hash is stored, and each token is single use. Presenting a used token revokes the whole session with reason `reuse`.
-- **API keys** (`auth.api_keys`) are opaque `mpk_<ulid>.<secret>` strings for devices and service accounts, never users. Only a SHA-256 hash is stored (`pkg/apikey` holds the format). `POST /auth/token` exchanges one for an access token without a session or refresh token; clients exchange again when it expires. Keys can expire and are revoked with `revoked_at` + `revoked_by`; a revoked key stops new tokens immediately, but tokens already issued last until they expire.
+- **API keys** (`auth.api_keys`) are opaque `mpk_<ulid>.<secret>` strings for devices and service accounts, never users. Only a SHA-256 hash is stored (`pkg/apikey` holds the format). `POST /auth/token` exchanges one for an access token without a session or refresh token; clients exchange again when it expires. Ingest also accepts a raw key directly and checks it through auth's internal introspection, which records no auth events and touches `last_used_at` at most once a minute. Keys can expire and are revoked with `revoked_at` + `revoked_by`; a revoked key stops new tokens immediately, but tokens already issued last until they expire.
 - **Revocation** always sets `revoked_at` + `revoked_reason` (`logout`, `reuse`, `password_change`, `disabled`, `admin`) and writes exactly one `session_revoked` auth event. Route any new revocation path through the same pattern.
 - **Control plane vs data plane:** the `core` Postgres schema owns low-volume config that describes what exists: user profiles (`core.users`), organizations, memberships, invites, vehicles, and later CAN DB versions. Telemetry written at data rate belongs to separate data-plane services, never `core`. Credentials, sessions and tokens stay in `auth`.
 - **Memberships** place an entity in an organization; a service account belongs to exactly one organization.
 - **Roles** are per-organization, user-facing bundles of permissions, and a member can hold any number of them. Access is always evaluated against the union of permissions across a member's roles, never against role names. Permission keys come from the catalog in `pkg/permission` and are validated by core, not by the database. Nobody can create, edit, grant, revoke or remove a role or member carrying permissions they do not hold themselves, and only Owner holders can grant or take away Owner. Each organization has one `system` role (Owner) that implicitly grants every permission and cannot be edited or deleted; keeping at least one member with it is enforced in application code. Invites carry the roles they grant.
 - **Invites** are accepted by presenting a secret token, of which only a SHA-256 hash is stored, never by matching email (auth does not verify emails). An organization has at most one pending invite per email; accepting or revoking one records it rather than deleting it.
 - **Signals** (ClickHouse `signal`) are the data-plane contract, written by our own ingest and by teams' custom ingest services alike, so changing a column is a breaking API change. One row is one reading: `(vehicle_id, name, ts, value)` plus attribution. `value` is always a finite Float64 (booleans 0/1, enums as integers with labels kept elsewhere); text never goes in this table. `ts` is the device's clock in microseconds, and anything before 2000 is rejected. Names are lowercase dotted paths (`inverter.motor_temp`). The table is a `ReplacingMergeTree` keyed on `(org_id, vehicle_id, name, ts)`, so rewriting a reading replaces it, last ingest wins; merges are eventual, so reads that must not see both copies use `FINAL` or `argMax(value, ingested_at)`.
-- **Signal attribution** is set by ingest, never trusted from the client, except `device_id` (a free-form label such as `tcm-26` or `mapache-mobile`) and an optional `can_schema_id`. `org_id` is copied from the vehicle (vehicles never change organization), `uploader_id` is the caller's entity, and `upload_id` (`upl_…`) is one per request. Rebuilding signals from CAN frames only replaces rows with a `can_schema_id`, so readings sent by custom ingest survive. Readers always filter on `org_id` as well as `vehicle_id`.
+- **Signal attribution** is set by ingest from the credential, never trusted from the client, except an optional `can_schema_id`. `org_id` and `vehicle_id` come from the key's connection (vehicles never change organization), `device_id` is the device's entity ID (empty for readings no device produced), `uploader_id` is the caller's entity, and `upload_id` (`upl_…`) is one per request. Names for devices live in core, so the UI looks them up by ID. Rebuilding signals from CAN frames only replaces rows with a `can_schema_id`, so readings sent by custom ingest survive. Readers always filter on `org_id` as well as `vehicle_id`.
 - **Vehicles** (`core.vehicles`) belong to one organization forever: nothing moves one between organizations, because telemetry rows copy its `org_id`. Slugs are unique per organization, not globally, and may be renamed since telemetry keys on the ID. There is no hard delete, because core cannot remove a vehicle's ClickHouse rows; vehicles are archived instead, and an archived vehicle rejects edits until it is unarchived. Any member can read every vehicle; `vehicles.manage` creates, edits and archives them.
 - **Devices** (`core.devices`) are uploaders owned by one organization, of one `kind`: `mobile` (a phone running the official Mapache Mobile app), `tcm` (our own telemetry hardware) or `custom` (any third-party device). Only `custom` devices can be created until mobile and TCM pairing exist. Each is a `device` entity, so uploads attribute to it, and it authenticates only with API keys. A device connects to any number of the organization's vehicles (`core.device_vehicles`), and each connection has its own key, so a key only ever uploads for one vehicle; the token's `key` claim tells ingest which connection it came from. Devices are never members and get no roles. `devices.manage` adds, renames and disables devices, connects and disconnects them, and replaces keys; archived vehicles reject new connections and keys, but disconnecting always works. Disabling sets `disabled_at` on the entity and stops every key. Deleting an organization disables its devices and revokes their keys, since their entities outlive it.
+- **Ingest over HTTP** is for batch uploads only; realtime will come through MQTT and Kafka. `POST /api/ingest/signals` takes `{"signals": [{"name", "ts", "value"}]}` (`ts` in Unix microseconds), optionally gzip or zstd, with a device's raw key or its access token; user tokens are refused until `signals.write` exists. A key resolves to exactly one vehicle, so a body can never pick one. Well-formed readings that break the contract are rejected one by one and reported by index while the rest are stored; only an unusable request fails whole. Inserts go to ClickHouse synchronously in blocks; a failure partway returns 503 and the client retries the whole upload, which is safe because the table replaces rows with the same key. Credential lookups are cached for `INGEST_CACHE_TTL` (30s), so revoking, disabling, archiving or disconnecting takes effect within it.
+- **Ingest rate limits** are per key: requests (30/min, burst 10), readings (20M/min, burst 40M, charged before anything is written, so a 429 stores nothing) and concurrent uploads (2), plus a cap on uploads in flight per instance. 429s and 503s carry `Retry-After`. The limiters live in memory, so they are only exact with one ingest replica; running more needs a shared limiter first.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
 
 ## Web design language
@@ -79,7 +83,8 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 ## Configuration
 
 - Env vars are read in each service's `config` package. Shared ones: `ENV` (`PROD` switches to JSON logs and gin release mode), `PORT`, `DATABASE_URL`, `CLICKHOUSE_URL` (`clickhouse://user:pass@host:9000/db`).
-- URLs for calling another service are named `<SERVICE>_SERVICE_URL`, e.g. `AUTH_SERVICE_URL`.
+- URLs for calling another service are named `<SERVICE>_SERVICE_URL`, e.g. `AUTH_SERVICE_URL`, `CORE_SERVICE_URL`.
+- Ingest's limits are overridable with `INGEST_CACHE_TTL`, `INGEST_RATE_REQUESTS_PER_MINUTE`, `INGEST_RATE_REQUEST_BURST`, `INGEST_RATE_READINGS_PER_MINUTE`, `INGEST_RATE_READINGS_BURST`, `INGEST_CONCURRENT_UPLOADS_PER_KEY` and `INGEST_MAX_CONCURRENT_UPLOADS`; the e2e stack lowers some so the suite can hit them.
 - Auth signs with `AUTH_SIGNING_KEY`, a base64 Ed25519 seed (`openssl rand -base64 32`).
 - `AUTH_ISSUER` is the access token `iss`, set to the same value on auth and every service that verifies tokens. Required when `ENV=PROD`; otherwise it defaults to the dev issuer, `https://mapache-development.racing`.
 
@@ -89,10 +94,10 @@ Mapache tests behavior end to end. Do not add unit tests to services or `pkg`. T
 
 New behavior gets coverage in `e2e/`:
 - Tests call the gateway exactly as a client would, through `call`/`postForm`, and unwrap the envelope with `decode`.
-- Reading Postgres directly is only for asserting state the API does not expose (revocation reasons, events) or for setup the API cannot do (forcing an expiry).
+- Reading Postgres directly is only for asserting state the API does not expose (revocation reasons, events) or for setup the API cannot do (forcing an expiry). Uploaded signals are checked by querying ClickHouse over its HTTP interface (`queryClickHouse`), since nothing reads them back through an API yet.
 - Every test creates its own users with `registerUser`, so tests are independent and can rerun against a stack that was left up.
 
-Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose project (gateway on `localhost:20310`, Postgres on `localhost:15432`), applies migrations, and runs `go test` in `e2e/`. Extra args go to `go test`, and `--clean` tears the stack and its volume down afterwards.
+Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose project (gateway on `localhost:20310`, Postgres on `localhost:15432`, ClickHouse HTTP on `localhost:18123`), applies migrations, and runs `go test` in `e2e/`. Extra args go to `go test`, and `--clean` tears the stack and its volume down afterwards.
 
 ## Local development
 
@@ -100,7 +105,7 @@ Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose projec
 docker compose up -d postgres clickhouse
 docker compose run --rm --build migrator up
 docker compose run --rm migrator -db clickhouse up
-docker compose up -d --build auth core admin web kerbecs
+docker compose up -d --build auth core ingest admin web kerbecs
 ```
 
 Then `scripts/seed.sh` fills the stack through the gateway with dev data, all with the password `password`: `admin@example.com` owns the Mapache Development and Apex GP F1 organizations, and a few teammates cover the other cases (an admin in two orgs, combined roles, a plain member, a user with no profile or orgs, a pending invite). No vehicles are seeded; add them through the app. The script prints the full list. It is safe to rerun; extend it as features land rather than inserting rows with SQL.
