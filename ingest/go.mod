@@ -10,7 +10,7 @@ require (
 	github.com/gaucho-racing/mapache/pkg v0.0.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/klauspost/compress v1.21.0
-	golang.org/x/time v0.16.0
+	github.com/valkey-io/valkey-go v1.0.81
 )
 
 require (

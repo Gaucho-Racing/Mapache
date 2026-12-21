@@ -207,3 +207,10 @@ button:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
 .badge-down { background: var(--red-bg); color: var(--red); }
 pre.sql { white-space: pre-wrap; }
 .confirm { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
+
+.limit-input { min-width: 0; width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.limit-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.limit-actions form { margin: 0; }
+.limit-desc { display: block; font-size: 12px; margin-top: 2px; }
+td.limit-name { white-space: normal; min-width: 260px; }
+td.limit-cell { width: 1%; }

@@ -21,5 +21,6 @@ func All() []any {
 		&Vehicle{},
 		&Device{},
 		&DeviceVehicle{},
+		&OrgRateLimit{},
 	}
 }

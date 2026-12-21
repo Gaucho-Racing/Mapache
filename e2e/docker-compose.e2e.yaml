@@ -10,12 +10,13 @@ services:
     ports: !override
       - "127.0.0.1:18123:8123"
 
-  # Small limits and a short cache so the suite can exercise both quickly.
+  valkey:
+    ports: !reset []
+
+  # A short cache so the suite sees revocations and limit changes quickly.
   ingest:
     environment:
       INGEST_CACHE_TTL: 1s
-      INGEST_RATE_READINGS_PER_MINUTE: "200000"
-      INGEST_RATE_READINGS_BURST: "200000"
 
   auth:
     ports: !reset []

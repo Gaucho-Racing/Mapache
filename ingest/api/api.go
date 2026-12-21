@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gaucho-racing/mapache/ingest/config"
+	"github.com/gaucho-racing/mapache/ingest/database"
 	"github.com/gaucho-racing/mapache/ingest/service"
 	"github.com/gin-gonic/gin"
 )
@@ -19,14 +20,7 @@ var (
 
 func Run() {
 	resolver = service.NewResolver(config.AuthServiceURL, config.CoreServiceURL, config.Issuer, config.CacheTTL)
-	limiter = service.NewLimiter(service.LimiterConfig{
-		RequestsPerMinute:       config.RequestsPerMinute,
-		RequestBurst:            config.RequestBurst,
-		ReadingsPerMinute:       config.ReadingsPerMinute,
-		ReadingsBurst:           config.ReadingsBurst,
-		ConcurrentUploadsPerKey: config.ConcurrentUploadsPerKey,
-		MaxConcurrentUploads:    config.MaxConcurrentUploads,
-	})
+	limiter = service.NewLimiter(database.Valkey, config.MaxConcurrentUploads)
 	router := InitializeRouter()
 	InitializeRoutes(router)
 	server := &http.Server{
