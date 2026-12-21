@@ -32,6 +32,10 @@ func Verify() {
 		ClickHouseURL = "clickhouse://mapache:mapache@localhost:9000/mapache"
 		slog.Info("CLICKHOUSE_URL is not set, defaulting to local clickhouse")
 	}
+	if ValkeyURL == "" {
+		ValkeyURL = "redis://localhost:6379/0"
+		slog.Info("VALKEY_URL is not set, defaulting to " + ValkeyURL)
+	}
 	AuthServiceURL = serviceURL("AUTH_SERVICE_URL", AuthServiceURL, "http://localhost:8080")
 	CoreServiceURL = serviceURL("CORE_SERVICE_URL", CoreServiceURL, "http://localhost:8082")
 
@@ -43,11 +47,6 @@ func Verify() {
 		}
 		CacheTTL = ttl
 	}
-	positiveInt("INGEST_RATE_REQUESTS_PER_MINUTE", &RequestsPerMinute)
-	positiveInt("INGEST_RATE_REQUEST_BURST", &RequestBurst)
-	positiveInt("INGEST_RATE_READINGS_PER_MINUTE", &ReadingsPerMinute)
-	positiveInt("INGEST_RATE_READINGS_BURST", &ReadingsBurst)
-	positiveInt("INGEST_CONCURRENT_UPLOADS_PER_KEY", &ConcurrentUploadsPerKey)
 	positiveInt("INGEST_MAX_CONCURRENT_UPLOADS", &MaxConcurrentUploads)
 }
 

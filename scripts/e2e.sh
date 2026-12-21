@@ -16,7 +16,7 @@ if $clean; then
   trap '"${compose[@]}" down -v --remove-orphans' EXIT
 fi
 
-"${compose[@]}" up -d --wait postgres clickhouse
+"${compose[@]}" up -d --wait postgres clickhouse valkey
 "${compose[@]}" run --rm --build migrator up
 "${compose[@]}" run --rm migrator -db clickhouse up
 "${compose[@]}" up -d --build auth core ingest admin web kerbecs

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -296,29 +297,66 @@ func TestUploadStopsWhenAccessIsTakenAway(t *testing.T) {
 	}
 }
 
-func TestUploadRateLimits(t *testing.T) {
-	_, _, _, c, _ := connectedDevice(t)
+func setRateLimit(t *testing.T, o org, key string, perMinute, burst int) {
+	t.Helper()
+	form := url.Values{"burst": {strconv.Itoa(burst)}}
+	if perMinute > 0 {
+		form.Set("per_minute", strconv.Itoa(perMinute))
+	}
+	postForm(t, "/admin/orgs/"+o.ID+"/rate-limits/"+key, form).expect(t, http.StatusSeeOther)
+}
+
+func expectLimited(t *testing.T, r response) {
+	t.Helper()
+	r.expect(t, http.StatusTooManyRequests)
+	if retry, err := strconv.Atoi(r.Header.Get("Retry-After")); err != nil || retry < 1 {
+		t.Errorf("Retry-After = %q", r.Header.Get("Retry-After"))
+	}
+}
+
+func TestUploadReadingsLimitPerKey(t *testing.T) {
+	o, _, _, c, _ := connectedDevice(t)
+	setRateLimit(t, o, "ingest.key.readings", 200_000, 200_000)
 
 	result := uploadOK(t, c.APIKey, readings(150_000, "inverter.motor_temp"))
 	if result.Accepted != 150_000 || countUpload(t, result.UploadID) != 150_000 {
 		t.Fatalf("large upload = %+v", result)
 	}
-	r := upload(t, c.APIKey, readings(150_000, "inverter.motor_temp")).expect(t, http.StatusTooManyRequests)
-	if retry, err := strconv.Atoi(r.Header.Get("Retry-After")); err != nil || retry < 1 {
-		t.Errorf("Retry-After = %q", r.Header.Get("Retry-After"))
+	expectLimited(t, upload(t, c.APIKey, readings(150_000, "inverter.motor_temp")))
+
+	setRateLimit(t, o, "ingest.key.readings", 200_000, 100)
+	time.Sleep(cacheTTL + 200*time.Millisecond)
+	if msg := upload(t, c.APIKey, readings(101, "x")).expect(t, http.StatusRequestEntityTooLarge).message(t); !strings.Contains(msg, "smaller uploads") {
+		t.Errorf("over-burst message = %q", msg)
 	}
+}
+
+func TestUploadRequestLimitPerKey(t *testing.T) {
+	o, _, _, c, _ := connectedDevice(t)
+	setRateLimit(t, o, "ingest.key.requests", 1, 2)
+
+	uploadOK(t, c.APIKey, readings(1, "x"))
+	uploadOK(t, c.APIKey, readings(1, "x"))
+	expectLimited(t, upload(t, c.APIKey, readings(1, "x")))
 
 	_, _, _, other, _ := connectedDevice(t)
-	limited := false
-	for range 12 {
-		if r := upload(t, other.APIKey, readings(1, "x")); r.Status == http.StatusTooManyRequests {
-			limited = true
-			break
-		}
-	}
-	if !limited {
-		t.Error("12 rapid uploads from one key were never limited")
-	}
+	uploadOK(t, other.APIKey, readings(1, "x"))
+}
+
+func TestUploadReadingsLimitPerOrg(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	v := createVehicle(t, o, owner, "GR26", "gr26")
+	a := connect(t, o, v, createDevice(t, o, owner, "Logger A"), owner)
+	b := connect(t, o, v, createDevice(t, o, owner, "Logger B"), owner)
+	setRateLimit(t, o, "ingest.org.readings", 1000, 1000)
+
+	uploadOK(t, a.APIKey, readings(800, "x"))
+	expectLimited(t, upload(t, b.APIKey, readings(800, "x")))
+
+	postForm(t, "/admin/orgs/"+o.ID+"/rate-limits/ingest.org.readings/reset", nil).expect(t, http.StatusSeeOther)
+	time.Sleep(cacheTTL + 200*time.Millisecond)
+	uploadOK(t, b.APIKey, readings(800, "x"))
 }
 
 func TestIngestInternalRoutesAreNotExposed(t *testing.T) {

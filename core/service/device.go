@@ -11,6 +11,7 @@ import (
 	"github.com/gaucho-racing/mapache/pkg/id"
 	"github.com/gaucho-racing/mapache/pkg/model"
 	"github.com/gaucho-racing/mapache/pkg/permission"
+	"github.com/gaucho-racing/mapache/pkg/ratelimit"
 	"gorm.io/gorm"
 )
 
@@ -383,6 +384,9 @@ type KeyConnection struct {
 	DeviceKind        string     `json:"device_kind"`
 	DeviceDisabledAt  *time.Time `json:"device_disabled_at"`
 	VehicleArchivedAt *time.Time `json:"vehicle_archived_at"`
+	// Limits are the organization's effective rate limits, so ingest gets
+	// them in the same lookup it already caches.
+	Limits map[string]ratelimit.Value `json:"limits" gorm:"-"`
 }
 
 // GetKeyConnection resolves an upload key to the one vehicle it writes for.
@@ -403,5 +407,25 @@ func GetKeyConnection(keyID string) (*KeyConnection, error) {
 	if len(rows) == 0 {
 		return nil, ErrNotFound
 	}
-	return &rows[0], nil
+	conn := &rows[0]
+	if conn.Limits, err = EffectiveRateLimits(conn.OrgID); err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
+func EffectiveRateLimits(orgID string) (map[string]ratelimit.Value, error) {
+	var rows []model.OrgRateLimit
+	if err := database.DB.Where("org_id = ?", orgID).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load rate limits of %s: %w", orgID, err)
+	}
+	overrides := make(map[string]ratelimit.Value, len(rows))
+	for _, r := range rows {
+		v := ratelimit.Value{Burst: r.Burst}
+		if r.PerMinute != nil {
+			v.PerMinute = *r.PerMinute
+		}
+		overrides[r.LimitKey] = v
+	}
+	return ratelimit.Effective(overrides), nil
 }

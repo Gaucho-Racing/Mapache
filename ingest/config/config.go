@@ -30,6 +30,9 @@ var Port = os.Getenv("PORT")
 
 var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
 
+// ValkeyURL holds rate limit state shared by every ingest replica.
+var ValkeyURL = os.Getenv("VALKEY_URL")
+
 // AuthServiceURL is where ingest fetches the JWKS and introspects raw API keys.
 var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 
@@ -50,13 +53,10 @@ const (
 )
 
 var (
-	CacheTTL                = 30 * time.Second
-	RequestsPerMinute       = 30
-	RequestBurst            = 10
-	ReadingsPerMinute       = 20_000_000
-	ReadingsBurst           = 40_000_000
-	ConcurrentUploadsPerKey = 2
-	MaxConcurrentUploads    = 16
+	CacheTTL = 30 * time.Second
+	// MaxConcurrentUploads bounds the memory of one instance, so unlike the
+	// per-key and per-org limits it is not shared through Valkey.
+	MaxConcurrentUploads = 16
 )
 
 func IsProduction() bool {

@@ -1,10 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gaucho-racing/mapache/admin/service"
+	"github.com/gaucho-racing/mapache/pkg/ratelimit"
 	"github.com/gin-gonic/gin"
 )
 
@@ -126,9 +129,14 @@ func Org(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	limits, err := service.ListOrgRateLimits(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	render(c, http.StatusOK, "org", gin.H{
 		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites,
-		"Vehicles": vehicles, "Devices": devices,
+		"Vehicles": vehicles, "Devices": devices, "RateLimits": limits,
 	})
 }
 
@@ -152,6 +160,62 @@ func RevokeAPIKey(c *gin.Context) {
 		return
 	}
 	c.Redirect(http.StatusSeeOther, link("/entities/"+entityID))
+}
+
+func RateLimits(c *gin.Context) {
+	overrides, err := service.ListRateLimitOverrides(c.Request.Context())
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "rate_limits", gin.H{
+		"Title": "Rate limits", "Nav": "rate-limits", "Catalog": ratelimit.Catalog, "Overrides": overrides,
+	})
+}
+
+func SetOrgRateLimit(c *gin.Context) {
+	orgID, key := c.Param("orgID"), c.Param("key")
+	l, ok := ratelimit.Lookup(key)
+	if !ok {
+		renderError(c, service.ErrNotFound)
+		return
+	}
+	var v ratelimit.Value
+	var err error
+	if l.Kind == ratelimit.KindRate {
+		if v.PerMinute, err = formInt(c, "per_minute"); err != nil {
+			renderError(c, err)
+			return
+		}
+	}
+	if v.Burst, err = formInt(c, "burst"); err != nil {
+		renderError(c, err)
+		return
+	}
+	if err := service.SetOrgRateLimit(c.Request.Context(), orgID, key, v); err != nil {
+		renderError(c, err)
+		return
+	}
+	c.Redirect(http.StatusSeeOther, link("/orgs/"+orgID+"#rate-limits"))
+}
+
+func ResetOrgRateLimit(c *gin.Context) {
+	orgID := c.Param("orgID")
+	if err := service.ResetOrgRateLimit(c.Request.Context(), orgID, c.Param("key")); err != nil {
+		renderError(c, err)
+		return
+	}
+	c.Redirect(http.StatusSeeOther, link("/orgs/"+orgID+"#rate-limits"))
+}
+
+// formInt accepts digits with thousands separators, as the form displays them.
+func formInt(c *gin.Context, field string) (int64, error) {
+	raw := strings.NewReplacer(",", "", "_", "", " ", "").Replace(c.PostForm(field))
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s must be a whole number", service.ErrInvalidRateLimit, strings.ReplaceAll(field, "_", " "))
+	}
+	return n, nil
 }
 
 func Sessions(c *gin.Context) {

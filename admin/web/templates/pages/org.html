@@ -57,6 +57,30 @@
 <p class="empty">No devices yet.</p>
 {{end}}
 
+<h2 id="rate-limits">Rate limits <a class="more" href="{{base}}/rate-limits">Registry →</a></h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Limit</th><th>Default</th><th class="num">Per minute</th><th class="num">Burst / max at once</th><th></th></tr></thead>
+  <tbody>
+  {{range .RateLimits}}
+    {{$form := print "limit-" .Limit.Key}}
+    <tr>
+      <td class="limit-name">{{.Limit.Name}}{{if .Override}} <span class="badge badge-rotated">override</span>{{end}}<span class="limit-desc muted"><span class="mono">{{.Limit.Key}}</span> · {{.Limit.Description}}</span></td>
+      <td class="mono muted">{{template "limitValue" (dict "Limit" .Limit "Value" .Limit.Default)}}</td>
+      <td class="num">{{if eq .Limit.Kind "rate"}}<input class="limit-input mono" form="{{$form}}" name="per_minute" inputmode="numeric" value="{{num .Effective.PerMinute}}" aria-label="{{.Limit.Name}} per minute">{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num"><input class="limit-input mono" form="{{$form}}" name="burst" inputmode="numeric" value="{{num .Effective.Burst}}" aria-label="{{.Limit.Name}} {{.Limit.BurstLabel}}"></td>
+      <td class="limit-cell">
+        <div class="limit-actions">
+          <form id="{{$form}}" method="post" action="{{base}}/orgs/{{$.Org.ID}}/rate-limits/{{.Limit.Key}}"><button type="submit" class="small">Save</button></form>
+          {{if .Override}}<form method="post" action="{{base}}/orgs/{{$.Org.ID}}/rate-limits/{{.Limit.Key}}/reset"><button type="submit" class="small" title="Updated {{ago .UpdatedAt}}">Reset</button></form>{{end}}
+        </div>
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
 <h2>Members <span class="muted">{{len .Members}}</span></h2>
 {{if .Members}}
 <div class="table-wrap">

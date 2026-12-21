@@ -54,7 +54,7 @@ func UploadSignals(c *gin.Context) {
 		return
 	}
 
-	release, err := limiter.Begin(uploader.KeyID)
+	release, err := limiter.Begin(c.Request.Context(), uploader)
 	if err != nil {
 		failLimit(c, err)
 		return
@@ -81,7 +81,7 @@ func UploadSignals(c *gin.Context) {
 		failDecode(c, err)
 		return
 	}
-	if err := limiter.TakeReadings(uploader.KeyID, batch.Len()); err != nil {
+	if err := limiter.TakeReadings(c.Request.Context(), uploader, batch.Len()); err != nil {
 		failLimit(c, err)
 		return
 	}

@@ -8,11 +8,11 @@ A Go workspace (`go.work`, Go 1.27). Every directory below is its own module; se
 
 | Module | Role |
 | --- | --- |
-| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (access token claims, parsing and the JWKS `Verifier` other services use), `apikey` (the API key format), `signal` (validation rules for the `signal` table, shared by every write path), `permission` (the permission catalog), `dbversion` (schema version checks), `logger` |
+| `pkg/` | Shared code: `model` (gorm structs for every table), `id` (prefixed ULIDs), `authtoken` (access token claims, parsing and the JWKS `Verifier` other services use), `apikey` (the API key format), `signal` (validation rules for the `signal` table, shared by every write path), `ratelimit` (the rate limit registry and defaults), `permission` (the permission catalog), `dbversion` (schema version checks), `logger` |
 | `migrator/` | goose CLI and the only owner of every schema. SQL lives in `migrator/migrations/postgres/` and `migrator/migrations/clickhouse/`; `-db clickhouse` selects ClickHouse |
 | `auth/` | Authentication only: register, login, refresh, logout, password change, API key exchange and introspection, JWKS. No profile data |
 | `core/` | The control plane API: user profiles, organizations, roles, members, invites, vehicles and devices. Verifies access tokens with auth's JWKS |
-| `ingest/` | Batch signal uploads over HTTP into ClickHouse. No Postgres: it asks auth and core who a credential belongs to |
+| `ingest/` | Batch signal uploads over HTTP into ClickHouse. No Postgres: it asks auth and core who a credential belongs to, and keeps rate limit state in Valkey |
 | `admin/` | Internal admin UI. Reads and writes every table directly with SQL, renders server-side HTML, and runs migrations for both databases by importing `migrator/migrate`. ClickHouse is optional (`CLICKHOUSE_URL`) and only gets stats, never row browsing |
 | `e2e/` | Black-box test suite run against the full stack |
 | `web/` | The web app: React + Vite + TypeScript, TanStack Router (file-based routes in `src/routes`), Tailwind v4 and shadcn/ui. Built to static files and served by nginx. Not part of the Go workspace |
@@ -48,7 +48,8 @@ Services never include their gateway mount in their own routes. Service-to-servi
 - **Vehicles** (`core.vehicles`) belong to one organization forever: nothing moves one between organizations, because telemetry rows copy its `org_id`. Slugs are unique per organization, not globally, and may be renamed since telemetry keys on the ID. There is no hard delete, because core cannot remove a vehicle's ClickHouse rows; vehicles are archived instead, and an archived vehicle rejects edits until it is unarchived. Any member can read every vehicle; `vehicles.manage` creates, edits and archives them.
 - **Devices** (`core.devices`) are uploaders owned by one organization, of one `kind`: `mobile` (a phone running the official Mapache Mobile app), `tcm` (our own telemetry hardware) or `custom` (any third-party device). Only `custom` devices can be created until mobile and TCM pairing exist. Each is a `device` entity, so uploads attribute to it, and it authenticates only with API keys. A device connects to any number of the organization's vehicles (`core.device_vehicles`), and each connection has its own key, so a key only ever uploads for one vehicle; the token's `key` claim tells ingest which connection it came from. Devices are never members and get no roles. `devices.manage` adds, renames and disables devices, connects and disconnects them, and replaces keys; archived vehicles reject new connections and keys, but disconnecting always works. Disabling sets `disabled_at` on the entity and stops every key. Deleting an organization disables its devices and revokes their keys, since their entities outlive it.
 - **Ingest over HTTP** is for batch uploads only; realtime will come through MQTT and Kafka. `POST /api/ingest/signals` takes `{"signals": [{"name", "ts", "value"}]}` (`ts` in Unix microseconds), optionally gzip or zstd, with a device's raw key or its access token; user tokens are refused until `signals.write` exists. A key resolves to exactly one vehicle, so a body can never pick one. Well-formed readings that break the contract are rejected one by one and reported by index while the rest are stored; only an unusable request fails whole. Inserts go to ClickHouse synchronously in blocks; a failure partway returns 503 and the client retries the whole upload, which is safe because the table replaces rows with the same key. Credential lookups are cached for `INGEST_CACHE_TTL` (30s), so revoking, disabling, archiving or disconnecting takes effect within it.
-- **Ingest rate limits** are per key: requests (30/min, burst 10), readings (20M/min, burst 40M, charged before anything is written, so a 429 stores nothing) and concurrent uploads (2), plus a cap on uploads in flight per instance. 429s and 503s carry `Retry-After`. The limiters live in memory, so they are only exact with one ingest replica; running more needs a shared limiter first.
+- **Rate limits** are declared once in the `pkg/ratelimit` registry, each with a key (`ingest.key.readings`), a scope (`key` or `org`), a kind (`rate`: a token bucket of `burst` refilled at `per_minute`; `concurrency`: at most `burst` at once) and a default. Organizations can override any of them (`core.org_rate_limits`), edited only from admin's org page; limit keys are validated against the registry by the services, not the database. Core sends ingest the org's effective limits with the key's connection, so a change applies within the cache TTL. Add a new limit to the registry rather than hard-coding one.
+- **Ingest enforces** them in Valkey with Lua scripts on the server's clock, so every replica shares them: uploads per key, readings per key and per org (charged together and all-or-nothing before anything is written, so a 429 stores nothing) and concurrent uploads per key. An upload with more readings than a burst gets a 413. If Valkey is unreachable ingest admits uploads and logs a warning rather than refusing telemetry; its own per-instance cap on uploads in flight (`INGEST_MAX_CONCURRENT_UPLOADS`) still bounds memory. 429s and 503s carry `Retry-After`.
 - Secrets (`hash`, `token_hash`) never serialize. Model fields holding them are tagged `json:"-"`.
 
 ## Web design language
@@ -84,7 +85,7 @@ A clean dashboard with racing details: calm, rounded panels carrying motorsport 
 
 - Env vars are read in each service's `config` package. Shared ones: `ENV` (`PROD` switches to JSON logs and gin release mode), `PORT`, `DATABASE_URL`, `CLICKHOUSE_URL` (`clickhouse://user:pass@host:9000/db`).
 - URLs for calling another service are named `<SERVICE>_SERVICE_URL`, e.g. `AUTH_SERVICE_URL`, `CORE_SERVICE_URL`.
-- Ingest's limits are overridable with `INGEST_CACHE_TTL`, `INGEST_RATE_REQUESTS_PER_MINUTE`, `INGEST_RATE_REQUEST_BURST`, `INGEST_RATE_READINGS_PER_MINUTE`, `INGEST_RATE_READINGS_BURST`, `INGEST_CONCURRENT_UPLOADS_PER_KEY` and `INGEST_MAX_CONCURRENT_UPLOADS`; the e2e stack lowers some so the suite can hit them.
+- `VALKEY_URL` (`redis://host:6379/0`) holds ingest's shared rate limit state; nothing in Valkey needs to survive a restart. Ingest also reads `INGEST_CACHE_TTL` (lowered to 1s in the e2e stack) and `INGEST_MAX_CONCURRENT_UPLOADS`. Rate limits themselves are not env vars: change defaults in the registry and per-org values in admin.
 - Auth signs with `AUTH_SIGNING_KEY`, a base64 Ed25519 seed (`openssl rand -base64 32`).
 - `AUTH_ISSUER` is the access token `iss`, set to the same value on auth and every service that verifies tokens. Required when `ENV=PROD`; otherwise it defaults to the dev issuer, `https://mapache-development.racing`.
 
@@ -94,6 +95,7 @@ Mapache tests behavior end to end. Do not add unit tests to services or `pkg`. T
 
 New behavior gets coverage in `e2e/`:
 - Tests call the gateway exactly as a client would, through `call`/`postForm`, and unwrap the envelope with `decode`.
+- Tests that need small rate limits set them per org through admin's form (`setRateLimit`), never through env vars.
 - Reading Postgres directly is only for asserting state the API does not expose (revocation reasons, events) or for setup the API cannot do (forcing an expiry). Uploaded signals are checked by querying ClickHouse over its HTTP interface (`queryClickHouse`), since nothing reads them back through an API yet.
 - Every test creates its own users with `registerUser`, so tests are independent and can rerun against a stack that was left up.
 
@@ -102,7 +104,7 @@ Run it with `scripts/e2e.sh`. It starts an isolated `mapache-e2e` compose projec
 ## Local development
 
 ```sh
-docker compose up -d postgres clickhouse
+docker compose up -d postgres clickhouse valkey
 docker compose run --rm --build migrator up
 docker compose run --rm migrator -db clickhouse up
 docker compose up -d --build auth core ingest admin web kerbecs

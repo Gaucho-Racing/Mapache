@@ -32,6 +32,7 @@ var nav = []navItem{
 	{"orgs", "Organizations", "/orgs"},
 	{"sessions", "Sessions", "/sessions"},
 	{"events", "Events", "/events"},
+	{"rate-limits", "Rate limits", "/rate-limits"},
 	{"databases", "Databases", "/databases"},
 	{"tokens", "Tokens", "/tokens"},
 }
@@ -54,6 +55,7 @@ func loadTemplates() {
 		"cell":     formatCell,
 		"dict":     dict,
 		"bytes":    formatBytes,
+		"num":      formatNumber,
 	}
 	files, err := fs.Glob(web.FS, "templates/pages/*.html")
 	if err != nil {
@@ -118,6 +120,19 @@ func schemaBehind(c *gin.Context) []schemaLag {
 	return lags
 }
 
+// formatNumber groups digits in threes, so limits in the millions read at a glance.
+func formatNumber(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func formatBytes(n int64) string {
 	const unit = 1024
 	if n < unit {
@@ -134,6 +149,10 @@ func formatBytes(n int64) string {
 func renderError(c *gin.Context, err error) {
 	if errors.Is(err, service.ErrNotFound) {
 		render(c, http.StatusNotFound, "error", gin.H{"Title": "Not found", "Message": "Nothing exists at " + c.Request.URL.Path})
+		return
+	}
+	if errors.Is(err, service.ErrInvalidRateLimit) {
+		render(c, http.StatusBadRequest, "error", gin.H{"Title": "Invalid rate limit", "Message": err.Error()})
 		return
 	}
 	if errors.Is(err, service.ErrInvalidMigration) {

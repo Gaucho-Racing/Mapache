@@ -37,6 +37,18 @@ services:
       timeout: 5s
       retries: 30
 
+  # Rate limit state shared by every ingest replica. Nothing in it needs to
+  # survive a restart, so it has no volume.
+  valkey:
+    image: valkey/valkey:9
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   # Migrations are never applied automatically. Run them by hand:
   #   docker compose run --rm migrator status
   #   docker compose run --rm migrator up
@@ -93,10 +105,13 @@ services:
       ENV: DEV
       AUTH_ISSUER: https://mapache-development.racing
       CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache
+      VALKEY_URL: redis://valkey:6379/0
       AUTH_SERVICE_URL: http://auth:8080
       CORE_SERVICE_URL: http://core:8082
     depends_on:
       clickhouse:
+        condition: service_healthy
+      valkey:
         condition: service_healthy
 
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes

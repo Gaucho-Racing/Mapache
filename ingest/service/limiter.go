@@ -1,137 +1,182 @@
 package service
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"log/slog"
 	"math"
-	"sync"
+	"strconv"
 	"time"
 
-	"golang.org/x/time/rate"
+	"github.com/gaucho-racing/mapache/pkg/ratelimit"
+	"github.com/valkey-io/valkey-go"
 )
 
 // LimitError carries how long the client should wait before retrying.
 type LimitError struct {
 	Message    string
 	RetryAfter time.Duration
-	// Busy means the whole service is at capacity rather than this key over its limit.
+	// Busy means this instance is at capacity rather than a limit being reached.
 	Busy bool
 }
 
 func (e *LimitError) Error() string { return e.Message }
 
-var ErrTooManyReadings = errors.New("this upload has more readings than one key may send at once; split it into smaller uploads")
-
-type LimiterConfig struct {
-	RequestsPerMinute       int
-	RequestBurst            int
-	ReadingsPerMinute       int
-	ReadingsBurst           int
-	ConcurrentUploadsPerKey int
-	MaxConcurrentUploads    int
+func (e *LimitError) RetryAfterSeconds() int {
+	return int(math.Ceil(e.RetryAfter.Seconds()))
 }
 
-// Limiter keeps every limit in memory, so each ingest replica enforces them
-// on its own; with several replicas a key gets up to that many times its limit.
+var ErrTooManyReadings = errors.New("this upload has more readings than its rate limit allows at once; split it into smaller uploads")
+
+// staleUpload is how long a concurrency slot survives an instance that died
+// before releasing it.
+const staleUpload = 30 * time.Minute
+
+// takeTokens charges ARGV[1] tokens to every bucket in KEYS, or to none of
+// them. Each bucket's rate per minute and burst follow as ARGV pairs. It uses
+// the server's clock, so replicas with skewed clocks agree.
+var takeTokens = valkey.NewLuaScript(`
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local cost = tonumber(ARGV[1])
+local tokens = {}
+local wait = 0
+for i = 1, #KEYS do
+  local rate = tonumber(ARGV[2 * i]) / 60000
+  local burst = tonumber(ARGV[2 * i + 1])
+  local state = redis.call('HMGET', KEYS[i], 'tokens', 'ts')
+  local level = tonumber(state[1]) or burst
+  local ts = tonumber(state[2]) or now
+  level = math.min(burst, level + math.max(0, now - ts) * rate)
+  tokens[i] = level
+  if level < cost then
+    wait = math.max(wait, math.ceil((cost - level) / rate))
+  end
+end
+if wait > 0 then
+  return {0, wait}
+end
+for i = 1, #KEYS do
+  local rate = tonumber(ARGV[2 * i]) / 60000
+  local burst = tonumber(ARGV[2 * i + 1])
+  redis.call('HSET', KEYS[i], 'tokens', tostring(tokens[i] - cost), 'ts', now)
+  redis.call('PEXPIRE', KEYS[i], math.ceil(burst / rate) + 60000)
+end
+return {1, 0}
+`)
+
+// acquireSlot adds ARGV[2] to the set of uploads in progress in KEYS[1] if
+// fewer than ARGV[1] are, dropping entries older than ARGV[3] milliseconds.
+var acquireSlot = valkey.NewLuaScript(`
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local stale = tonumber(ARGV[3])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - stale)
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('ZADD', KEYS[1], now, ARGV[2])
+redis.call('PEXPIRE', KEYS[1], stale)
+return 1
+`)
+
+// Limiter enforces the registry's limits in Valkey, so every ingest replica
+// shares them. If Valkey is unreachable it lets uploads through: losing
+// limits briefly is better than refusing telemetry, and the per-instance
+// cap still bounds memory.
 type Limiter struct {
-	cfg    LimiterConfig
+	client valkey.Client
 	global chan struct{}
-
-	mu   sync.Mutex
-	keys map[string]*keyLimits
 }
 
-type keyLimits struct {
-	requests *rate.Limiter
-	readings *rate.Limiter
-	inFlight int
-	lastSeen time.Time
+func NewLimiter(client valkey.Client, maxConcurrentUploads int) *Limiter {
+	return &Limiter{client: client, global: make(chan struct{}, maxConcurrentUploads)}
 }
 
-func NewLimiter(cfg LimiterConfig) *Limiter {
-	l := &Limiter{cfg: cfg, global: make(chan struct{}, cfg.MaxConcurrentUploads), keys: map[string]*keyLimits{}}
-	go l.evictIdle()
-	return l
-}
-
-func perMinute(n int) rate.Limit {
-	return rate.Limit(float64(n) / 60)
-}
-
-func (l *Limiter) key(keyID string) *keyLimits {
-	k, ok := l.keys[keyID]
-	if !ok {
-		k = &keyLimits{
-			requests: rate.NewLimiter(perMinute(l.cfg.RequestsPerMinute), l.cfg.RequestBurst),
-			readings: rate.NewLimiter(perMinute(l.cfg.ReadingsPerMinute), l.cfg.ReadingsBurst),
-		}
-		l.keys[keyID] = k
+// bucketKey hashes on the organization, so every bucket one upload touches
+// lands in the same slot if Valkey is ever clustered.
+func bucketKey(up *Uploader, limit string) string {
+	k := "ratelimit:{" + up.OrgID + "}:" + limit
+	if l, _ := ratelimit.Lookup(limit); l.Scope == ratelimit.ScopeKey {
+		k += ":" + up.KeyID
 	}
-	k.lastSeen = time.Now()
 	return k
 }
 
-// Begin admits one upload for keyID before its body is read. The returned
-// release must be called once the upload finishes.
-func (l *Limiter) Begin(keyID string) (release func(), err error) {
+// Begin admits one upload before its body is read. The returned release must
+// be called once the upload finishes.
+func (l *Limiter) Begin(ctx context.Context, up *Uploader) (release func(), err error) {
 	select {
 	case l.global <- struct{}{}:
 	default:
 		return nil, &LimitError{Message: "ingest is at capacity; retry shortly", RetryAfter: 5 * time.Second, Busy: true}
 	}
+	releaseGlobal := func() { <-l.global }
 
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	k := l.key(keyID)
-	if k.inFlight >= l.cfg.ConcurrentUploadsPerKey {
-		<-l.global
+	slotKey := bucketKey(up, ratelimit.IngestKeyConcurrentUploads)
+	slot := randomID()
+	acquired, err := acquireSlot.Exec(ctx, l.client, []string{slotKey}, []string{
+		strconv.FormatInt(up.Limits[ratelimit.IngestKeyConcurrentUploads].Burst, 10), slot, strconv.FormatInt(staleUpload.Milliseconds(), 10),
+	}).AsInt64()
+	if err != nil {
+		slog.Warn("rate limiter unavailable, admitting upload", "error", err)
+		return releaseGlobal, nil
+	}
+	if acquired == 0 {
+		releaseGlobal()
 		return nil, &LimitError{Message: "too many uploads in progress for this key", RetryAfter: 5 * time.Second}
 	}
-	r := k.requests.Reserve()
-	if delay := r.Delay(); delay > 0 {
-		r.Cancel()
-		<-l.global
-		return nil, &LimitError{Message: "too many uploads for this key", RetryAfter: delay}
+	releaseSlot := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := l.client.Do(ctx, l.client.B().Zrem().Key(slotKey).Member(slot).Build()).Error(); err != nil {
+			slog.Warn("release upload slot", "error", err)
+		}
+		releaseGlobal()
 	}
-	k.inFlight++
-	return func() {
-		l.mu.Lock()
-		k.inFlight--
-		l.mu.Unlock()
-		<-l.global
-	}, nil
+
+	if err := l.take(ctx, up, 1, "too many uploads for this key", ratelimit.IngestKeyRequests); err != nil {
+		releaseSlot()
+		return nil, err
+	}
+	return releaseSlot, nil
 }
 
-// TakeReadings charges n readings to keyID, or takes nothing and says how
-// long until they would fit.
-func (l *Limiter) TakeReadings(keyID string, n int) error {
+// TakeReadings charges n readings to the key and its organization, or takes
+// nothing and says how long until they would fit.
+func (l *Limiter) TakeReadings(ctx context.Context, up *Uploader, n int) error {
 	if n == 0 {
 		return nil
 	}
-	if n > l.cfg.ReadingsBurst {
-		return ErrTooManyReadings
+	return l.take(ctx, up, int64(n), "too many readings uploaded", ratelimit.IngestKeyReadings, ratelimit.IngestOrgReadings)
+}
+
+func (l *Limiter) take(ctx context.Context, up *Uploader, cost int64, message string, limits ...string) error {
+	keys := make([]string, len(limits))
+	args := []string{strconv.FormatInt(cost, 10)}
+	for i, limit := range limits {
+		v := up.Limits[limit]
+		if cost > v.Burst {
+			return ErrTooManyReadings
+		}
+		keys[i] = bucketKey(up, limit)
+		args = append(args, strconv.FormatInt(v.PerMinute, 10), strconv.FormatInt(v.Burst, 10))
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	r := l.key(keyID).readings.ReserveN(time.Now(), n)
-	if delay := r.Delay(); delay > 0 {
-		r.Cancel()
-		return &LimitError{Message: "too many readings uploaded for this key", RetryAfter: delay}
+	reply, err := takeTokens.Exec(ctx, l.client, keys, args).AsIntSlice()
+	if err != nil {
+		slog.Warn("rate limiter unavailable, admitting upload", "error", err)
+		return nil
+	}
+	if reply[0] == 0 {
+		return &LimitError{Message: message, RetryAfter: time.Duration(reply[1]) * time.Millisecond}
 	}
 	return nil
 }
 
-func (e *LimitError) RetryAfterSeconds() int {
-	return int(math.Ceil(e.RetryAfter.Seconds()))
-}
-
-func (l *Limiter) evictIdle() {
-	for range time.Tick(time.Minute) {
-		l.mu.Lock()
-		for id, k := range l.keys {
-			if k.inFlight == 0 && time.Since(k.lastSeen) > 10*time.Minute {
-				delete(l.keys, id)
-			}
-		}
-		l.mu.Unlock()
-	}
+func randomID() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }

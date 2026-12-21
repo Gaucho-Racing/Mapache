@@ -15,6 +15,7 @@ import (
 
 	"github.com/gaucho-racing/mapache/pkg/authtoken"
 	"github.com/gaucho-racing/mapache/pkg/model"
+	"github.com/gaucho-racing/mapache/pkg/ratelimit"
 )
 
 var (
@@ -34,6 +35,7 @@ type Uploader struct {
 	OrgID     string
 	VehicleID string
 	DeviceID  string
+	Limits    map[string]ratelimit.Value
 }
 
 type identity struct {
@@ -43,12 +45,13 @@ type identity struct {
 }
 
 type connection struct {
-	KeyID             string     `json:"key_id"`
-	OrgID             string     `json:"org_id"`
-	VehicleID         string     `json:"vehicle_id"`
-	DeviceID          string     `json:"device_id"`
-	DeviceDisabledAt  *time.Time `json:"device_disabled_at"`
-	VehicleArchivedAt *time.Time `json:"vehicle_archived_at"`
+	KeyID             string                     `json:"key_id"`
+	OrgID             string                     `json:"org_id"`
+	VehicleID         string                     `json:"vehicle_id"`
+	DeviceID          string                     `json:"device_id"`
+	DeviceDisabledAt  *time.Time                 `json:"device_disabled_at"`
+	VehicleArchivedAt *time.Time                 `json:"vehicle_archived_at"`
+	Limits            map[string]ratelimit.Value `json:"limits"`
 }
 
 type cached[T any] struct {
@@ -115,6 +118,7 @@ func (r *Resolver) Resolve(ctx context.Context, bearer string) (*Uploader, error
 	}
 	return &Uploader{
 		KeyID: id.KeyID, EntityID: id.EntityID, OrgID: conn.OrgID, VehicleID: conn.VehicleID, DeviceID: conn.DeviceID,
+		Limits: ratelimit.Effective(conn.Limits),
 	}, nil
 }
 

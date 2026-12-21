@@ -1,0 +1,43 @@
+{{define "content"}}
+<h1>Rate limits</h1>
+<p class="muted">Every limit Mapache enforces, with its default. Override them for one organization from its page; services pick up a change within 30 seconds.</p>
+
+<h2>Registry</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Limit</th><th>Key</th><th>Applies to</th><th>Default</th></tr></thead>
+  <tbody>
+  {{range .Catalog}}
+    <tr>
+      <td>{{.Name}}<span class="limit-desc muted">{{.Description}}</span></td>
+      <td class="mono">{{.Key}}</td>
+      <td>{{if eq .Scope "org"}}each organization{{else}}each key{{end}}</td>
+      <td class="mono">{{template "limitValue" (dict "Limit" . "Value" .Default)}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Overrides <span class="muted">{{len .Overrides}}</span></h2>
+{{if .Overrides}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Organization</th><th>Limit</th><th>Value</th><th>Default</th><th>Updated</th></tr></thead>
+  <tbody>
+  {{range .Overrides}}
+    <tr>
+      <td><a href="{{base}}/orgs/{{.OrgID}}#rate-limits">{{.OrgName}}</a></td>
+      <td>{{.Limit.Name}} <span class="muted mono">{{.Limit.Key}}</span></td>
+      <td class="mono">{{template "limitValue" (dict "Limit" .Limit "Value" .Value)}}</td>
+      <td class="mono muted">{{if .Limit.Kind}}{{template "limitValue" (dict "Limit" .Limit "Value" .Limit.Default)}}{{else}}no longer in the registry{{end}}</td>
+      <td title="{{ts .UpdatedAt}}">{{ago .UpdatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">Every organization uses the defaults.</p>
+{{end}}
+{{end}}
