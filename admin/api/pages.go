@@ -137,6 +137,7 @@ func Org(c *gin.Context) {
 	render(c, http.StatusOK, "org", gin.H{
 		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites,
 		"Vehicles": vehicles, "Devices": devices, "RateLimits": limits,
+		"Usage": service.GetOrgRateLimitUsage(ctx, orgID, limits),
 	})
 }
 
@@ -163,18 +164,36 @@ func RevokeAPIKey(c *gin.Context) {
 }
 
 func RateLimits(c *gin.Context) {
-	overrides, err := service.ListRateLimitOverrides(c.Request.Context())
+	ctx := c.Request.Context()
+	overrides, err := service.ListRateLimitOverrides(ctx)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	orgs, err := service.ListOrgChoices(ctx)
 	if err != nil {
 		renderError(c, err)
 		return
 	}
 	render(c, http.StatusOK, "rate_limits", gin.H{
-		"Title": "Rate limits", "Nav": "rate-limits", "Catalog": ratelimit.Catalog, "Overrides": overrides,
+		"Title": "Rate limits", "Nav": "rate-limits", "Catalog": ratelimit.Catalog, "Overrides": overrides, "Orgs": orgs,
 	})
 }
 
+func CreateRateLimitOverride(c *gin.Context) {
+	orgID, err := service.ResolveOrg(c.Request.Context(), strings.TrimSpace(c.PostForm("org")))
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	saveRateLimit(c, orgID, c.PostForm("limit"))
+}
+
 func SetOrgRateLimit(c *gin.Context) {
-	orgID, key := c.Param("orgID"), c.Param("key")
+	saveRateLimit(c, c.Param("orgID"), c.Param("key"))
+}
+
+func saveRateLimit(c *gin.Context, orgID, key string) {
 	l, ok := ratelimit.Lookup(key)
 	if !ok {
 		renderError(c, service.ErrNotFound)
@@ -196,7 +215,7 @@ func SetOrgRateLimit(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	c.Redirect(http.StatusSeeOther, link("/orgs/"+orgID+"#rate-limits"))
+	c.Redirect(http.StatusSeeOther, returnTo(c, "/orgs/"+orgID+"#rate-limits"))
 }
 
 func ResetOrgRateLimit(c *gin.Context) {
@@ -205,7 +224,15 @@ func ResetOrgRateLimit(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	c.Redirect(http.StatusSeeOther, link("/orgs/"+orgID+"#rate-limits"))
+	c.Redirect(http.StatusSeeOther, returnTo(c, "/orgs/"+orgID+"#rate-limits"))
+}
+
+func returnTo(c *gin.Context, fallback string) string {
+	target := c.Query("return")
+	if !strings.HasPrefix(target, link("/")) || strings.HasPrefix(target, "//") {
+		return link(fallback)
+	}
+	return target
 }
 
 // formInt accepts digits with thousands separators, as the form displays them.
@@ -265,11 +292,7 @@ func RevokeSession(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	target := c.Query("return")
-	if !strings.HasPrefix(target, link("/")) || strings.HasPrefix(target, "//") {
-		target = link("/sessions/" + sessionID)
-	}
-	c.Redirect(http.StatusSeeOther, target)
+	c.Redirect(http.StatusSeeOther, returnTo(c, "/sessions/"+sessionID))
 }
 
 func Events(c *gin.Context) {

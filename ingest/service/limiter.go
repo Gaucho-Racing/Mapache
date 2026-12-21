@@ -28,11 +28,7 @@ func (e *LimitError) RetryAfterSeconds() int {
 	return int(math.Ceil(e.RetryAfter.Seconds()))
 }
 
-var ErrTooManyReadings = errors.New("this upload has more readings than its rate limit allows at once; split it into smaller uploads")
-
-// staleUpload is how long a concurrency slot survives an instance that died
-// before releasing it.
-const staleUpload = 30 * time.Minute
+var ErrSignalsOverBurst = errors.New("this upload has more signals than its rate limit allows at once; split it into smaller uploads")
 
 // takeTokens charges ARGV[1] tokens to every bucket in KEYS, or to none of
 // them. Each bucket's rate per minute and burst follow as ARGV pairs. It uses
@@ -95,14 +91,9 @@ func NewLimiter(client valkey.Client, maxConcurrentUploads int) *Limiter {
 	return &Limiter{client: client, global: make(chan struct{}, maxConcurrentUploads)}
 }
 
-// bucketKey hashes on the organization, so every bucket one upload touches
-// lands in the same slot if Valkey is ever clustered.
 func bucketKey(up *Uploader, limit string) string {
-	k := "ratelimit:{" + up.OrgID + "}:" + limit
-	if l, _ := ratelimit.Lookup(limit); l.Scope == ratelimit.ScopeKey {
-		k += ":" + up.KeyID
-	}
-	return k
+	l, _ := ratelimit.Lookup(limit)
+	return ratelimit.StateKey(l, up.OrgID, up.KeyID)
 }
 
 // Begin admits one upload before its body is read. The returned release must
@@ -118,7 +109,7 @@ func (l *Limiter) Begin(ctx context.Context, up *Uploader) (release func(), err 
 	slotKey := bucketKey(up, ratelimit.IngestHTTPKeyConcurrentUploads)
 	slot := randomID()
 	acquired, err := acquireSlot.Exec(ctx, l.client, []string{slotKey}, []string{
-		strconv.FormatInt(up.Limits[ratelimit.IngestHTTPKeyConcurrentUploads].Burst, 10), slot, strconv.FormatInt(staleUpload.Milliseconds(), 10),
+		strconv.FormatInt(up.Limits[ratelimit.IngestHTTPKeyConcurrentUploads].Burst, 10), slot, strconv.FormatInt(ratelimit.StaleSlot.Milliseconds(), 10),
 	}).AsInt64()
 	if err != nil {
 		slog.Warn("rate limiter unavailable, admitting upload", "error", err)
@@ -137,20 +128,20 @@ func (l *Limiter) Begin(ctx context.Context, up *Uploader) (release func(), err 
 		releaseGlobal()
 	}
 
-	if err := l.take(ctx, up, 1, "too many uploads for this key", ratelimit.IngestHTTPKeyRequests); err != nil {
+	if err := l.take(ctx, up, 1, "too many upload requests for this key", ratelimit.IngestHTTPKeyRequestCount); err != nil {
 		releaseSlot()
 		return nil, err
 	}
 	return releaseSlot, nil
 }
 
-// TakeReadings charges n readings to the key and its organization, or takes
+// TakeSignals charges n signals to the key and its organization, or takes
 // nothing and says how long until they would fit.
-func (l *Limiter) TakeReadings(ctx context.Context, up *Uploader, n int) error {
+func (l *Limiter) TakeSignals(ctx context.Context, up *Uploader, n int) error {
 	if n == 0 {
 		return nil
 	}
-	return l.take(ctx, up, int64(n), "too many readings uploaded", ratelimit.IngestHTTPKeyReadings, ratelimit.IngestHTTPOrgReadings)
+	return l.take(ctx, up, int64(n), "too many signals uploaded", ratelimit.IngestHTTPKeySignalCount, ratelimit.IngestHTTPOrgSignalCount)
 }
 
 func (l *Limiter) take(ctx context.Context, up *Uploader, cost int64, message string, limits ...string) error {
@@ -159,7 +150,7 @@ func (l *Limiter) take(ctx context.Context, up *Uploader, cost int64, message st
 	for i, limit := range limits {
 		v := up.Limits[limit]
 		if cost > v.Burst {
-			return ErrTooManyReadings
+			return ErrSignalsOverBurst
 		}
 		keys[i] = bucketKey(up, limit)
 		args = append(args, strconv.FormatInt(v.PerMinute, 10), strconv.FormatInt(v.Burst, 10))

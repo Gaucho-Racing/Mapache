@@ -115,3 +115,29 @@ func valueOf(r model.OrgRateLimit) ratelimit.Value {
 	}
 	return v
 }
+
+func ResolveOrg(ctx context.Context, idOrSlug string) (string, error) {
+	var ids []string
+	err := database.DB.WithContext(ctx).Raw(`SELECT id FROM core.organizations WHERE id = ? OR slug = ?`, idOrSlug, idOrSlug).Scan(&ids).Error
+	if err != nil {
+		return "", fmt.Errorf("resolve organization %q: %w", idOrSlug, err)
+	}
+	if len(ids) != 1 {
+		return "", ErrNotFound
+	}
+	return ids[0], nil
+}
+
+type OrgChoice struct {
+	ID   string
+	Slug string
+	Name string
+}
+
+func ListOrgChoices(ctx context.Context) ([]OrgChoice, error) {
+	var rows []OrgChoice
+	if err := database.DB.WithContext(ctx).Raw(`SELECT id, slug, name FROM core.organizations ORDER BY name LIMIT 500`).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("list organizations: %w", err)
+	}
+	return rows, nil
+}

@@ -47,6 +47,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/orgs/:orgID/rate-limits/:key", SetOrgRateLimit)
 	router.POST("/orgs/:orgID/rate-limits/:key/reset", ResetOrgRateLimit)
 	router.GET("/rate-limits", RateLimits)
+	router.POST("/rate-limits/overrides", CreateRateLimitOverride)
 	router.GET("/sessions", Sessions)
 	router.GET("/sessions/:sessionID", Session)
 	router.POST("/sessions/:sessionID/revoke", RevokeSession)

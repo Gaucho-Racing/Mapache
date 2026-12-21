@@ -4,10 +4,12 @@ import (
 	"database/sql"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/gaucho-racing/mapache/admin/config"
+	"github.com/valkey-io/valkey-go"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -49,4 +51,33 @@ func InitClickHouse() {
 		os.Exit(1)
 	}
 	CH = db
+}
+
+var (
+	valkeyMu     sync.Mutex
+	valkeyClient valkey.Client
+)
+
+// Valkey connects on first use and retries on later calls, so an unreachable
+// Valkey never keeps admin from starting. It returns nil when VALKEY_URL is unset.
+func Valkey() (valkey.Client, error) {
+	if config.ValkeyURL == "" {
+		return nil, nil
+	}
+	valkeyMu.Lock()
+	defer valkeyMu.Unlock()
+	if valkeyClient != nil {
+		return valkeyClient, nil
+	}
+	opts, err := valkey.ParseURL(config.ValkeyURL)
+	if err != nil {
+		return nil, err
+	}
+	opts.Dialer.Timeout = 2 * time.Second
+	client, err := valkey.NewClient(opts)
+	if err != nil {
+		return nil, err
+	}
+	valkeyClient = client
+	return client, nil
 }

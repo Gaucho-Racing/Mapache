@@ -79,3 +79,7 @@
 {{define "migrationSummary"}}Version {{.Current}} of {{.Latest}}{{if .Pending}} · <span class="badge badge-expired">{{.Pending}} pending</span>{{else}} · <span class="badge badge-active">up to date</span>{{end}}{{end}}
 
 {{define "limitValue"}}{{if eq .Limit.Kind "concurrency"}}{{num .Value.Burst}} at once{{else}}{{num .Value.PerMinute}} / min <span class="muted">· burst {{num .Value.Burst}}</span>{{end}}{{end}}
+
+{{define "meter"}}<div class="bar{{if ge .Percent 100.0}} bar-full{{else if ge .Percent 80.0}} bar-warn{{end}}" title="{{printf "%.0f" .Percent}}%">{{if .Used}}<span style="width: {{printf "%.1f" .Percent}}%"></span>{{end}}</div><span class="usage-text mono">{{num .Used}} of {{num .Limit}}</span>{{end}}
+
+{{define "usage"}}{{template "meter" .Usage.Usage}}{{if eq .Limit.Scope "key"}}<span class="limit-desc muted">{{if not .Usage.Busiest}}no keys{{else if .Usage.Used}}busiest: {{.Usage.Busiest.DeviceName}} → {{.Usage.Busiest.VehicleName}}{{else}}no key in use{{end}}{{if and (eq .Limit.Kind "concurrency") .Usage.Total}} · {{num .Usage.Total}} in progress in total{{end}}</span>{{end}}{{end}}

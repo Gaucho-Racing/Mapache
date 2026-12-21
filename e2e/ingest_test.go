@@ -314,9 +314,9 @@ func expectLimited(t *testing.T, r response) {
 	}
 }
 
-func TestUploadReadingsLimitPerKey(t *testing.T) {
+func TestUploadSignalCountLimitPerKey(t *testing.T) {
 	o, _, _, c, _ := connectedDevice(t)
-	setRateLimit(t, o, "ingest.http.key.readings", 200_000, 200_000)
+	setRateLimit(t, o, "ingest.http.key.signal_count", 200_000, 200_000)
 
 	result := uploadOK(t, c.APIKey, readings(150_000, "inverter.motor_temp"))
 	if result.Accepted != 150_000 || countUpload(t, result.UploadID) != 150_000 {
@@ -324,16 +324,16 @@ func TestUploadReadingsLimitPerKey(t *testing.T) {
 	}
 	expectLimited(t, upload(t, c.APIKey, readings(150_000, "inverter.motor_temp")))
 
-	setRateLimit(t, o, "ingest.http.key.readings", 200_000, 100)
+	setRateLimit(t, o, "ingest.http.key.signal_count", 200_000, 100)
 	time.Sleep(cacheTTL + 200*time.Millisecond)
 	if msg := upload(t, c.APIKey, readings(101, "x")).expect(t, http.StatusRequestEntityTooLarge).message(t); !strings.Contains(msg, "smaller uploads") {
 		t.Errorf("over-burst message = %q", msg)
 	}
 }
 
-func TestUploadRequestLimitPerKey(t *testing.T) {
+func TestUploadRequestCountLimitPerKey(t *testing.T) {
 	o, _, _, c, _ := connectedDevice(t)
-	setRateLimit(t, o, "ingest.http.key.requests", 1, 2)
+	setRateLimit(t, o, "ingest.http.key.request_count", 1, 2)
 
 	uploadOK(t, c.APIKey, readings(1, "x"))
 	uploadOK(t, c.APIKey, readings(1, "x"))
@@ -343,18 +343,18 @@ func TestUploadRequestLimitPerKey(t *testing.T) {
 	uploadOK(t, other.APIKey, readings(1, "x"))
 }
 
-func TestUploadReadingsLimitPerOrg(t *testing.T) {
+func TestUploadSignalCountLimitPerOrg(t *testing.T) {
 	owner := newUser(t)
 	o := createOrg(t, owner)
 	v := createVehicle(t, o, owner, "GR26", "gr26")
 	a := connect(t, o, v, createDevice(t, o, owner, "Logger A"), owner)
 	b := connect(t, o, v, createDevice(t, o, owner, "Logger B"), owner)
-	setRateLimit(t, o, "ingest.http.org.readings", 1000, 1000)
+	setRateLimit(t, o, "ingest.http.org.signal_count", 1000, 1000)
 
 	uploadOK(t, a.APIKey, readings(800, "x"))
 	expectLimited(t, upload(t, b.APIKey, readings(800, "x")))
 
-	postForm(t, "/admin/orgs/"+o.ID+"/rate-limits/ingest.http.org.readings/reset", nil).expect(t, http.StatusSeeOther)
+	postForm(t, "/admin/orgs/"+o.ID+"/rate-limits/ingest.http.org.signal_count/reset", nil).expect(t, http.StatusSeeOther)
 	time.Sleep(cacheTTL + 200*time.Millisecond)
 	uploadOK(t, b.APIKey, readings(800, "x"))
 }

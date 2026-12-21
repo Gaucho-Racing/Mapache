@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1>Rate limits</h1>
-<p class="muted">Every limit Mapache enforces, with its default. Override them for one organization from its page; services pick up a change within 30 seconds.</p>
+<p class="muted">Every limit Mapache enforces, with its default. Override them for one organization here or from its page; services pick up a change within 30 seconds.</p>
 
 <h2>Registry</h2>
 <div class="table-wrap">
@@ -20,10 +20,18 @@
 </div>
 
 <h2>Overrides <span class="muted">{{len .Overrides}}</span></h2>
+<form class="override-form" method="post" action="{{base}}/rate-limits/overrides">
+  <input name="org" list="org-choices" placeholder="Organization ID or slug" required aria-label="Organization">
+  <datalist id="org-choices">{{range .Orgs}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}</datalist>
+  <select name="limit" required aria-label="Limit">{{range .Catalog}}<option value="{{.Key}}">{{.Name}} ({{.Key}})</option>{{end}}</select>
+  <input class="limit-input mono" name="per_minute" inputmode="numeric" placeholder="Per minute" aria-label="Per minute">
+  <input class="limit-input mono" name="burst" inputmode="numeric" placeholder="Burst" required aria-label="Burst or max at once">
+  <button type="submit">Set override</button>
+</form>
 {{if .Overrides}}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Organization</th><th>Limit</th><th>Value</th><th>Default</th><th>Updated</th></tr></thead>
+  <thead><tr><th>Organization</th><th>Limit</th><th>Value</th><th>Default</th><th>Updated</th><th></th></tr></thead>
   <tbody>
   {{range .Overrides}}
     <tr>
@@ -32,6 +40,7 @@
       <td class="mono">{{template "limitValue" (dict "Limit" .Limit "Value" .Value)}}</td>
       <td class="mono muted">{{if .Limit.Kind}}{{template "limitValue" (dict "Limit" .Limit "Value" .Limit.Default)}}{{else}}no longer in the registry{{end}}</td>
       <td title="{{ts .UpdatedAt}}">{{ago .UpdatedAt}}</td>
+      <td class="limit-cell"><form method="post" action="{{base}}/orgs/{{.OrgID}}/rate-limits/{{.Limit.Key}}/reset?return={{base}}/rate-limits"><button type="submit" class="small">Reset</button></form></td>
     </tr>
   {{end}}
   </tbody>
