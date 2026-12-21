@@ -13,6 +13,10 @@ services:
   valkey:
     ports: !reset []
 
+  emqx:
+    ports: !override
+      - "127.0.0.1:11883:1883"
+
   # A short cache so the suite sees revocations and limit changes quickly.
   ingest:
     environment:

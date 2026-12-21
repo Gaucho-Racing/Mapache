@@ -18,9 +18,13 @@ var (
 	limiter  *service.Limiter
 )
 
-func Run() {
+func Init() (*service.Resolver, *service.Limiter) {
 	resolver = service.NewResolver(config.AuthServiceURL, config.CoreServiceURL, config.Issuer, config.CacheTTL)
 	limiter = service.NewLimiter(database.Valkey, config.MaxConcurrentUploads)
+	return resolver, limiter
+}
+
+func Run() {
 	router := InitializeRouter()
 	InitializeRoutes(router)
 	server := &http.Server{
@@ -44,4 +48,5 @@ func InitializeRouter() *gin.Engine {
 func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.POST("/ingest/signals", UploadSignals)
+	router.POST("/internal/mqtt/auth", MQTTAuth)
 }

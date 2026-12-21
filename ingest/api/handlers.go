@@ -141,7 +141,7 @@ func fail(c *gin.Context, status int, message string) {
 
 func failCredential(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrInvalidCredential), errors.Is(err, service.ErrNotConnected):
+	case errors.Is(err, service.ErrInvalidCredential), errors.Is(err, service.ErrNotConnected), errors.Is(err, service.ErrKeyRevoked):
 		fail(c, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, service.ErrDevicesOnly), errors.Is(err, service.ErrDisabled):
 		fail(c, http.StatusForbidden, err.Error())
@@ -185,4 +185,26 @@ func failDecode(c *gin.Context, err error) {
 	default:
 		fail(c, http.StatusBadRequest, "could not read the request body; check that it matches its Content-Encoding")
 	}
+}
+
+type mqttAuthRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// MQTTAuth answers EMQX's HTTP authentication hook. A 503 makes EMQX treat
+// the hook as ignored, and with no other authenticator the client is refused.
+func MQTTAuth(c *gin.Context) {
+	var req mqttAuthRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusOK, service.MQTTAuth{Result: "deny"})
+		return
+	}
+	auth, err := resolver.AuthenticateMQTT(c.Request.Context(), req.Username, req.Password)
+	if err != nil {
+		slog.Error("authenticate mqtt client", "username", req.Username, "error", err)
+		fail(c, http.StatusServiceUnavailable, service.ErrUnavailable.Error())
+		return
+	}
+	c.JSON(http.StatusOK, auth)
 }

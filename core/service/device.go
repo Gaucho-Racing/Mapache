@@ -384,6 +384,8 @@ type KeyConnection struct {
 	DeviceKind        string     `json:"device_kind"`
 	DeviceDisabledAt  *time.Time `json:"device_disabled_at"`
 	VehicleArchivedAt *time.Time `json:"vehicle_archived_at"`
+	KeyRevokedAt      *time.Time `json:"key_revoked_at"`
+	KeyExpiresAt      *time.Time `json:"key_expires_at"`
 	// Limits are the organization's effective rate limits, so ingest gets
 	// them in the same lookup it already caches.
 	Limits map[string]ratelimit.Value `json:"limits" gorm:"-"`
@@ -395,8 +397,10 @@ func GetKeyConnection(keyID string) (*KeyConnection, error) {
 	var rows []KeyConnection
 	err := database.DB.Raw(`
 		SELECT dv.api_key_id AS key_id, dv.org_id, dv.vehicle_id, dv.device_id, d.kind AS device_kind,
-			e.disabled_at AS device_disabled_at, v.archived_at AS vehicle_archived_at
+			e.disabled_at AS device_disabled_at, v.archived_at AS vehicle_archived_at,
+			k.revoked_at AS key_revoked_at, k.expires_at AS key_expires_at
 		FROM core.device_vehicles dv
+		JOIN auth.api_keys k ON k.id = dv.api_key_id
 		JOIN core.devices d ON d.entity_id = dv.device_id
 		JOIN auth.entities e ON e.id = dv.device_id
 		JOIN core.vehicles v ON v.id = dv.vehicle_id

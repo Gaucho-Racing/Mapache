@@ -49,6 +49,20 @@ services:
       timeout: 5s
       retries: 15
 
+  # MQTT broker. Devices connect on 1883; the dashboard is on 18083.
+  emqx:
+    image: emqx/emqx:6.3.3
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:18083:18083"
+    volumes:
+      - ./emqx/emqx.conf:/opt/emqx/etc/emqx.conf:ro
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
   # Migrations are never applied automatically. Run them by hand:
   #   docker compose run --rm migrator status
   #   docker compose run --rm migrator up
@@ -108,10 +122,14 @@ services:
       VALKEY_URL: redis://valkey:6379/0
       AUTH_SERVICE_URL: http://auth:8080
       CORE_SERVICE_URL: http://core:8082
+      INGEST_MQTT_URL: mqtt://emqx:1884
+      INGEST_MQTT_PASSWORD: local-ingest-mqtt-password
     depends_on:
       clickhouse:
         condition: service_healthy
       valkey:
+        condition: service_healthy
+      emqx:
         condition: service_healthy
 
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
