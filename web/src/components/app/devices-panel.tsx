@@ -30,11 +30,15 @@ import {
   type Organization,
   type Vehicle,
 } from '@/lib/core'
-import { formatDate, formatRelative } from '@/lib/format'
+import { formatAgo, formatDate } from '@/lib/format'
+import { lastUploadAt, orgActivityQuery } from '@/lib/ingest'
 import { deviceKinds } from '@/lib/device-kinds'
 
 export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehicle: Vehicle; manage: boolean }) {
   const connections = useQuery(vehicleDevicesQuery(org.id, vehicle.id))
+  const activity = useQuery(orgActivityQuery(org.id))
+  const lastUpload = (deviceID: string) =>
+    lastUploadAt(activity.data?.streams ?? [], { deviceID, vehicleID: vehicle.id })
   const rotate = useRotateDeviceKey(org.id)
   const disconnect = useDisconnectDevice(org.id)
   const [connecting, setConnecting] = useState(false)
@@ -77,7 +81,7 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
             <TableRow>
               <TableHead>Device</TableHead>
               <TableHead>Upload key</TableHead>
-              <TableHead>Last used</TableHead>
+              <TableHead>Last upload</TableHead>
               <TableHead>Connected</TableHead>
               {manage && <TableHead className="w-10" />}
             </TableRow>
@@ -107,9 +111,7 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">{c.key.id}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {c.key.last_used_at ? formatRelative(c.key.last_used_at) : 'Never'}
-                </TableCell>
+                <TableCell className="text-muted-foreground">{formatLastUpload(lastUpload(c.device_id))}</TableCell>
                 <TableCell className="text-muted-foreground">{formatDate(c.created_at)}</TableCell>
                 {manage && (
                   <TableCell>
@@ -287,4 +289,8 @@ function ConnectForm({
       </DialogFooter>
     </form>
   )
+}
+
+function formatLastUpload(at: string | null) {
+  return at ? formatAgo(at) : 'Never'
 }

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CarFront, ChevronRight, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
@@ -5,11 +6,15 @@ import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { VehicleDialog } from '@/components/app/vehicle-dialog'
 import { VehicleStatus } from '@/components/app/vehicle-status'
+import { ActivityStatus } from '@/components/ingest/activity-status'
+import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useVehicles } from '@/hooks/use-vehicle'
-import { useSetVehicleArchived, type Vehicle } from '@/lib/core'
+import { devicesQuery, useSetVehicleArchived, type Vehicle } from '@/lib/core'
+import { formatAgo } from '@/lib/format'
+import { lastUploadAt, orgActivityQuery } from '@/lib/ingest'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/$org/vehicles/')({
@@ -23,6 +28,12 @@ function Vehicles() {
   const manage = access.can('vehicles.manage')
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Vehicle>()
+  const [archiving, setArchiving] = useState<Vehicle | null>(null)
+  const archive = useSetVehicleArchived(org.id)
+  const activity = useQuery(orgActivityQuery(org.id))
+  const devices = useQuery(devicesQuery(org.id))
+  const connectedTo = (vehicleID: string) =>
+    devices.data?.filter((d) => d.connections.some((c) => c.vehicle_id === vehicleID)).length
 
   return (
     <>
@@ -55,8 +66,17 @@ function Vehicles() {
         </div>
       ) : (
         <div className="grid gap-4 p-4 md:p-6 lg:grid-cols-2 2xl:grid-cols-3">
+          <FormError error={archive.error} className="lg:col-span-2 2xl:col-span-3" />
           {vehicles.map((v) => (
-            <VehicleCard key={v.id} vehicle={v} onEdit={() => setEditing(v)} />
+            <VehicleCard
+              key={v.id}
+              vehicle={v}
+              lastUpload={activity.data ? lastUploadAt(activity.data.streams, { vehicleID: v.id }) : undefined}
+              devices={connectedTo(v.id)}
+              onEdit={() => setEditing(v)}
+              onArchive={() => setArchiving(v)}
+              onUnarchive={() => archive.mutate({ id: v.id, archived: false })}
+            />
           ))}
           {manage && (
             <button
@@ -80,14 +100,35 @@ function Vehicles() {
         open={editing !== undefined}
         onOpenChange={(open) => !open && setEditing(undefined)}
       />
+      <ConfirmDialog
+        open={archiving !== null}
+        onOpenChange={(open) => !open && setArchiving(null)}
+        title={`Archive ${archiving?.name}?`}
+        description="It leaves the vehicle switcher, can't be edited, and its devices can't upload to it. Its data is kept, and you can unarchive it later."
+        action="Archive"
+        onConfirm={() => archive.mutateAsync({ id: archiving!.id, archived: true })}
+      />
     </>
   )
 }
 
-function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void }) {
+function VehicleCard({
+  vehicle,
+  lastUpload,
+  devices,
+  onEdit,
+  onArchive,
+  onUnarchive,
+}: {
+  vehicle: Vehicle
+  lastUpload?: string | null
+  devices?: number
+  onEdit: () => void
+  onArchive: () => void
+  onUnarchive: () => void
+}) {
   const org = useOrg()
   const access = useAccess(org.id)
-  const archive = useSetVehicleArchived(org.id)
   const archived = vehicle.archived_at !== null
   const manage = access.can('vehicles.manage')
 
@@ -122,9 +163,13 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {!archived && <DropdownMenuItem onSelect={onEdit}>Edit details</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => archive.mutate({ id: vehicle.id, archived: !archived })}>
-                {archived ? 'Unarchive' : 'Archive'}
-              </DropdownMenuItem>
+              {archived ? (
+                <DropdownMenuItem onSelect={onUnarchive}>Unarchive</DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem variant="destructive" onSelect={onArchive}>
+                  Archive
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -132,12 +177,27 @@ function VehicleCard({ vehicle, onEdit }: { vehicle: Vehicle; onEdit: () => void
 
       <div className="flex-1 space-y-3 p-4">
         <p className="text-sm text-muted-foreground">{vehicle.description || 'No description'}</p>
-        <FormError error={archive.error} />
       </div>
 
-      <footer className="flex items-center gap-3 border-t px-4 py-3">
-        <span className="font-mono text-[11px] text-muted-foreground">{vehicle.slug}</span>
-        <ChevronRight className="ml-auto size-4 text-muted-foreground" />
+      <footer className="flex items-center gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
+        <span className="font-mono text-[11px]">{vehicle.slug}</span>
+        <span className="ml-auto flex items-center gap-3">
+          {devices !== undefined && (
+            <span>
+              {devices} {devices === 1 ? 'device' : 'devices'}
+            </span>
+          )}
+          {lastUpload !== undefined &&
+            (lastUpload ? (
+              <span className="inline-flex items-center gap-2">
+                <ActivityStatus lastAt={lastUpload} />
+                <span>{formatAgo(lastUpload)}</span>
+              </span>
+            ) : (
+              <ActivityStatus lastAt={null} />
+            ))}
+        </span>
+        <ChevronRight className="size-4" />
       </footer>
     </section>
   )

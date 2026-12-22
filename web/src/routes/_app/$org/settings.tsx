@@ -1,5 +1,4 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Ellipsis, KeyRound, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { Field, FormError } from '@/components/app/form'
@@ -9,14 +8,10 @@ import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { MembersPanel } from '@/components/settings/members-panel'
 import { RolesPanel } from '@/components/settings/roles-panel'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
 import { useDeleteOrg, useUpdateOrg, type Organization } from '@/lib/core'
-import { cn } from '@/lib/utils'
-import { serviceAccounts } from '@/mocks/org'
 
 export const Route = createFileRoute('/_app/$org/settings')({
   component: Settings,
@@ -26,7 +21,6 @@ const sections = [
   { id: 'general', label: 'General' },
   { id: 'members', label: 'Members' },
   { id: 'roles', label: 'Roles' },
-  { id: 'service-accounts', label: 'Service accounts' },
   { id: 'danger', label: 'Danger zone' },
 ]
 
@@ -59,7 +53,6 @@ function Settings() {
           <General org={org} />
           <MembersPanel org={org} />
           <RolesPanel org={org} />
-          <ServiceAccounts />
           <DangerZone org={org} />
         </div>
       </div>
@@ -74,7 +67,6 @@ function General({ org }: { org: Organization }) {
   const editable = access.can('org.update')
   const [name, setName] = useState(org.name)
   const [slug, setSlug] = useState(org.slug)
-  const [units, setUnits] = useState<'Imperial' | 'Metric'>('Imperial')
   const dirty = name !== org.name || slug !== org.slug
 
   return (
@@ -116,24 +108,6 @@ function General({ org }: { org: Organization }) {
               className="font-mono"
             />
           </Field>
-          <Field label="Units" hint="Applies to speed, distance and pressure.">
-            <div className="flex h-9 rounded-md border p-0.5">
-              {(['Imperial', 'Metric'] as const).map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  aria-pressed={units === u}
-                  onClick={() => setUnits(u)}
-                  className={cn(
-                    'flex-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                    units === u && 'bg-muted font-medium text-foreground',
-                  )}
-                >
-                  {u}
-                </button>
-              ))}
-            </div>
-          </Field>
         </div>
         <div className="flex items-center justify-end gap-3">
           <FormError error={update.error} className="mr-auto" />
@@ -144,65 +118,6 @@ function General({ org }: { org: Organization }) {
           )}
         </div>
       </form>
-    </Panel>
-  )
-}
-
-function ServiceAccounts() {
-  return (
-    <Panel
-      id="service-accounts"
-      title="Service accounts"
-      meta={`${serviceAccounts.length} accounts`}
-      actions={
-        <Button variant="outline" size="xs">
-          <Plus />
-          New
-        </Button>
-      }
-      className="scroll-mt-20"
-      bodyClassName="px-0 pb-0"
-    >
-      <p className="px-4 pb-3 text-sm text-muted-foreground">
-        Non-human identities for car uplinks and integrations. They authenticate with access tokens and never have a
-        password.
-      </p>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Entity ID</TableHead>
-            <TableHead>Created</TableHead>
-            <TableHead>Last used</TableHead>
-            <TableHead className="w-10" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {serviceAccounts.map((sa) => (
-            <TableRow key={sa.id}>
-              <TableCell>
-                <div className="flex items-center gap-3">
-                  <span className="flex size-8 items-center justify-center rounded-lg border bg-panel-raised">
-                    <KeyRound className="size-3.5 text-muted-foreground" />
-                  </span>
-                  <div>
-                    <div className="font-mono text-[13px]">{sa.name}</div>
-                    <div className="text-xs text-muted-foreground">{sa.description}</div>
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="font-mono text-xs text-muted-foreground">
-                {sa.id.slice(0, 12)}…{sa.id.slice(-4)}
-              </TableCell>
-              <TableCell className="text-muted-foreground">{sa.created}</TableCell>
-              <TableCell className="text-muted-foreground">{sa.lastUsed}</TableCell>
-              <TableCell>
-                <RowMenu items={['Issue token', 'Revoke all sessions', 'Delete']} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
     </Panel>
   )
 }
@@ -230,7 +145,7 @@ function DangerZone({ org }: { org: Organization }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete ${org.name}?`}
-        description="Everyone loses access, and its vehicles, sessions and all stored telemetry are gone for good. This can't be undone."
+        description="Everyone loses access, and its vehicles and all stored telemetry are gone for good. This can't be undone."
         action="Delete organization"
         confirmText={org.slug}
         onConfirm={async () => {
@@ -239,22 +154,5 @@ function DangerZone({ org }: { org: Organization }) {
         }}
       />
     </section>
-  )
-}
-
-function RowMenu({ items }: { items: string[] }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="More actions">
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        {items.map((item) => (
-          <DropdownMenuItem key={item}>{item}</DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

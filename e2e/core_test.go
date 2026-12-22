@@ -318,3 +318,21 @@ func TestOrganizationKeepsAnOwner(t *testing.T) {
 	call(t, http.MethodDelete, base, nil, successor.Token).expect(t, http.StatusNoContent)
 	call(t, http.MethodGet, base, nil, successor.Token).expect(t, http.StatusNotFound)
 }
+
+func TestPermissionCatalogIsLabeled(t *testing.T) {
+	u := newUser(t)
+	var catalog []struct {
+		Key         string `json:"key"`
+		Label       string `json:"label"`
+		Description string `json:"description"`
+	}
+	call(t, http.MethodGet, "/api/core/permissions", nil, u.Token).expect(t, http.StatusOK).decode(t, &catalog)
+	if len(catalog) == 0 {
+		t.Fatal("empty permission catalog")
+	}
+	for _, p := range catalog {
+		if p.Key == "" || p.Label == "" || p.Description == "" {
+			t.Errorf("permission = %+v", p)
+		}
+	}
+}

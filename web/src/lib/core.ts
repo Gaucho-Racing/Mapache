@@ -43,7 +43,7 @@ export type Vehicle = {
   updated_at: string
 }
 
-export type PermissionDefinition = { key: string; description: string }
+export type PermissionDefinition = { key: string; label: string; description: string }
 
 export type Access = { owner: boolean; permissions: string[] }
 
@@ -369,12 +369,5 @@ export function useDisconnectAllDevices(orgID: string) {
 export function useSetKafkaEnabled(orgID: string) {
   return useOrgMutation(orgID, ({ vehicleID, deviceID, enabled }: ConnectionRef & { enabled: boolean }) =>
     request<Connection>(enabled ? 'PUT' : 'DELETE', `${connection(orgID, vehicleID, deviceID)}/kafka`),
-  )
-}
-
-export function lastUsedAt(keys: APIKey[]) {
-  return keys.reduce<string | null>(
-    (latest, k) => (k.last_used_at && (!latest || k.last_used_at > latest) ? k.last_used_at : latest),
-    null,
   )
 }

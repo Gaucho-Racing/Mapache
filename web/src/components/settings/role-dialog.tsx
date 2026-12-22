@@ -83,7 +83,7 @@ function RoleForm({ orgID, role, onOpenChange }: RoleDialogProps) {
                   }
                 />
                 <span className="grid gap-0.5">
-                  <span className="font-mono text-[13px]">{p.key}</span>
+                  <span className="text-sm font-medium">{p.label}</span>
                   <span className="text-xs text-muted-foreground">{p.description}</span>
                 </span>
               </label>

@@ -16,17 +16,18 @@ const (
 
 type Definition struct {
 	Key         Permission `json:"key"`
+	Label       string     `json:"label"`
 	Description string     `json:"description"`
 }
 
 var Catalog = []Definition{
-	{OrgUpdate, "Change the organization's name, slug and logo"},
-	{OrgDelete, "Delete the organization and everything in it"},
-	{RolesManage, "Create, edit and delete roles"},
-	{MembersManage, "Change members' roles and remove members"},
-	{MembersInvite, "Invite people and revoke pending invites"},
-	{VehiclesManage, "Add, edit and archive vehicles"},
-	{DevicesManage, "Add and disable devices, connect them to vehicles and manage their upload keys"},
+	{OrgUpdate, "Edit organization", "Change the organization's name, slug and logo"},
+	{OrgDelete, "Delete organization", "Delete the organization and everything in it"},
+	{RolesManage, "Manage roles", "Create, edit and delete roles"},
+	{MembersManage, "Manage members", "Change members' roles and remove members"},
+	{MembersInvite, "Invite members", "Invite people and revoke pending invites"},
+	{VehiclesManage, "Manage vehicles", "Add, edit and archive vehicles"},
+	{DevicesManage, "Manage devices", "Add and disable devices, connect them to vehicles and manage their upload keys"},
 }
 
 func Valid(key string) bool {
