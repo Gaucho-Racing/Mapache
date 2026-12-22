@@ -97,7 +97,7 @@ jobs:
             done
           }
           {
-            echo "Bumps the Mapache staging images to \`$NEW_TAG\`:"
+            echo "Bumps the mapache staging images to **${NEW_TAG}**:"
             echo
             for service in auth core ingest admin web; do echo "- \`mapache/$service\` → \`$NEW_TAG\`"; done
             echo
@@ -115,8 +115,7 @@ jobs:
             fi
             echo
             echo "---"
-            echo
-            echo "_Opened automatically by the \`deploy-staging\` workflow on commit \`${SHORT_SHA}\`._"
+            echo "_Opened automatically by the \`deploy-staging\` workflow on commit ${SHORT_SHA}._"
           } > "$RUNNER_TEMP/pr-body.md"
           cat "$RUNNER_TEMP/pr-body.md"
 
@@ -130,7 +129,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           MAPACHE_REPO: ${{ github.repository }}
         run: |
-          TITLE="chore(foundry): deploy mapache to staging (${SHORT_SHA})"
+          TITLE="Deploy: mapache to staging (${SHORT_SHA})"
           git config user.name "GR Admin"
           git config user.email "team@gauchoracing.com"
           git switch -C "$BRANCH"
