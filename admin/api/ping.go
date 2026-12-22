@@ -5,6 +5,7 @@ import (
 
 	"github.com/gaucho-racing/mapache/admin/config"
 	"github.com/gaucho-racing/mapache/admin/database"
+	"github.com/gaucho-racing/mapache/pkg/buildinfo"
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,5 +20,5 @@ func Ping(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"message": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": config.Service.FormattedNameWithVersion() + " is online!"})
+	c.JSON(http.StatusOK, gin.H{"message": config.Service.FormattedNameWithVersion() + " is online!", "build": buildinfo.Get()})
 }

@@ -42,6 +42,7 @@ import {
 import { useVehicle } from '@/hooks/use-vehicle'
 import { useOrg, useOrgs } from '@/hooks/use-org'
 import { logout } from '@/lib/auth'
+import { buildInfo } from '@/lib/build-info'
 import { displayName, meQuery } from '@/lib/core'
 
 type VehicleRoute =
@@ -219,6 +220,13 @@ function UserMenu() {
               <LogOut />
               Sign out
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel
+              className="font-mono text-xs font-normal text-muted-foreground"
+              title={`${buildInfo.commit}${buildInfo.builtAt ? ` · built ${new Date(buildInfo.builtAt).toLocaleString()}` : ''}`}
+            >
+              web {buildInfo.commitShort}
+            </DropdownMenuLabel>
           </DropdownMenuContent>
         </DropdownMenu>
         <CreateOrgDialog open={creating} onOpenChange={setCreating} />

@@ -14,6 +14,9 @@ CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "80", "--strictPort"]
 
 FROM deps AS build
 
+ARG VITE_GIT_SHA=unknown
+ARG VITE_BUILD_TIME=unknown
+
 COPY web/ ./
 RUN npm run build
 
