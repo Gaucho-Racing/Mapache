@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
       id-token: write
     steps:
       - name: Checkout Mapache
@@ -75,6 +76,7 @@ jobs:
       - name: Build PR body
         if: env.SKIP != 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           NEW_TAG: ${{ steps.versions.outputs.new_tag }}
           OLD_TAG: ${{ steps.versions.outputs.old_tag }}
           SHORT_SHA: ${{ steps.versions.outputs.short_sha }}
@@ -82,23 +84,39 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           MAPACHE_REPO: ${{ github.repository }}
         run: |
+          emit_commits() {
+            for sha in $(git rev-list --no-merges "$@"); do
+              short="$(git rev-parse --short=7 "$sha")"
+              subject="$(git show -s --format=%s "$sha" | sed -E 's/ \(#[0-9]+\)$//')"
+              login="$(gh api "repos/$MAPACHE_REPO/commits/$sha" --jq '.author.login // empty' 2>/dev/null || true)"
+              pr="$(gh api "repos/$MAPACHE_REPO/commits/$sha/pulls" --jq '.[0].number // empty' 2>/dev/null || true)"
+              line="- \`$short\` $subject"
+              [ -n "$login" ] && line="$line - @$login"
+              [ -n "$pr" ] && line="$line ([#$pr](https://github.com/$MAPACHE_REPO/pull/$pr))"
+              echo "$line"
+            done
+          }
           {
-            echo "Bumps the Mapache staging images to \`$NEW_TAG\` (\`$HEAD_SHA\`):"
+            echo "Bumps the Mapache staging images to \`$NEW_TAG\`:"
             echo
             for service in auth core ingest admin web; do echo "- \`mapache/$service\` → \`$NEW_TAG\`"; done
             echo
-            echo "## Changes since ${OLD_TAG}"
+            echo "## Changes since ${OLD_SHA}"
             echo
             if git rev-parse --verify --quiet "${OLD_SHA}^{commit}" >/dev/null; then
-              commits="$(git log --no-merges --format='- `%h` %s' "${OLD_SHA}..${HEAD_SHA}" | sed -E 's/ \(#[0-9]+\)$//')"
+              commits="$(emit_commits "${OLD_SHA}..${HEAD_SHA}")"
               if [ -n "$commits" ]; then echo "$commits"; else echo "_No non-merge commits._"; fi
               echo
-              echo "**[View all changes](https://github.com/${MAPACHE_REPO}/compare/${OLD_SHA}...${SHORT_SHA})**"
+              echo "**[Click here to view all changes →](https://github.com/${MAPACHE_REPO}/compare/${OLD_SHA}...${SHORT_SHA})**"
             else
-              echo "_Previous commit ${OLD_SHA} not found in history._"
+              echo "_Previous commit ${OLD_SHA} not found in history; showing the latest commits instead._"
+              echo
+              emit_commits -20 "$HEAD_SHA"
             fi
             echo
-            echo "_Opened automatically by the deploy-staging workflow._"
+            echo "---"
+            echo
+            echo "_Opened automatically by the \`deploy-staging\` workflow on commit \`${SHORT_SHA}\`._"
           } > "$RUNNER_TEMP/pr-body.md"
           cat "$RUNNER_TEMP/pr-body.md"
 
@@ -138,5 +156,3 @@ jobs:
             gh pr edit "$PR" --repo "$INFRA_REPO" --add-reviewer "$AUTHOR" \
               || echo "Could not request review from @$AUTHOR."
           fi
-
-          gh pr merge "$PR" --repo "$INFRA_REPO" --auto --squash
