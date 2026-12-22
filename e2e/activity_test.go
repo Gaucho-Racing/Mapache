@@ -258,11 +258,11 @@ func TestIngestActivityFiltersByDevice(t *testing.T) {
 }
 
 func TestIngestActivityIsForMembersOnly(t *testing.T) {
-	o, _, _, c, owner := connectedDevice(t)
+	o, v, _, c, owner := connectedDevice(t)
 	member := join(t, o, owner)
 	outsider := newUser(t)
 
-	for _, path := range []string{activityPath(o), problemsPath(o)} {
+	for _, path := range []string{activityPath(o), problemsPath(o), summaryPath(o, v)} {
 		call(t, http.MethodGet, path, nil, member.Token).expect(t, http.StatusOK)
 		call(t, http.MethodGet, path, nil, outsider.Token).expect(t, http.StatusNotFound)
 		call(t, http.MethodGet, path, nil, c.APIKey).expect(t, http.StatusForbidden)
@@ -275,5 +275,54 @@ func TestIngestActivityIsForMembersOnly(t *testing.T) {
 	call(t, http.MethodGet, activityPath(o), nil, member.Token).expect(t, http.StatusOK).decode(t, &a)
 	if raw, _ := json.Marshal(a.Streams); string(raw) != "[]" {
 		t.Errorf("streams before any upload = %s, want []", raw)
+	}
+}
+
+type vehicleSummary struct {
+	Signals        int        `json:"signals"`
+	UniqueSignals  int        `json:"unique_signals"`
+	FirstReadingAt *time.Time `json:"first_reading_at"`
+	LastReadingAt  *time.Time `json:"last_reading_at"`
+	Uploads        int        `json:"uploads"`
+	UploadsWeek    int        `json:"uploads_week"`
+	Bytes          int        `json:"bytes"`
+	BytesWeek      int        `json:"bytes_week"`
+	Devices        int        `json:"devices"`
+	LastUploadAt   *time.Time `json:"last_upload_at"`
+	LastTransport  string     `json:"last_transport"`
+}
+
+func summaryPath(o org, v vehicle) string {
+	return "/api/ingest/orgs/" + o.ID + "/vehicles/" + v.ID + "/summary"
+}
+
+func TestVehicleSummary(t *testing.T) {
+	o, v, _, c, owner := connectedDevice(t)
+	idle := createVehicle(t, o, owner, "GR25", "gr25")
+
+	var s vehicleSummary
+	call(t, http.MethodGet, summaryPath(o, v), nil, owner.Token).expect(t, http.StatusOK).decode(t, &s)
+	if s != (vehicleSummary{}) {
+		t.Errorf("summary before any upload = %+v", s)
+	}
+
+	uploadOK(t, c.APIKey, readings(3, "vdm.speed"))
+	uploadOK(t, c.APIKey, readings(2, "bcu.pack_voltage"))
+	waitForStream(t, o, owner, "http", func(s streamActivity) bool { return s.Messages == 2 })
+
+	call(t, http.MethodGet, summaryPath(o, v), nil, owner.Token).expect(t, http.StatusOK).decode(t, &s)
+	if s.Signals != 5 || s.UniqueSignals != 2 || s.Uploads != 2 || s.UploadsWeek != 2 || s.Devices != 1 ||
+		s.LastTransport != "http" || s.Bytes == 0 || s.BytesWeek != s.Bytes || s.LastUploadAt == nil {
+		t.Errorf("summary = %+v", s)
+	}
+	if s.FirstReadingAt == nil || !s.FirstReadingAt.Equal(sessionStart) ||
+		s.LastReadingAt == nil || !s.LastReadingAt.Equal(sessionStart.Add(2*time.Millisecond)) {
+		t.Errorf("readings span %v to %v", s.FirstReadingAt, s.LastReadingAt)
+	}
+
+	var empty vehicleSummary
+	call(t, http.MethodGet, summaryPath(o, idle), nil, owner.Token).expect(t, http.StatusOK).decode(t, &empty)
+	if empty != (vehicleSummary{}) {
+		t.Errorf("idle vehicle summary = %+v", empty)
 	}
 }

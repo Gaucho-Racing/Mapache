@@ -61,6 +61,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/ingest/signals", UploadSignals)
 	router.GET("/ingest/orgs/:org/activity", GetActivity)
 	router.GET("/ingest/orgs/:org/problems", ListProblems)
+	router.GET("/ingest/orgs/:org/vehicles/:vehicle/summary", GetVehicleSummary)
 	router.POST("/internal/mqtt/auth", MQTTAuth)
 	router.PUT("/internal/kafka/keys/:key", ProvisionKafkaKey)
 	router.DELETE("/internal/kafka/keys/:key", DeprovisionKafkaKey)

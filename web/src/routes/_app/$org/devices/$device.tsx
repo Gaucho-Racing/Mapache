@@ -9,6 +9,7 @@ import { FormError } from '@/components/app/form'
 import { KafkaDialog } from '@/components/app/kafka-dialog'
 import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
 import { PageHeader } from '@/components/app/page-header'
+import { SettingRow } from '@/components/app/setting-row'
 import { RadioOption } from '@/components/app/radio-option'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
@@ -285,13 +286,13 @@ function DeviceDetails({ device }: { device: Device }) {
           {manage && (
             <Panel title="Manage" className="xl:col-span-5" bodyClassName="px-0 pb-0">
               <div className="divide-y border-t">
-                <Setting title="Rename" description="Change the name shown across the organization.">
+                <SettingRow title="Rename" description="Change the name shown across the organization.">
                   <Button variant="outline" size="sm" onClick={() => setRenaming(true)}>
                     Rename
                   </Button>
-                </Setting>
+                </SettingRow>
                 {disabled ? (
-                  <Setting title="Enable" description="Its upload keys work again within 15 minutes.">
+                  <SettingRow title="Enable" description="Let its upload keys work again.">
                     <Button
                       variant="outline"
                       size="sm"
@@ -300,16 +301,13 @@ function DeviceDetails({ device }: { device: Device }) {
                     >
                       Enable
                     </Button>
-                  </Setting>
+                  </SettingRow>
                 ) : (
-                  <Setting
-                    title="Disable"
-                    description="Stops all of its upload keys. Data it already uploaded is kept."
-                  >
+                  <SettingRow title="Disable" description="Stop all of its upload keys.">
                     <Button variant="destructive" size="sm" onClick={() => setDisabling(true)}>
                       Disable
                     </Button>
-                  </Setting>
+                  </SettingRow>
                 )}
               </div>
               <FormError error={setDisabled.error} className="px-4 py-3" />
@@ -323,7 +321,7 @@ function DeviceDetails({ device }: { device: Device }) {
         open={disabling}
         onOpenChange={setDisabling}
         title={`Disable ${device.name}?`}
-        description="All of its upload keys stop working within 15 minutes. You can enable it again later."
+        description="All of its upload keys stop working within 15 minutes. Data it already uploaded is kept, and you can enable it again later."
         action="Disable"
         onConfirm={() => setDisabled.mutateAsync({ id: device.id, disabled: true })}
       />
@@ -686,18 +684,6 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate text-right">{children}</dd>
-    </div>
-  )
-}
-
-function Setting({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-4 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">{title}</div>
-        <div className="text-xs text-muted-foreground">{description}</div>
-      </div>
-      {children}
     </div>
   )
 }

@@ -270,6 +270,41 @@ func DisconnectDevice(actor Actor, orgID, vehicleID, deviceID string) error {
 	return err
 }
 
+// DisconnectAllDevices disconnects every device from a vehicle at once,
+// revoking each connection's key, and returns how many it disconnected.
+func DisconnectAllDevices(actor Actor, orgID, vehicleID string) (int, error) {
+	if _, err := requirePermission(database.DB, orgID, actor, permission.DevicesManage); err != nil {
+		return 0, err
+	}
+	if _, err := getVehicle(database.DB, orgID, vehicleID); err != nil {
+		return 0, err
+	}
+	conns, err := connections(database.DB, `dv.org_id = ? AND dv.vehicle_id = ?`, orgID, vehicleID)
+	if err != nil {
+		return 0, err
+	}
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
+		for _, conn := range conns {
+			if err := revokeKey(tx, conn.APIKeyID, actor); err != nil {
+				return err
+			}
+		}
+		if err := tx.Exec(`DELETE FROM core.device_vehicles WHERE org_id = ? AND vehicle_id = ?`, orgID, vehicleID).Error; err != nil {
+			return fmt.Errorf("disconnect devices: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, conn := range conns {
+		if conn.KafkaEnabledAt != nil {
+			releaseKafka(conn.APIKeyID)
+		}
+	}
+	return len(conns), nil
+}
+
 func requireActiveVehicle(actor Actor, orgID, vehicleID string) error {
 	if _, err := requirePermission(database.DB, orgID, actor, permission.DevicesManage); err != nil {
 		return err
