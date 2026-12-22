@@ -16,6 +16,7 @@ import (
 	"github.com/gaucho-racing/mapache/ingest/database"
 	kafkaingest "github.com/gaucho-racing/mapache/ingest/kafka"
 	"github.com/gaucho-racing/mapache/ingest/service"
+	"github.com/gaucho-racing/mapache/pkg/buildinfo"
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
 )
@@ -35,7 +36,7 @@ func Ping(c *gin.Context) {
 			", ingest requires " + strconv.Itoa(config.ClickHouseSchemaVersion) + "; run the pending migrations"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": config.Service.FormattedNameWithVersion() + " is online!"})
+	c.JSON(http.StatusOK, gin.H{"message": config.Service.FormattedNameWithVersion() + " is online!", "build": buildinfo.Get()})
 }
 
 var (
