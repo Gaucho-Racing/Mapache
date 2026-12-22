@@ -258,6 +258,13 @@ func DisconnectDevice(c *gin.Context) {
 }
 
 // GetKeyConnection is mounted outside /core, so the gateway never routes to it.
+// GetMemberAccess lets other services check that an entity is a member of an
+// organization and read its permissions there. 404 means not a member.
+func GetMemberAccess(c *gin.Context) {
+	perms, err := service.MyPermissions(service.Actor{ID: c.Param("entity")}, c.Param("org"))
+	respond(c, http.StatusOK, perms, err)
+}
+
 func GetKeyConnection(c *gin.Context) {
 	conn, err := service.GetKeyConnection(c.Param("key"))
 	respond(c, http.StatusOK, conn, err)

@@ -339,20 +339,24 @@ export function useSetDeviceDisabled(orgID: string) {
 const connection = (orgID: string, vehicleID: string, deviceID: string) =>
   `${org(orgID)}/vehicles/${vehicleID}/devices/${deviceID}`
 
-export function useConnectDevice(orgID: string, vehicleID: string) {
-  return useOrgMutation(orgID, (deviceID: string) =>
+type ConnectionRef = { vehicleID: string; deviceID: string }
+
+export function useConnectDevice(orgID: string) {
+  return useOrgMutation(orgID, ({ vehicleID, deviceID }: ConnectionRef) =>
     request<ConnectedKey>('PUT', connection(orgID, vehicleID, deviceID)),
   )
 }
 
-export function useRotateDeviceKey(orgID: string, vehicleID: string) {
-  return useOrgMutation(orgID, (deviceID: string) =>
+export function useRotateDeviceKey(orgID: string) {
+  return useOrgMutation(orgID, ({ vehicleID, deviceID }: ConnectionRef) =>
     request<ConnectedKey>('POST', `${connection(orgID, vehicleID, deviceID)}/key`),
   )
 }
 
-export function useDisconnectDevice(orgID: string, vehicleID: string) {
-  return useOrgMutation(orgID, (deviceID: string) => request<void>('DELETE', connection(orgID, vehicleID, deviceID)))
+export function useDisconnectDevice(orgID: string) {
+  return useOrgMutation(orgID, ({ vehicleID, deviceID }: ConnectionRef) =>
+    request<void>('DELETE', connection(orgID, vehicleID, deviceID)),
+  )
 }
 
 export function lastUsedAt(keys: APIKey[]) {

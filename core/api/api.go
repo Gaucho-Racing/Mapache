@@ -46,6 +46,7 @@ func InitializeRouter() *gin.Engine {
 func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.GET("/internal/keys/:key/connection", GetKeyConnection)
+	router.GET("/internal/orgs/:org/members/:entity", GetMemberAccess)
 
 	core := router.Group("/core", RequireAuth())
 	core.GET("/permissions", ListPermissions)

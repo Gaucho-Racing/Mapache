@@ -58,12 +58,14 @@ type Report struct {
 type Consumer struct {
 	resolver *service.Resolver
 	limiter  *service.Limiter
+	recorder *service.Recorder
 	cl       *kgo.Client
 	adm      *kadm.Client
 
 	provisioned sync.Map
 
 	parts   []service.Part
+	events  []service.Event
 	records int
 	signals int
 	// aborted is set when shutdown interrupts a record before it was handled,
@@ -74,7 +76,7 @@ type Consumer struct {
 	stopped chan struct{}
 }
 
-func Start(resolver *service.Resolver, limiter *service.Limiter) (*Consumer, error) {
+func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *service.Recorder) (*Consumer, error) {
 	host, err := os.Hostname()
 	if err != nil {
 		return nil, fmt.Errorf("hostname for kafka client id: %w", err)
@@ -98,6 +100,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter) (*Consumer, err
 	c := &Consumer{
 		resolver: resolver,
 		limiter:  limiter,
+		recorder: recorder,
 		cl:       cl,
 		adm:      kadm.NewClient(cl),
 		stop:     stop,
@@ -205,10 +208,13 @@ func (c *Consumer) handle(ctx context.Context, r *kgo.Record) {
 			c.aborted = true
 			return
 		}
-		c.report(keyID, r, &service.Report{Message: err.Error(), Errors: []service.RowError{}})
+		rep := &service.Report{Message: err.Error(), Errors: []service.RowError{}, Kind: service.ProblemCredential}
+		c.events = append(c.events, service.MessageEvent(up, service.TransportKafka, r.Value, nil, rep))
+		c.report(keyID, r, rep)
 		return
 	}
 	part, rep := c.limiter.Message(ctx, up, r.Value, config.KafkaMaxSignals, limits)
+	c.events = append(c.events, service.MessageEvent(up, service.TransportKafka, r.Value, part, rep))
 	if part != nil {
 		c.parts = append(c.parts, *part)
 		c.signals += part.Batch.Len()
@@ -235,7 +241,10 @@ func (c *Consumer) flush(ctx context.Context) {
 	if err := c.cl.CommitUncommittedOffsets(ctx); err != nil {
 		slog.Warn("commit kafka offsets", "error", err)
 	}
-	c.parts, c.records, c.signals = c.parts[:0], 0, 0
+	for _, ev := range c.events {
+		c.recorder.Record(ev)
+	}
+	c.parts, c.events, c.records, c.signals = c.parts[:0], c.events[:0], 0, 0
 }
 
 func (c *Consumer) report(keyID string, r *kgo.Record, rep *service.Report) {

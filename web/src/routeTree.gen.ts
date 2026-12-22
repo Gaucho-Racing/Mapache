@@ -21,7 +21,6 @@ import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as AuthWelcomeRouteImport } from './routes/_auth/welcome'
 import { Route as AppOrgIndexRouteImport } from './routes/_app/$org/index'
 import { Route as AppOrgVehicleRouteImport } from './routes/_app/$org/$vehicle'
-import { Route as AppOrgDevicesRouteImport } from './routes/_app/$org/devices'
 import { Route as AppOrgSettingsRouteImport } from './routes/_app/$org/settings'
 import { Route as AppOrgVehicleIndexRouteImport } from './routes/_app/$org/$vehicle/index'
 import { Route as AppOrgVehicleDashboardRouteImport } from './routes/_app/$org/$vehicle/dashboard'
@@ -29,6 +28,8 @@ import { Route as AppOrgVehicleLiveRouteImport } from './routes/_app/$org/$vehic
 import { Route as AppOrgVehicleQueriesRouteImport } from './routes/_app/$org/$vehicle/queries'
 import { Route as AppOrgVehicleSessionsRouteImport } from './routes/_app/$org/$vehicle/sessions'
 import { Route as AppOrgVehicleSignalsRouteImport } from './routes/_app/$org/$vehicle/signals'
+import { Route as AppOrgDevicesIndexRouteImport } from './routes/_app/$org/devices/index'
+import { Route as AppOrgDevicesDeviceRouteImport } from './routes/_app/$org/devices/$device'
 import { Route as AppOrgVehiclesIndexRouteImport } from './routes/_app/$org/vehicles/index'
 import { Route as AppOrgVehiclesVehicleRouteImport } from './routes/_app/$org/vehicles/$vehicle'
 
@@ -90,11 +91,6 @@ const AppOrgVehicleRoute = AppOrgVehicleRouteImport.update({
   path: '/$vehicle',
   getParentRoute: () => AppOrgRoute,
 } as any)
-const AppOrgDevicesRoute = AppOrgDevicesRouteImport.update({
-  id: '/devices',
-  path: '/devices',
-  getParentRoute: () => AppOrgRoute,
-} as any)
 const AppOrgSettingsRoute = AppOrgSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -130,6 +126,16 @@ const AppOrgVehicleSignalsRoute = AppOrgVehicleSignalsRouteImport.update({
   path: '/signals',
   getParentRoute: () => AppOrgVehicleRoute,
 } as any)
+const AppOrgDevicesIndexRoute = AppOrgDevicesIndexRouteImport.update({
+  id: '/devices/',
+  path: '/devices/',
+  getParentRoute: () => AppOrgRoute,
+} as any)
+const AppOrgDevicesDeviceRoute = AppOrgDevicesDeviceRouteImport.update({
+  id: '/devices/$device',
+  path: '/devices/$device',
+  getParentRoute: () => AppOrgRoute,
+} as any)
 const AppOrgVehiclesIndexRoute = AppOrgVehiclesIndexRouteImport.update({
   id: '/vehicles/',
   path: '/vehicles/',
@@ -151,7 +157,6 @@ export interface FileRoutesByFullPath {
   '/register': typeof AuthRegisterRoute
   '/welcome': typeof AuthWelcomeRoute
   '/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
-  '/$org/devices': typeof AppOrgDevicesRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org/': typeof AppOrgIndexRoute
   '/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
@@ -159,8 +164,10 @@ export interface FileRoutesByFullPath {
   '/$org/$vehicle/queries': typeof AppOrgVehicleQueriesRoute
   '/$org/$vehicle/sessions': typeof AppOrgVehicleSessionsRoute
   '/$org/$vehicle/signals': typeof AppOrgVehicleSignalsRoute
+  '/$org/devices/$device': typeof AppOrgDevicesDeviceRoute
   '/$org/vehicles/$vehicle': typeof AppOrgVehiclesVehicleRoute
   '/$org/$vehicle/': typeof AppOrgVehicleIndexRoute
+  '/$org/devices/': typeof AppOrgDevicesIndexRoute
   '/$org/vehicles/': typeof AppOrgVehiclesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -171,7 +178,6 @@ export interface FileRoutesByTo {
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
   '/welcome': typeof AuthWelcomeRoute
-  '/$org/devices': typeof AppOrgDevicesRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org': typeof AppOrgIndexRoute
   '/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
@@ -179,8 +185,10 @@ export interface FileRoutesByTo {
   '/$org/$vehicle/queries': typeof AppOrgVehicleQueriesRoute
   '/$org/$vehicle/sessions': typeof AppOrgVehicleSessionsRoute
   '/$org/$vehicle/signals': typeof AppOrgVehicleSignalsRoute
+  '/$org/devices/$device': typeof AppOrgDevicesDeviceRoute
   '/$org/vehicles/$vehicle': typeof AppOrgVehiclesVehicleRoute
   '/$org/$vehicle': typeof AppOrgVehicleIndexRoute
+  '/$org/devices': typeof AppOrgDevicesIndexRoute
   '/$org/vehicles': typeof AppOrgVehiclesIndexRoute
 }
 export interface FileRoutesById {
@@ -196,7 +204,6 @@ export interface FileRoutesById {
   '/_auth/register': typeof AuthRegisterRoute
   '/_auth/welcome': typeof AuthWelcomeRoute
   '/_app/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
-  '/_app/$org/devices': typeof AppOrgDevicesRoute
   '/_app/$org/settings': typeof AppOrgSettingsRoute
   '/_app/$org/': typeof AppOrgIndexRoute
   '/_app/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
@@ -204,8 +211,10 @@ export interface FileRoutesById {
   '/_app/$org/$vehicle/queries': typeof AppOrgVehicleQueriesRoute
   '/_app/$org/$vehicle/sessions': typeof AppOrgVehicleSessionsRoute
   '/_app/$org/$vehicle/signals': typeof AppOrgVehicleSignalsRoute
+  '/_app/$org/devices/$device': typeof AppOrgDevicesDeviceRoute
   '/_app/$org/vehicles/$vehicle': typeof AppOrgVehiclesVehicleRoute
   '/_app/$org/$vehicle/': typeof AppOrgVehicleIndexRoute
+  '/_app/$org/devices/': typeof AppOrgDevicesIndexRoute
   '/_app/$org/vehicles/': typeof AppOrgVehiclesIndexRoute
 }
 export interface FileRouteTypes {
@@ -220,7 +229,6 @@ export interface FileRouteTypes {
     | '/register'
     | '/welcome'
     | '/$org/$vehicle'
-    | '/$org/devices'
     | '/$org/settings'
     | '/$org/'
     | '/$org/$vehicle/dashboard'
@@ -228,8 +236,10 @@ export interface FileRouteTypes {
     | '/$org/$vehicle/queries'
     | '/$org/$vehicle/sessions'
     | '/$org/$vehicle/signals'
+    | '/$org/devices/$device'
     | '/$org/vehicles/$vehicle'
     | '/$org/$vehicle/'
+    | '/$org/devices/'
     | '/$org/vehicles/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -240,7 +250,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/welcome'
-    | '/$org/devices'
     | '/$org/settings'
     | '/$org'
     | '/$org/$vehicle/dashboard'
@@ -248,8 +257,10 @@ export interface FileRouteTypes {
     | '/$org/$vehicle/queries'
     | '/$org/$vehicle/sessions'
     | '/$org/$vehicle/signals'
+    | '/$org/devices/$device'
     | '/$org/vehicles/$vehicle'
     | '/$org/$vehicle'
+    | '/$org/devices'
     | '/$org/vehicles'
   id:
     | '__root__'
@@ -264,7 +275,6 @@ export interface FileRouteTypes {
     | '/_auth/register'
     | '/_auth/welcome'
     | '/_app/$org/$vehicle'
-    | '/_app/$org/devices'
     | '/_app/$org/settings'
     | '/_app/$org/'
     | '/_app/$org/$vehicle/dashboard'
@@ -272,8 +282,10 @@ export interface FileRouteTypes {
     | '/_app/$org/$vehicle/queries'
     | '/_app/$org/$vehicle/sessions'
     | '/_app/$org/$vehicle/signals'
+    | '/_app/$org/devices/$device'
     | '/_app/$org/vehicles/$vehicle'
     | '/_app/$org/$vehicle/'
+    | '/_app/$org/devices/'
     | '/_app/$org/vehicles/'
   fileRoutesById: FileRoutesById
 }
@@ -370,13 +382,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgVehicleRouteImport
       parentRoute: typeof AppOrgRoute
     }
-    '/_app/$org/devices': {
-      id: '/_app/$org/devices'
-      path: '/devices'
-      fullPath: '/$org/devices'
-      preLoaderRoute: typeof AppOrgDevicesRouteImport
-      parentRoute: typeof AppOrgRoute
-    }
     '/_app/$org/settings': {
       id: '/_app/$org/settings'
       path: '/settings'
@@ -426,6 +431,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgVehicleSignalsRouteImport
       parentRoute: typeof AppOrgVehicleRoute
     }
+    '/_app/$org/devices/': {
+      id: '/_app/$org/devices/'
+      path: '/devices'
+      fullPath: '/$org/devices/'
+      preLoaderRoute: typeof AppOrgDevicesIndexRouteImport
+      parentRoute: typeof AppOrgRoute
+    }
+    '/_app/$org/devices/$device': {
+      id: '/_app/$org/devices/$device'
+      path: '/devices/$device'
+      fullPath: '/$org/devices/$device'
+      preLoaderRoute: typeof AppOrgDevicesDeviceRouteImport
+      parentRoute: typeof AppOrgRoute
+    }
     '/_app/$org/vehicles/': {
       id: '/_app/$org/vehicles/'
       path: '/vehicles'
@@ -467,19 +486,21 @@ const AppOrgVehicleRouteWithChildren = AppOrgVehicleRoute._addFileChildren(
 
 interface AppOrgRouteChildren {
   AppOrgVehicleRoute: typeof AppOrgVehicleRouteWithChildren
-  AppOrgDevicesRoute: typeof AppOrgDevicesRoute
   AppOrgSettingsRoute: typeof AppOrgSettingsRoute
   AppOrgIndexRoute: typeof AppOrgIndexRoute
+  AppOrgDevicesDeviceRoute: typeof AppOrgDevicesDeviceRoute
   AppOrgVehiclesVehicleRoute: typeof AppOrgVehiclesVehicleRoute
+  AppOrgDevicesIndexRoute: typeof AppOrgDevicesIndexRoute
   AppOrgVehiclesIndexRoute: typeof AppOrgVehiclesIndexRoute
 }
 
 const AppOrgRouteChildren: AppOrgRouteChildren = {
   AppOrgVehicleRoute: AppOrgVehicleRouteWithChildren,
-  AppOrgDevicesRoute: AppOrgDevicesRoute,
   AppOrgSettingsRoute: AppOrgSettingsRoute,
   AppOrgIndexRoute: AppOrgIndexRoute,
+  AppOrgDevicesDeviceRoute: AppOrgDevicesDeviceRoute,
   AppOrgVehiclesVehicleRoute: AppOrgVehiclesVehicleRoute,
+  AppOrgDevicesIndexRoute: AppOrgDevicesIndexRoute,
   AppOrgVehiclesIndexRoute: AppOrgVehiclesIndexRoute,
 }
 

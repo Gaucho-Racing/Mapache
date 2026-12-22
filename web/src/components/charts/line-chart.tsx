@@ -12,6 +12,8 @@ type LineChartProps = {
   decimals?: number
   showXAxis?: boolean
   formatX?: (v: number) => string
+  formatY?: (v: number) => string
+  formatValue?: (v: number) => string
   // Pass both to sync the crosshair across stacked charts that share an x axis.
   hover?: number | null
   onHover?: (index: number | null) => void
@@ -28,6 +30,8 @@ export function LineChart({
   decimals = 0,
   showXAxis = true,
   formatX = formatClock,
+  formatY = String,
+  formatValue,
   hover: controlledHover,
   onHover,
 }: LineChartProps) {
@@ -98,7 +102,7 @@ export function LineChart({
                   textAnchor="end"
                   className="fill-subtle-foreground font-mono text-[10px] tabular-nums"
                 >
-                  {t}
+                  {formatY(t)}
                 </text>
               </g>
             ))}
@@ -174,7 +178,7 @@ export function LineChart({
               <div key={s.key} className="flex items-center gap-2 text-xs">
                 <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
                 <span className="font-mono font-semibold tabular-nums">
-                  {s.values[hover].toFixed(decimals)} {unit}
+                  {formatValue ? formatValue(s.values[hover]) : s.values[hover].toFixed(decimals)} {unit}
                 </span>
                 {!single && <span className="text-muted-foreground">{s.label}</span>}
               </div>

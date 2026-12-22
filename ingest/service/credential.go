@@ -26,6 +26,8 @@ var (
 	ErrArchived          = errors.New("this vehicle is archived")
 	ErrKeyRevoked        = errors.New("this key is revoked or expired")
 	ErrUnavailable       = errors.New("cannot verify credentials right now; retry later")
+	ErrMembersOnly       = errors.New("only members of an organization can read its ingest activity")
+	ErrNotMember         = errors.New("organization not found")
 )
 
 // Uploader is who an upload is attributed to, worked out from its credential
@@ -76,8 +78,9 @@ type Resolver struct {
 	mu sync.Mutex
 	// Keyed by a hash of the whole raw key, never the key ID: the ID is not
 	// secret, so a cache hit on it would let a wrong secret through.
-	keys  map[[sha256.Size]byte]cached[identity]
-	conns map[string]cached[connection]
+	keys    map[[sha256.Size]byte]cached[identity]
+	conns   map[string]cached[connection]
+	members map[string]time.Time
 }
 
 func NewResolver(authURL, coreURL, issuer string, ttl time.Duration) *Resolver {
@@ -89,6 +92,7 @@ func NewResolver(authURL, coreURL, issuer string, ttl time.Duration) *Resolver {
 		client:   &http.Client{Timeout: 5 * time.Second},
 		keys:     map[[sha256.Size]byte]cached[identity]{},
 		conns:    map[string]cached[connection]{},
+		members:  map[string]time.Time{},
 	}
 	go r.evictExpired()
 	return r
@@ -109,35 +113,76 @@ func (r *Resolver) Resolve(ctx context.Context, bearer string) (*Uploader, error
 		return nil, ErrDevicesOnly
 	}
 	up, err := r.ResolveKeyID(ctx, id.KeyID)
-	if err != nil {
-		return nil, err
-	}
-	if up.EntityID != id.EntityID {
+	if up != nil && up.EntityID != id.EntityID {
 		return nil, ErrNotConnected
 	}
-	return up, nil
+	return up, err
 }
 
 // ResolveKeyID attributes a message by the key ID alone. It is only for
 // callers that already proved the key, such as EMQX authenticating a client
 // and then allowing it to publish only to that key's topic.
+//
+// When the key is still connected but cannot upload (revoked, expired, its
+// device disabled or its vehicle archived) the Uploader is returned along
+// with the error, only so the refusal can be shown on the ingest page.
 func (r *Resolver) ResolveKeyID(ctx context.Context, keyID string) (*Uploader, error) {
 	conn, err := r.connection(ctx, keyID)
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case conn.KeyRevokedAt != nil, conn.KeyExpiresAt != nil && !time.Now().Before(*conn.KeyExpiresAt):
-		return nil, ErrKeyRevoked
-	case conn.DeviceDisabledAt != nil:
-		return nil, ErrDisabled
-	case conn.VehicleArchivedAt != nil:
-		return nil, ErrArchived
-	}
-	return &Uploader{
+	up := &Uploader{
 		KeyID: keyID, EntityID: conn.DeviceID, OrgID: conn.OrgID, VehicleID: conn.VehicleID, DeviceID: conn.DeviceID,
 		KeyExpiresAt: conn.KeyExpiresAt, Limits: ratelimit.Effective(conn.Limits),
-	}, nil
+	}
+	switch {
+	case conn.KeyRevokedAt != nil, conn.KeyExpiresAt != nil && !time.Now().Before(*conn.KeyExpiresAt):
+		return up, ErrKeyRevoked
+	case conn.DeviceDisabledAt != nil:
+		return up, ErrDisabled
+	case conn.VehicleArchivedAt != nil:
+		return up, ErrArchived
+	}
+	return up, nil
+}
+
+// RequireMember checks that an access token belongs to a member of the
+// organization. Only successful checks are cached, so removing a member
+// takes effect within one TTL.
+func (r *Resolver) RequireMember(ctx context.Context, bearer, orgID string) error {
+	if strings.HasPrefix(bearer, "mpk_") {
+		return ErrMembersOnly
+	}
+	claims, err := r.verifier.Verify(ctx, bearer)
+	if err != nil {
+		return ErrInvalidCredential
+	}
+	if claims.EntityType == model.EntityTypeDevice {
+		return ErrMembersOnly
+	}
+	cacheKey := orgID + "/" + claims.Subject
+	r.mu.Lock()
+	expires, ok := r.members[cacheKey]
+	r.mu.Unlock()
+	if ok && time.Now().Before(expires) {
+		return nil
+	}
+
+	var access json.RawMessage
+	target := r.coreURL + "/internal/orgs/" + url.PathEscape(orgID) + "/members/" + url.PathEscape(claims.Subject)
+	status, err := r.do(ctx, http.MethodGet, target, nil, &access)
+	switch {
+	case err != nil:
+		return err
+	case status == http.StatusNotFound:
+		return ErrNotMember
+	case status != http.StatusOK:
+		return fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
+	}
+	r.mu.Lock()
+	r.members[cacheKey] = time.Now().Add(r.ttl)
+	r.mu.Unlock()
+	return nil
 }
 
 func (r *Resolver) verifyToken(ctx context.Context, raw string) (*identity, error) {
@@ -236,6 +281,11 @@ func (r *Resolver) evictExpired() {
 		for k, v := range r.conns {
 			if now.After(v.expires) {
 				delete(r.conns, k)
+			}
+		}
+		for k, expires := range r.members {
+			if now.After(expires) {
+				delete(r.members, k)
 			}
 		}
 		r.mu.Unlock()
