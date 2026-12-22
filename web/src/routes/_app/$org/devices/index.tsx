@@ -14,9 +14,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useVehicles } from '@/hooks/use-vehicle'
-import { devicesQuery, lastUsedAt, useSetDeviceDisabled, type Device } from '@/lib/core'
+import { devicesQuery, useSetDeviceDisabled, type Device } from '@/lib/core'
 import { deviceKinds } from '@/lib/device-kinds'
-import { formatDate, formatRelative } from '@/lib/format'
+import { formatAgo, formatDate } from '@/lib/format'
+import { lastUploadAt, orgActivityQuery } from '@/lib/ingest'
+import { ActivityStatus } from '@/components/ingest/activity-status'
 
 export const Route = createFileRoute('/_app/$org/devices/')({
   component: Devices,
@@ -27,6 +29,7 @@ function Devices() {
   const access = useAccess(org.id)
   const vehicles = useVehicles()
   const devices = useQuery(devicesQuery(org.id))
+  const activity = useQuery(orgActivityQuery(org.id))
   const setDisabled = useSetDeviceDisabled(org.id)
   const manage = access.can('devices.manage')
   const [adding, setAdding] = useState(false)
@@ -76,14 +79,14 @@ function Devices() {
                   <TableHead>Type</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Vehicles</TableHead>
-                  <TableHead>Last used</TableHead>
+                  <TableHead>Last upload</TableHead>
                   <TableHead>Added</TableHead>
                   <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {list.map((device) => {
-                  const lastUsed = lastUsedAt(device.connections.map((c) => c.key))
+                  const lastUpload = lastUploadAt(activity.data?.streams ?? [], { deviceID: device.id })
                   return (
                     <TableRow
                       key={device.id}
@@ -106,7 +109,11 @@ function Devices() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">{deviceKinds[device.kind].label}</TableCell>
                       <TableCell>
-                        {device.disabled_at ? <Badge variant="outline">Disabled</Badge> : <Badge>Active</Badge>}
+                        {device.disabled_at ? (
+                          <Badge variant="outline">Disabled</Badge>
+                        ) : (
+                          activity.data && <ActivityStatus lastAt={lastUpload} />
+                        )}
                       </TableCell>
                       <TableCell>
                         {device.connections.length === 0 ? (
@@ -132,7 +139,7 @@ function Devices() {
                         )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {lastUsed ? formatRelative(lastUsed) : 'Never'}
+                        {lastUpload ? formatAgo(lastUpload) : 'Never'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatDate(device.created_at)}</TableCell>
                       <TableCell>

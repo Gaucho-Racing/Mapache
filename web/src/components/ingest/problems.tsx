@@ -25,7 +25,7 @@ export function ProblemList({
             <StatusIcon severity={kind.severity} className="mt-0.5" />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium">{kind.label}</span>
+                <span className="text-sm font-medium">{kind.label}</span>
                 <span className="font-mono text-[11px] text-muted-foreground">{transports[p.transport].label}</span>
                 <time
                   dateTime={p.at}
@@ -36,7 +36,7 @@ export function ProblemList({
                 </time>
               </div>
               {describe && <div className="truncate text-xs text-muted-foreground">{describe(p)}</div>}
-              <p className="text-sm text-muted-foreground">{p.message}</p>
+              <p className="text-xs text-muted-foreground">{p.message}</p>
               {p.errors.length > 0 && (
                 <ul className="space-y-0.5 rounded-md border bg-panel-raised px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
                   {p.errors.slice(0, MAX_ERRORS_SHOWN).map((e) => (

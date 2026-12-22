@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Cpu, Ellipsis, Pencil, Plus } from 'lucide-react'
+import { Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { DeviceDialog } from '@/components/app/device-dialog'
 import { DeviceKindIcon } from '@/components/app/device-kind'
@@ -166,14 +166,7 @@ function DeviceDetails({ device }: { device: Device }) {
 
   return (
     <>
-      <PageHeader title={device.name} scope="org" parent={<DevicesLink />}>
-        {manage && (
-          <Button variant="outline" size="sm" onClick={() => setRenaming(true)}>
-            <Pencil />
-            Rename
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeader title={device.name} scope="org" parent={<DevicesLink />}></PageHeader>
 
       <div className="space-y-6 p-4 md:p-6">
         <section className="space-y-2">
@@ -494,6 +487,7 @@ function ConnectionRow({
     const stream = streams.find((s) => s.transport === t)
     return stream ? [stream] : []
   })
+  const lastAt = latestAt(streams)
 
   return (
     <div className="space-y-3 px-4 py-4">
@@ -512,11 +506,10 @@ function ConnectionRow({
               <span className="font-medium">{c.vehicle_id}</span>
             )}
             {vehicle?.archived_at && <Badge variant="outline">Archived</Badge>}
-            <ActivityStatus lastAt={latestAt(streams)} />
+            <ActivityStatus lastAt={lastAt} />
           </div>
           <div className="text-xs text-muted-foreground">
-            Connected {formatDate(c.created_at)} · key last used{' '}
-            {c.key.last_used_at ? formatRelative(c.key.last_used_at) : 'never'}
+            Connected {formatDate(c.created_at)} · {lastAt ? `last upload ${formatAgo(lastAt)}` : 'no uploads yet'}
           </div>
         </div>
         {used.length > 0 && (

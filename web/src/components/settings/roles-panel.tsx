@@ -10,10 +10,16 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess } from '@/hooks/use-org'
-import { rolesQuery, useDeleteRole, type Organization, type Role } from '@/lib/core'
+import { catalogQuery, rolesQuery, useDeleteRole, type Organization, type Role } from '@/lib/core'
 
 export function RolesPanel({ org }: { org: Organization }) {
   const roles = useQuery(rolesQuery(org.id))
+  const catalog = useQuery(catalogQuery)
+  const permissionLabel = (key: string) => catalog.data?.find((p) => p.key === key)?.label ?? key
+  const catalogOrder = (key: string) => {
+    const i = catalog.data?.findIndex((p) => p.key === key) ?? -1
+    return i === -1 ? Infinity : i
+  }
   const access = useAccess(org.id)
   const remove = useDeleteRole(org.id)
   const [editing, setEditing] = useState<{ role: Role | null } | null>(null)
@@ -66,11 +72,13 @@ export function RolesPanel({ org }: { org: Organization }) {
                     {role.system ? (
                       <Badge>Everything</Badge>
                     ) : role.permissions.length ? (
-                      role.permissions.map((p) => (
-                        <Badge key={p} variant="outline" className="font-mono">
-                          {p}
-                        </Badge>
-                      ))
+                      role.permissions
+                        .toSorted((a, b) => catalogOrder(a) - catalogOrder(b))
+                        .map((p) => (
+                          <Badge key={p} variant="outline" title={p}>
+                            {permissionLabel(p)}
+                          </Badge>
+                        ))
                     ) : (
                       <span className="text-sm text-muted-foreground">None</span>
                     )}

@@ -112,6 +112,26 @@ export const deviceActivityQuery = (orgID: string, deviceID: string, range: Acti
     placeholderData: keepPreviousData,
   })
 
+export const orgActivityQuery = (orgID: string) =>
+  queryOptions({
+    queryKey: ingestKeys.activity(orgID, '1h', ''),
+    queryFn: () => request<Activity>('GET', `${base(orgID)}/activity?${new URLSearchParams({ range: '1h' })}`),
+    refetchInterval: REFRESH_MS,
+    placeholderData: keepPreviousData,
+  })
+
+export function lastUploadAt(
+  streams: StreamActivity[],
+  match: { deviceID?: string; vehicleID?: string },
+): string | null {
+  return latestAt(
+    streams.filter(
+      (s) =>
+        (!match.deviceID || s.device_id === match.deviceID) && (!match.vehicleID || s.vehicle_id === match.vehicleID),
+    ),
+  )
+}
+
 export const problemsQuery = (orgID: string, range: ActivityRange, filter: ProblemFilter, limit = 50) =>
   queryOptions({
     queryKey: [...ingestKeys.problems(orgID, range, filter), limit],
