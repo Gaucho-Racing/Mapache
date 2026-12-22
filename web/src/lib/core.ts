@@ -105,6 +105,7 @@ export type Connection = {
   device_disabled_at: string | null
   vehicle_id: string
   key: APIKey
+  kafka_enabled_at: string | null
   created_by: string | null
   created_at: string
 }
@@ -356,6 +357,12 @@ export function useRotateDeviceKey(orgID: string) {
 export function useDisconnectDevice(orgID: string) {
   return useOrgMutation(orgID, ({ vehicleID, deviceID }: ConnectionRef) =>
     request<void>('DELETE', connection(orgID, vehicleID, deviceID)),
+  )
+}
+
+export function useSetKafkaEnabled(orgID: string) {
+  return useOrgMutation(orgID, ({ vehicleID, deviceID, enabled }: ConnectionRef & { enabled: boolean }) =>
+    request<Connection>(enabled ? 'PUT' : 'DELETE', `${connection(orgID, vehicleID, deviceID)}/kafka`),
   )
 }
 

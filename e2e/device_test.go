@@ -22,6 +22,7 @@ type connection struct {
 	DeviceDisabledAt *time.Time `json:"device_disabled_at"`
 	VehicleID        string     `json:"vehicle_id"`
 	Key              apiKey     `json:"key"`
+	KafkaEnabledAt   *time.Time `json:"kafka_enabled_at"`
 	CreatedBy        *string    `json:"created_by"`
 }
 

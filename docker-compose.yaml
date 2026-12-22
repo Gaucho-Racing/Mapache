@@ -130,6 +130,7 @@ services:
       AUTH_ISSUER: https://mapache-development.racing
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
       AUTH_SERVICE_URL: http://auth:8080
+      INGEST_SERVICE_URL: http://ingest:8083
     depends_on:
       postgres:
         condition: service_healthy

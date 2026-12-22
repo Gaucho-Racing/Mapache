@@ -169,7 +169,7 @@ func TestIngestActivityRecordsRefusedUploads(t *testing.T) {
 }
 
 func TestIngestActivityCoversBrokers(t *testing.T) {
-	o, v, _, c, owner := connectedDevice(t)
+	o, v, d, c, owner := connectedDevice(t)
 	keyID := keyIDOf(c.APIKey)
 
 	client := connectMQTT(t, c.APIKey)
@@ -188,7 +188,7 @@ func TestIngestActivityCoversBrokers(t *testing.T) {
 		t.Errorf("mqtt problem = %+v", problems[0])
 	}
 
-	topics := provisionKafka(t, c.APIKey)
+	topics := enableKafka(t, o, v, d, owner)
 	produceSignals(t, kafkaClient(t, deviceToken(t, c.APIKey)), topics.SignalsTopic, readings(3, "vdm.speed"))
 	kafka := waitForStream(t, o, owner, "kafka", func(s streamActivity) bool { return s.Messages == 1 })
 	if kafka.Accepted != 3 || kafka.Flagged != 0 {

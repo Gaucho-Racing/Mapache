@@ -155,9 +155,15 @@ func DeleteOrg(actor Actor, orgID string) error {
 	if _, err := requirePermission(database.DB, orgID, actor, permission.OrgDelete); err != nil {
 		return err
 	}
+	var kafkaKeys []string
+	err := database.DB.Raw(`SELECT api_key_id FROM core.device_vehicles WHERE org_id = ? AND kafka_enabled_at IS NOT NULL`, orgID).
+		Scan(&kafkaKeys).Error
+	if err != nil {
+		return fmt.Errorf("list kafka keys: %w", err)
+	}
 	// Device entities live in auth and outlast the organization, so shut them
 	// off before their device rows cascade away.
-	return database.DB.Transaction(func(tx *gorm.DB) error {
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		devices := `SELECT entity_id FROM core.devices WHERE org_id = ?`
 		if err := tx.Exec(`UPDATE auth.api_keys SET revoked_at = now(), revoked_by = ? WHERE revoked_at IS NULL AND entity_id IN (`+devices+`)`,
 			actor.ID, orgID).Error; err != nil {
@@ -171,6 +177,13 @@ func DeleteOrg(actor Actor, orgID string) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, keyID := range kafkaKeys {
+		releaseKafka(keyID)
+	}
+	return nil
 }
 
 func getOrg(orgID string) (*model.Organization, error) {

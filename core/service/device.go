@@ -40,6 +40,7 @@ type Connection struct {
 	VehicleID        string           `json:"vehicle_id"`
 	APIKeyID         string           `json:"-" gorm:"column:api_key_id"`
 	Key              model.APIKey     `json:"key" gorm:"-"`
+	KafkaEnabledAt   *time.Time       `json:"kafka_enabled_at"`
 	CreatedBy        *string          `json:"created_by"`
 	CreatedAt        time.Time        `json:"created_at"`
 }
@@ -167,13 +168,14 @@ func ConnectDevice(actor Actor, orgID, vehicleID, deviceID string) (*ConnectedKe
 	if _, err := getDevice(database.DB, orgID, deviceID); err != nil {
 		return nil, err
 	}
-	var raw string
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		keyID, secret, err := insertKey(tx, deviceID, actor)
-		if err != nil {
+	keyID, raw, hash, err := apikey.New()
+	if err != nil {
+		return nil, err
+	}
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := insertKey(tx, keyID, hash, deviceID, actor); err != nil {
 			return err
 		}
-		raw = secret
 		link := model.DeviceVehicle{OrgID: orgID, DeviceID: deviceID, VehicleID: vehicleID, APIKeyID: keyID, CreatedBy: &actor.ID}
 		if err := tx.Create(&link).Error; err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
@@ -193,7 +195,9 @@ func ConnectDevice(actor Actor, orgID, vehicleID, deviceID string) (*ConnectedKe
 	return &ConnectedKey{Connection: conn, APIKey: raw}, nil
 }
 
-// RotateDeviceKey revokes the connection's key and issues a new one.
+// RotateDeviceKey revokes the connection's key and issues a new one. With
+// Kafka on, the new key's topics are created first, so a failure leaves the
+// old key in place, and the old key's topics are deleted afterwards.
 func RotateDeviceKey(actor Actor, orgID, vehicleID, deviceID string) (*ConnectedKey, error) {
 	if err := requireActiveVehicle(actor, orgID, vehicleID); err != nil {
 		return nil, err
@@ -202,21 +206,34 @@ func RotateDeviceKey(actor Actor, orgID, vehicleID, deviceID string) (*Connected
 	if err != nil {
 		return nil, err
 	}
-	var raw string
+	keyID, raw, hash, err := apikey.New()
+	if err != nil {
+		return nil, err
+	}
+	kafka := conn.KafkaEnabledAt != nil
+	if kafka {
+		if err := provisionKafka(keyID); err != nil {
+			return nil, err
+		}
+	}
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := revokeKey(tx, conn.APIKeyID, actor); err != nil {
 			return err
 		}
-		keyID, secret, err := insertKey(tx, deviceID, actor)
-		if err != nil {
+		if err := insertKey(tx, keyID, hash, deviceID, actor); err != nil {
 			return err
 		}
-		raw = secret
 		return tx.Model(&model.DeviceVehicle{}).Where("device_id = ? AND vehicle_id = ?", deviceID, vehicleID).
 			Update("api_key_id", keyID).Error
 	})
 	if err != nil {
+		if kafka {
+			releaseKafka(keyID)
+		}
 		return nil, err
+	}
+	if kafka {
+		releaseKafka(conn.APIKeyID)
 	}
 	conn, err = getConnection(database.DB, orgID, vehicleID, deviceID)
 	if err != nil {
@@ -238,7 +255,7 @@ func DisconnectDevice(actor Actor, orgID, vehicleID, deviceID string) error {
 	if err != nil {
 		return err
 	}
-	return database.DB.Transaction(func(tx *gorm.DB) error {
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := revokeKey(tx, conn.APIKeyID, actor); err != nil {
 			return err
 		}
@@ -247,6 +264,10 @@ func DisconnectDevice(actor Actor, orgID, vehicleID, deviceID string) error {
 		}
 		return nil
 	})
+	if err == nil && conn.KafkaEnabledAt != nil {
+		releaseKafka(conn.APIKeyID)
+	}
+	return err
 }
 
 func requireActiveVehicle(actor Actor, orgID, vehicleID string) error {
@@ -263,16 +284,12 @@ func requireActiveVehicle(actor Actor, orgID, vehicleID string) error {
 	return nil
 }
 
-func insertKey(tx *gorm.DB, deviceID string, actor Actor) (keyID, raw string, err error) {
-	keyID, raw, hash, err := apikey.New()
-	if err != nil {
-		return "", "", err
-	}
+func insertKey(tx *gorm.DB, keyID string, hash []byte, deviceID string, actor Actor) error {
 	key := model.APIKey{ID: keyID, EntityID: deviceID, EntityType: model.EntityTypeDevice, TokenHash: hash, CreatedBy: &actor.ID}
 	if err := tx.Create(&key).Error; err != nil {
-		return "", "", fmt.Errorf("create api key: %w", err)
+		return fmt.Errorf("create api key: %w", err)
 	}
-	return keyID, raw, nil
+	return nil
 }
 
 func revokeKey(tx *gorm.DB, keyID string, actor Actor) error {
@@ -346,7 +363,7 @@ func connections(db *gorm.DB, where string, args ...any) ([]Connection, error) {
 	conns := []Connection{}
 	err := db.Raw(`
 		SELECT dv.device_id, d.name AS device_name, d.kind AS device_kind, e.disabled_at AS device_disabled_at, dv.vehicle_id,
-			dv.api_key_id, dv.created_by, dv.created_at
+			dv.api_key_id, dv.kafka_enabled_at, dv.created_by, dv.created_at
 		FROM core.device_vehicles dv
 		JOIN core.devices d ON d.entity_id = dv.device_id
 		JOIN auth.entities e ON e.id = dv.device_id

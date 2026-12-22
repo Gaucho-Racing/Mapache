@@ -82,6 +82,8 @@ func InitializeRoutes(router *gin.Engine) {
 	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device", ConnectDevice)
 	core.POST("/orgs/:org/vehicles/:vehicle/devices/:device/key", RotateDeviceKey)
 	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device", DisconnectDevice)
+	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", EnableKafka)
+	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", DisableKafka)
 
 	core.GET("/orgs/:org/devices", ListDevices)
 	core.POST("/orgs/:org/devices", CreateDevice)
@@ -134,8 +136,12 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
 		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
-		errors.Is(err, service.ErrAlreadyConnected):
+		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
+	case errors.Is(err, service.ErrKafkaUnavailable):
+		slog.Error("kafka topics", "path", c.FullPath(), "error", err)
+		c.Header("Retry-After", "5")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"message": service.ErrKafkaUnavailable.Error()})
 	case errors.Is(err, service.ErrInvalidToken):
 		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
 	default:
