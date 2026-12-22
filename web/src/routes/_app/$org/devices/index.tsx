@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Cpu, Ellipsis, Plus } from 'lucide-react'
+import { ChevronRight, Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { DeviceDialog } from '@/components/app/device-dialog'
 import { DeviceKindIcon } from '@/components/app/device-kind'
@@ -78,14 +78,17 @@ function Devices() {
                   <TableHead>Vehicles</TableHead>
                   <TableHead>Last used</TableHead>
                   <TableHead>Added</TableHead>
-                  {manage && <TableHead className="w-10" />}
+                  <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {list.map((device) => {
                   const lastUsed = lastUsedAt(device.connections.map((c) => c.key))
                   return (
-                    <TableRow key={device.id}>
+                    <TableRow
+                      key={device.id}
+                      className="relative cursor-pointer has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50 has-[a:focus-visible]:ring-inset"
+                    >
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <DeviceKindIcon kind={device.kind} />
@@ -93,7 +96,7 @@ function Devices() {
                             <Link
                               to="/$org/devices/$device"
                               params={{ org: org.slug, device: device.id }}
-                              className="font-medium hover:underline"
+                              className="font-medium outline-none after:absolute after:inset-0"
                             >
                               {device.name}
                             </Link>
@@ -117,6 +120,7 @@ function Devices() {
                                   key={c.vehicle_id}
                                   to="/$org/vehicles/$vehicle"
                                   params={{ org: org.slug, vehicle: vehicle.slug }}
+                                  className="relative z-10"
                                 >
                                   <Badge variant="outline" className="hover:text-foreground">
                                     {vehicle.name}
@@ -131,11 +135,16 @@ function Devices() {
                         {lastUsed ? formatRelative(lastUsed) : 'Never'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatDate(device.created_at)}</TableCell>
-                      {manage && (
-                        <TableCell>
+                      <TableCell>
+                        {manage ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${device.name}`}>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="relative z-10"
+                                aria-label={`Actions for ${device.name}`}
+                              >
                                 <Ellipsis />
                               </Button>
                             </DropdownMenuTrigger>
@@ -154,8 +163,10 @@ function Devices() {
                               )}
                             </DropdownMenuContent>
                           </DropdownMenu>
-                        </TableCell>
-                      )}
+                        ) : (
+                          <ChevronRight className="size-4 text-muted-foreground" />
+                        )}
+                      </TableCell>
                     </TableRow>
                   )
                 })}

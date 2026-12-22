@@ -84,7 +84,10 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
           </TableHeader>
           <TableBody>
             {list.map((c) => (
-              <TableRow key={c.device_id}>
+              <TableRow
+                key={c.device_id}
+                className="relative cursor-pointer has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50 has-[a:focus-visible]:ring-inset"
+              >
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <DeviceKindIcon kind={c.device_kind} />
@@ -93,7 +96,7 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
                         <Link
                           to="/$org/devices/$device"
                           params={{ org: org.slug, device: c.device_id }}
-                          className="font-medium hover:underline"
+                          className="font-medium outline-none after:absolute after:inset-0"
                         >
                           {c.device_name}
                         </Link>
@@ -112,7 +115,12 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${c.device_name}`}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="relative z-10"
+                          aria-label={`Actions for ${c.device_name}`}
+                        >
                           <Ellipsis />
                         </Button>
                       </DropdownMenuTrigger>
