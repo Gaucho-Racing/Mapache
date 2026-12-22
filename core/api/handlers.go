@@ -257,6 +257,16 @@ func DisconnectDevice(c *gin.Context) {
 	respond(c, http.StatusNoContent, nil, err)
 }
 
+func EnableKafka(c *gin.Context) {
+	conn, err := service.EnableKafka(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"))
+	respond(c, http.StatusOK, conn, err)
+}
+
+func DisableKafka(c *gin.Context) {
+	conn, err := service.DisableKafka(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"))
+	respond(c, http.StatusOK, conn, err)
+}
+
 // GetKeyConnection is mounted outside /core, so the gateway never routes to it.
 // GetMemberAccess lets other services check that an entity is a member of an
 // organization and read its permissions there. 404 means not a member.

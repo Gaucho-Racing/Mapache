@@ -90,6 +90,13 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 			p.Properties.ReceiveMaximum = &receiveMaximum
 			return p, nil
 		},
+		// Ending the session on a clean shutdown makes EMQX hand its unacked
+		// messages to another replica now rather than when the session expires,
+		// and stops it routing new ones to a replica that is gone.
+		DisconnectPacketBuilder: func() *paho.Disconnect {
+			expiry := uint32(0)
+			return &paho.Disconnect{ReasonCode: 0, Properties: &paho.DisconnectProperties{SessionExpiryInterval: &expiry}}
+		},
 		OnConnectionUp: func(cm *autopaho.ConnectionManager, _ *paho.Connack) {
 			slog.Info("connected to mqtt", "url", server.Redacted())
 			go c.subscribe(cm)

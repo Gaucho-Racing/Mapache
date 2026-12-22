@@ -22,9 +22,9 @@ var kafkaAddr = envOr("E2E_KAFKA_ADDR", "localhost:19092")
 const kafkaWait = 20 * time.Second
 
 type kafkaTopics struct {
-	SignalsTopic string `json:"signals_topic"`
-	ErrorsTopic  string `json:"errors_topic"`
-	GroupPrefix  string `json:"group_prefix"`
+	SignalsTopic string
+	ErrorsTopic  string
+	GroupPrefix  string
 }
 
 type kafkaReport struct {
@@ -33,11 +33,33 @@ type kafkaReport struct {
 	Offset    int64 `json:"offset"`
 }
 
-func provisionKafka(t *testing.T, bearer string) kafkaTopics {
+func kafkaPath(o org, v vehicle, d device) string { return connectionPath(o, v, d) + "/kafka" }
+
+func topicsFor(keyID string) kafkaTopics {
+	return kafkaTopics{SignalsTopic: "ingest." + keyID + ".signals", ErrorsTopic: "ingest." + keyID + ".errors", GroupPrefix: keyID}
+}
+
+// enableKafka turns Kafka on for the connection, which creates its key's topics.
+func enableKafka(t *testing.T, o org, v vehicle, d device, u user) kafkaTopics {
 	t.Helper()
-	var topics kafkaTopics
-	call(t, http.MethodPost, "/api/ingest/kafka/provision", nil, bearer).expect(t, http.StatusOK).decode(t, &topics)
-	return topics
+	var c connection
+	call(t, http.MethodPut, kafkaPath(o, v, d), nil, u.Token).expect(t, http.StatusOK).decode(t, &c)
+	if c.KafkaEnabledAt == nil {
+		t.Fatalf("kafka_enabled_at is unset after enabling: %+v", c)
+	}
+	return topicsFor(c.Key.ID)
+}
+
+// expectProduceRefused waits for the broker to stop accepting the key's
+// records, which happens once its ACLs and topics are gone.
+func expectProduceRefused(t *testing.T, cl *kgo.Client, topic string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := cl.ProduceSync(ctx, &kgo.Record{Topic: topic, Value: []byte(`{"signals": []}`)}).FirstErr()
+	if err == nil {
+		t.Errorf("produce to %s succeeded, want it refused", topic)
+	}
 }
 
 func kafkaClient(t *testing.T, token string, opts ...kgo.Opt) *kgo.Client {
@@ -107,16 +129,15 @@ func nextKafkaReport(t *testing.T, cl *kgo.Client) (kafkaReport, *kgo.Record) {
 }
 
 func TestKafkaProduceStoresAttributedSignals(t *testing.T) {
-	o, v, d, c, _ := connectedDevice(t)
-	topics := provisionKafka(t, c.APIKey)
-	keyID := keyIDOf(c.APIKey)
-	if topics.SignalsTopic != "ingest."+keyID+".signals" || topics.ErrorsTopic != "ingest."+keyID+".errors" || topics.GroupPrefix != keyID {
-		t.Fatalf("topics = %+v", topics)
+	o, v, d, c, owner := connectedDevice(t)
+	topics := enableKafka(t, o, v, d, owner)
+	if want := topicsFor(keyIDOf(c.APIKey)); topics != want {
+		t.Fatalf("topics = %+v, want %+v", topics, want)
+	}
+	if again := enableKafka(t, o, v, d, owner); again != topics {
+		t.Errorf("enabling again = %+v", again)
 	}
 	token := deviceToken(t, c.APIKey)
-	if again := provisionKafka(t, token); again != topics {
-		t.Errorf("provisioning again with a token = %+v", again)
-	}
 
 	produceSignals(t, kafkaClient(t, token), topics.SignalsTopic, readings(3, "inverter.motor_temp"))
 	if n := storedSignalsWithin(t, v, 3, kafkaWait); n != 3 {
@@ -133,11 +154,55 @@ func TestKafkaProduceStoresAttributedSignals(t *testing.T) {
 	}
 }
 
-func TestKafkaProvisionNeedsADeviceCredential(t *testing.T) {
-	_, _, _, _, owner := connectedDevice(t)
-	call(t, http.MethodPost, "/api/ingest/kafka/provision", nil, "").expect(t, http.StatusUnauthorized)
-	call(t, http.MethodPost, "/api/ingest/kafka/provision", nil, "mpk_01kd0000000000000000000000.nope").expect(t, http.StatusUnauthorized)
-	call(t, http.MethodPost, "/api/ingest/kafka/provision", nil, owner.Token).expect(t, http.StatusForbidden)
+func TestKafkaToggleNeedsDevicesManage(t *testing.T) {
+	o, v, d, c, owner := connectedDevice(t)
+	member := join(t, o, owner)
+	call(t, http.MethodPut, kafkaPath(o, v, d), nil, member.Token).expect(t, http.StatusForbidden)
+	call(t, http.MethodPut, kafkaPath(o, v, d), nil, c.APIKey).expect(t, http.StatusUnauthorized)
+	call(t, http.MethodPut, kafkaPath(o, v, d), nil, deviceToken(t, c.APIKey)).expect(t, http.StatusNotFound)
+	call(t, http.MethodPost, "/api/ingest/kafka/provision", nil, c.APIKey).expect(t, http.StatusNotFound)
+
+	enableKafka(t, o, v, d, owner)
+	call(t, http.MethodDelete, kafkaPath(o, v, d), nil, member.Token).expect(t, http.StatusForbidden)
+}
+
+func TestKafkaDisableCutsOffTheKey(t *testing.T) {
+	o, v, d, c, owner := connectedDevice(t)
+	topics := enableKafka(t, o, v, d, owner)
+	cl := kafkaClient(t, deviceToken(t, c.APIKey))
+	produceSignals(t, cl, topics.SignalsTopic, readings(1, "before"))
+	if n := storedSignalsWithin(t, v, 1, kafkaWait); n != 1 {
+		t.Fatalf("stored = %d while enabled", n)
+	}
+
+	var off connection
+	call(t, http.MethodDelete, kafkaPath(o, v, d), nil, owner.Token).expect(t, http.StatusOK).decode(t, &off)
+	if off.KafkaEnabledAt != nil {
+		t.Errorf("kafka_enabled_at = %v after disabling", off.KafkaEnabledAt)
+	}
+	expectProduceRefused(t, cl, topics.SignalsTopic)
+	call(t, http.MethodDelete, kafkaPath(o, v, d), nil, owner.Token).expect(t, http.StatusOK)
+
+	if again := enableKafka(t, o, v, d, owner); again != topics {
+		t.Errorf("re-enabled topics = %+v", again)
+	}
+	produceSignals(t, kafkaClient(t, deviceToken(t, c.APIKey)), topics.SignalsTopic, readings(1, "again"))
+	if n := storedSignalsWithin(t, v, 2, kafkaWait); n != 2 {
+		t.Errorf("stored = %d after enabling again, want 2", n)
+	}
+}
+
+func TestKafkaFollowsTheConnection(t *testing.T) {
+	o, v, d, c, owner := connectedDevice(t)
+	topics := enableKafka(t, o, v, d, owner)
+	cl := kafkaClient(t, deviceToken(t, c.APIKey))
+
+	call(t, http.MethodPost, vehiclesPath(o)+"/"+v.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPut, kafkaPath(o, v, d), nil, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPost, vehiclesPath(o)+"/"+v.ID+"/unarchive", nil, owner.Token).expect(t, http.StatusOK)
+
+	call(t, http.MethodDelete, connectionPath(o, v, d), nil, owner.Token).expect(t, http.StatusNoContent)
+	expectProduceRefused(t, cl, topics.SignalsTopic)
 }
 
 func TestKafkaConnectNeedsAValidDeviceToken(t *testing.T) {
@@ -164,10 +229,10 @@ func TestKafkaConnectNeedsAValidDeviceToken(t *testing.T) {
 }
 
 func TestKafkaKeysOnlyReachTheirOwnTopics(t *testing.T) {
-	_, _, _, a, _ := connectedDevice(t)
-	_, otherVehicle, _, b, _ := connectedDevice(t)
-	mine := provisionKafka(t, a.APIKey)
-	theirs := provisionKafka(t, b.APIKey)
+	o1, v1, d1, a, owner1 := connectedDevice(t)
+	o2, otherVehicle, d2, b, owner2 := connectedDevice(t)
+	mine := enableKafka(t, o1, v1, d1, owner1)
+	theirs := enableKafka(t, o2, otherVehicle, d2, owner2)
 	token := deviceToken(t, a.APIKey)
 	cl := kafkaClient(t, token)
 
@@ -202,8 +267,8 @@ func TestKafkaKeysOnlyReachTheirOwnTopics(t *testing.T) {
 }
 
 func TestKafkaReportsRejectedSignals(t *testing.T) {
-	_, v, _, c, _ := connectedDevice(t)
-	topics := provisionKafka(t, c.APIKey)
+	o, v, d, c, owner := connectedDevice(t)
+	topics := enableKafka(t, o, v, d, owner)
 	token := deviceToken(t, c.APIKey)
 	cl := kafkaClient(t, token)
 	reports := reportReader(t, token, topics)
@@ -234,10 +299,10 @@ func TestKafkaReportsRejectedSignals(t *testing.T) {
 }
 
 func TestKafkaRateLimits(t *testing.T) {
-	o, v, _, c, _ := connectedDevice(t)
+	o, v, d, c, owner := connectedDevice(t)
 	setRateLimit(t, o, "ingest.kafka.key.message_count", 1, 2)
 	setRateLimit(t, o, "ingest.kafka.org.signal_count", 1, 1000)
-	topics := provisionKafka(t, c.APIKey)
+	topics := enableKafka(t, o, v, d, owner)
 	token := deviceToken(t, c.APIKey)
 	cl := kafkaClient(t, token)
 	reports := reportReader(t, token, topics)
@@ -261,29 +326,27 @@ func TestKafkaRateLimits(t *testing.T) {
 	}
 }
 
-// A replaced key's access token keeps its broker connection until it
-// expires, so ingest must drop what it produces in the meantime.
-func TestKafkaDropsRecordsFromAReplacedKey(t *testing.T) {
+// Replacing a key moves Kafka to the new key's topics and deletes the old
+// key's, so its still-valid access token is cut off at once.
+func TestKafkaMovesToAReplacedKey(t *testing.T) {
 	o, v, d, c, owner := connectedDevice(t)
-	topics := provisionKafka(t, c.APIKey)
-	token := deviceToken(t, c.APIKey)
-	cl := kafkaClient(t, token)
-	reports := reportReader(t, token, topics)
-	produceSignals(t, cl, topics.SignalsTopic, readings(1, "before"))
+	old := enableKafka(t, o, v, d, owner)
+	cl := kafkaClient(t, deviceToken(t, c.APIKey))
+	produceSignals(t, cl, old.SignalsTopic, readings(1, "before"))
 	if n := storedSignalsWithin(t, v, 1, kafkaWait); n != 1 {
 		t.Fatalf("stored = %d before replacing the key", n)
 	}
 
 	var rotated connectedKey
 	call(t, http.MethodPost, connectionPath(o, v, d)+"/key", nil, owner.Token).expect(t, http.StatusOK).decode(t, &rotated)
-	time.Sleep(cacheTTL + 200*time.Millisecond)
+	if rotated.Connection.KafkaEnabledAt == nil {
+		t.Fatalf("kafka is off after replacing the key: %+v", rotated.Connection)
+	}
+	expectProduceRefused(t, cl, old.SignalsTopic)
 
-	produceSignals(t, cl, topics.SignalsTopic, readings(1, "after"))
-	if report, _ := nextKafkaReport(t, reports); report.Message == "" {
-		t.Errorf("report = %+v", report)
+	fresh := topicsFor(keyIDOf(rotated.APIKey))
+	produceSignals(t, kafkaClient(t, deviceToken(t, rotated.APIKey)), fresh.SignalsTopic, readings(1, "after"))
+	if n := storedSignalsWithin(t, v, 2, kafkaWait); n != 2 {
+		t.Errorf("stored = %d with the new key, want 2", n)
 	}
-	if n := storedSignalsWithin(t, v, 2, time.Second); n != 1 {
-		t.Errorf("stored = %d after producing with a replaced key, want 1", n)
-	}
-	call(t, http.MethodPost, "/api/ingest/kafka/provision", nil, c.APIKey).expect(t, http.StatusUnauthorized)
 }

@@ -59,8 +59,10 @@ func InitializeRouter() *gin.Engine {
 func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.POST("/ingest/signals", UploadSignals)
-	router.POST("/ingest/kafka/provision", ProvisionKafka)
 	router.GET("/ingest/orgs/:org/activity", GetActivity)
 	router.GET("/ingest/orgs/:org/problems", ListProblems)
 	router.POST("/internal/mqtt/auth", MQTTAuth)
+	router.PUT("/internal/kafka/keys/:key", ProvisionKafkaKey)
+	router.DELETE("/internal/kafka/keys/:key", DeprovisionKafkaKey)
+	router.DELETE("/internal/kafka/keys/:key/access", RevokeKafkaAccess)
 }

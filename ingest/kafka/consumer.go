@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gaucho-racing/mapache/ingest/config"
@@ -30,6 +29,10 @@ var limits = service.MessageLimits{
 }
 
 var signalsTopicPattern = regexp.MustCompile(`^ingest\.(mpk_[0-9a-z]{26})\.signals$`)
+
+var keyIDPattern = regexp.MustCompile(`^mpk_[0-9a-z]{26}$`)
+
+func ValidKeyID(keyID string) bool { return keyIDPattern.MatchString(keyID) }
 
 func SignalsTopic(keyID string) string { return "ingest." + keyID + ".signals" }
 
@@ -61,8 +64,6 @@ type Consumer struct {
 	recorder *service.Recorder
 	cl       *kgo.Client
 	adm      *kadm.Client
-
-	provisioned sync.Map
 
 	parts   []service.Part
 	events  []service.Event
@@ -111,18 +112,17 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 }
 
 // Provision creates a key's topics and the ACLs that let only that key
-// produce signals and read its own reports. It is idempotent.
+// produce signals and read its own reports. It is idempotent. Segments roll
+// at the retention period so short retentions actually apply.
 func (c *Consumer) Provision(ctx context.Context, keyID string) error {
-	if _, ok := c.provisioned.Load(keyID); ok {
-		return nil
-	}
 	topics := map[string]time.Duration{
 		SignalsTopic(keyID): config.KafkaSignalsRetention,
 		ErrorsTopic(keyID):  config.KafkaErrorsRetention,
 	}
 	for topic, retention := range topics {
 		ms := strconv.FormatInt(retention.Milliseconds(), 10)
-		if _, err := c.adm.CreateTopic(ctx, 1, -1, map[string]*string{"retention.ms": &ms}, topic); err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
+		configs := map[string]*string{"retention.ms": &ms, "segment.ms": &ms}
+		if _, err := c.adm.CreateTopic(ctx, 1, -1, configs, topic); err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
 			return fmt.Errorf("create topic %s: %w", topic, err)
 		}
 	}
@@ -143,7 +143,44 @@ func (c *Consumer) Provision(ctx context.Context, keyID string) error {
 			}
 		}
 	}
-	c.provisioned.Store(keyID, struct{}{})
+	c.cl.ForceMetadataRefresh()
+	return nil
+}
+
+// RevokeAccess deletes a key's ACLs, so its clients are cut off at once. Its
+// topics stay, so ingest still consumes what was already produced and the key
+// can be given access again without recreating them. It is idempotent.
+func (c *Consumer) RevokeAccess(ctx context.Context, keyID string) error {
+	filter := kadm.NewACLs().Allow("User:" + keyID).AllowHosts().
+		AnyResource().ResourcePatternType(kadm.ACLPatternAny).Operations()
+	results, err := c.adm.DeleteACLs(ctx, filter)
+	if err != nil {
+		return fmt.Errorf("delete acls: %w", err)
+	}
+	for _, r := range results {
+		if r.Err != nil {
+			return fmt.Errorf("delete acls of %s: %w", keyID, r.Err)
+		}
+	}
+	return nil
+}
+
+// Deprovision revokes a retired key's access and deletes its topics. Retired
+// keys never come back, so their topic names are never reused, which would
+// leave consumers fetching the old topic's ID. It is idempotent.
+func (c *Consumer) Deprovision(ctx context.Context, keyID string) error {
+	if err := c.RevokeAccess(ctx, keyID); err != nil {
+		return err
+	}
+	deleted, err := c.adm.DeleteTopics(ctx, SignalsTopic(keyID), ErrorsTopic(keyID))
+	if err != nil {
+		return fmt.Errorf("delete topics: %w", err)
+	}
+	for topic, r := range deleted {
+		if r.Err != nil && !errors.Is(r.Err, kerr.UnknownTopicOrPartition) {
+			return fmt.Errorf("delete topic %s: %w", topic, r.Err)
+		}
+	}
 	c.cl.ForceMetadataRefresh()
 	return nil
 }

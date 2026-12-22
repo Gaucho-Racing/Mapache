@@ -137,34 +137,66 @@ type kafkaTopics struct {
 	GroupPrefix  string `json:"group_prefix"`
 }
 
-// ProvisionKafka creates the calling key's topics and ACLs, so it can then
-// produce with an access token over SASL OAUTHBEARER. Calling it again is harmless.
-func ProvisionKafka(c *gin.Context) {
-	if kafka == nil {
-		fail(c, http.StatusNotFound, "kafka ingest is not enabled")
+// ProvisionKafkaKey creates a key's topics and ACLs. Core calls it when Kafka
+// is turned on for a connection, and again for the new key when one replaces it.
+func ProvisionKafkaKey(c *gin.Context) {
+	keyID, ok := kafkaKeyID(c)
+	if !ok {
 		return
 	}
-	bearer, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
-	if !ok || strings.TrimSpace(bearer) == "" {
-		fail(c, http.StatusUnauthorized, "an api key or access token is required")
-		return
-	}
-	uploader, err := resolver.Resolve(c.Request.Context(), strings.TrimSpace(bearer))
-	if err != nil {
-		failCredential(c, err)
-		return
-	}
-	if err := kafka.Provision(c.Request.Context(), uploader.KeyID); err != nil {
-		slog.Error("provision kafka topics", "key_id", uploader.KeyID, "error", err)
-		c.Header("Retry-After", "5")
-		fail(c, http.StatusServiceUnavailable, "could not provision kafka topics; retry")
+	if err := kafka.Provision(c.Request.Context(), keyID); err != nil {
+		slog.Error("provision kafka topics", "key_id", keyID, "error", err)
+		fail(c, http.StatusServiceUnavailable, "could not create kafka topics; retry")
 		return
 	}
 	c.JSON(http.StatusOK, kafkaTopics{
-		SignalsTopic: kafkaingest.SignalsTopic(uploader.KeyID),
-		ErrorsTopic:  kafkaingest.ErrorsTopic(uploader.KeyID),
-		GroupPrefix:  uploader.KeyID,
+		SignalsTopic: kafkaingest.SignalsTopic(keyID),
+		ErrorsTopic:  kafkaingest.ErrorsTopic(keyID),
+		GroupPrefix:  keyID,
 	})
+}
+
+// RevokeKafkaAccess deletes a key's ACLs but keeps its topics. Core calls it
+// when Kafka is turned off for a connection.
+func RevokeKafkaAccess(c *gin.Context) {
+	keyID, ok := kafkaKeyID(c)
+	if !ok {
+		return
+	}
+	if err := kafka.RevokeAccess(c.Request.Context(), keyID); err != nil {
+		slog.Error("revoke kafka access", "key_id", keyID, "error", err)
+		fail(c, http.StatusServiceUnavailable, "could not revoke kafka access; retry")
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// DeprovisionKafkaKey deletes a retired key's ACLs and topics. Core calls it
+// when the key is replaced, the device is disconnected or the org is deleted.
+func DeprovisionKafkaKey(c *gin.Context) {
+	keyID, ok := kafkaKeyID(c)
+	if !ok {
+		return
+	}
+	if err := kafka.Deprovision(c.Request.Context(), keyID); err != nil {
+		slog.Error("deprovision kafka topics", "key_id", keyID, "error", err)
+		fail(c, http.StatusServiceUnavailable, "could not delete kafka topics; retry")
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func kafkaKeyID(c *gin.Context) (string, bool) {
+	if kafka == nil {
+		fail(c, http.StatusNotFound, "kafka ingest is not enabled")
+		return "", false
+	}
+	keyID := c.Param("key")
+	if !kafkaingest.ValidKeyID(keyID) {
+		fail(c, http.StatusBadRequest, "key must be an api key id")
+		return "", false
+	}
+	return keyID, true
 }
 
 func decompress(r io.ReadCloser, encoding string) (io.ReadCloser, error) {

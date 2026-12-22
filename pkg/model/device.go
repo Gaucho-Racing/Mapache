@@ -31,12 +31,13 @@ func (Device) TableName() string { return "core.devices" }
 // DeviceVehicle connects a device to a vehicle it uploads for. Each
 // connection has its own API key, so a key only ever uploads for one car.
 type DeviceVehicle struct {
-	OrgID     string    `json:"org_id"`
-	DeviceID  string    `json:"device_id" gorm:"primaryKey"`
-	VehicleID string    `json:"vehicle_id" gorm:"primaryKey"`
-	APIKeyID  string    `json:"api_key_id" gorm:"column:api_key_id"`
-	CreatedBy *string   `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
+	OrgID          string     `json:"org_id"`
+	DeviceID       string     `json:"device_id" gorm:"primaryKey"`
+	VehicleID      string     `json:"vehicle_id" gorm:"primaryKey"`
+	APIKeyID       string     `json:"api_key_id" gorm:"column:api_key_id"`
+	KafkaEnabledAt *time.Time `json:"kafka_enabled_at"`
+	CreatedBy      *string    `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
 }
 
 func (DeviceVehicle) TableName() string { return "core.device_vehicles" }

@@ -42,4 +42,9 @@ func Verify() {
 		AuthServiceURL = "http://localhost:8080"
 		slog.Info("AUTH_SERVICE_URL is not set, defaulting to " + AuthServiceURL)
 	}
+	IngestServiceURL = strings.TrimSuffix(IngestServiceURL, "/")
+	if IngestServiceURL == "" {
+		IngestServiceURL = "http://localhost:8083"
+		slog.Info("INGEST_SERVICE_URL is not set, defaulting to " + IngestServiceURL)
+	}
 }

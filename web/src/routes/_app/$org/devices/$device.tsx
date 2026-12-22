@@ -6,6 +6,7 @@ import { DeviceDialog } from '@/components/app/device-dialog'
 import { DeviceKindIcon } from '@/components/app/device-kind'
 import { FilterMenu } from '@/components/app/filter-menu'
 import { FormError } from '@/components/app/form'
+import { KafkaDialog } from '@/components/app/kafka-dialog'
 import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
 import { PageHeader } from '@/components/app/page-header'
 import { RadioOption } from '@/components/app/radio-option'
@@ -36,6 +37,7 @@ import {
   useDisconnectDevice,
   useRotateDeviceKey,
   useSetDeviceDisabled,
+  useSetKafkaEnabled,
   type Connection,
   type Device,
   type Vehicle,
@@ -334,7 +336,10 @@ function ConnectionsPanel({ device, streams, manage }: { device: Device; streams
   const vehicles = useVehicles()
   const rotate = useRotateDeviceKey(org.id)
   const disconnect = useDisconnectDevice(org.id)
+  const setKafka = useSetKafkaEnabled(org.id)
   const [connecting, setConnecting] = useState(false)
+  const [enablingKafka, setEnablingKafka] = useState<Connection | null>(null)
+  const [disablingKafka, setDisablingKafka] = useState<Connection | null>(null)
   const [rotating, setRotating] = useState<Connection | null>(null)
   const [removing, setRemoving] = useState<Connection | null>(null)
   const [issued, setIssued] = useState<IssuedKey | null>(null)
@@ -378,6 +383,14 @@ function ConnectionsPanel({ device, streams, manage }: { device: Device; streams
               connection={c}
               vehicle={vehicleOf(c.vehicle_id)}
               streams={streams.filter((s) => s.vehicle_id === c.vehicle_id)}
+              onEnableKafka={
+                manage && !vehicleOf(c.vehicle_id)?.archived_at
+                  ? () => {
+                      setKafka.reset()
+                      setEnablingKafka(c)
+                    }
+                  : undefined
+              }
               actions={
                 manage && (
                   <DropdownMenu>
@@ -386,9 +399,12 @@ function ConnectionsPanel({ device, streams, manage }: { device: Device; streams
                         <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuContent align="end" className="w-52">
                       {!vehicleOf(c.vehicle_id)?.archived_at && (
                         <DropdownMenuItem onSelect={() => setRotating(c)}>New upload key</DropdownMenuItem>
+                      )}
+                      {c.kafka_enabled_at && (
+                        <DropdownMenuItem onSelect={() => setDisablingKafka(c)}>Turn off Kafka ingest</DropdownMenuItem>
                       )}
                       <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(c)}>
                         Disconnect
@@ -429,6 +445,34 @@ function ConnectionsPanel({ device, streams, manage }: { device: Device; streams
         onConfirm={() => disconnect.mutateAsync({ vehicleID: removing!.vehicle_id, deviceID: device.id })}
       />
       <KeyDialog issued={issued} onClose={() => setIssued(null)} />
+      <KafkaDialog
+        target={
+          enablingKafka && {
+            deviceName: device.name,
+            vehicleName: vehicleName(enablingKafka.vehicle_id),
+            keyID: enablingKafka.key.id,
+          }
+        }
+        pending={setKafka.isPending}
+        error={setKafka.error}
+        onClose={() => setEnablingKafka(null)}
+        onEnable={() =>
+          setKafka.mutate(
+            { vehicleID: enablingKafka!.vehicle_id, deviceID: device.id, enabled: true },
+            { onSuccess: () => setEnablingKafka(null) },
+          )
+        }
+      />
+      <ConfirmDialog
+        open={disablingKafka !== null}
+        onOpenChange={(open) => !open && setDisablingKafka(null)}
+        title={`Turn off Kafka ingest for ${vehicleName(disablingKafka?.vehicle_id)}?`}
+        description="Its Kafka clients are cut off right away. Records they already produced are still ingested, and HTTP and MQTT keep working."
+        action="Turn off"
+        onConfirm={() =>
+          setKafka.mutateAsync({ vehicleID: disablingKafka!.vehicle_id, deviceID: device.id, enabled: false })
+        }
+      />
     </Panel>
   )
 }
@@ -438,11 +482,13 @@ function ConnectionRow({
   vehicle,
   streams,
   actions,
+  onEnableKafka,
 }: {
   connection: Connection
   vehicle: Vehicle | undefined
   streams: StreamActivity[]
   actions: ReactNode
+  onEnableKafka?: () => void
 }) {
   const org = useOrg()
   const keyID = c.key.id
@@ -509,10 +555,28 @@ function ConnectionRow({
             </span>
           }
         >
-          <div className="space-y-0.5 font-mono text-xs">
-            <div>ingest.{keyID}.signals</div>
-            <div className="text-muted-foreground">ingest.{keyID}.errors</div>
-          </div>
+          {c.kafka_enabled_at ? (
+            <div className="space-y-0.5 font-mono text-xs">
+              <div>ingest.{keyID}.signals</div>
+              <div className="text-muted-foreground">ingest.{keyID}.errors</div>
+            </div>
+          ) : (
+            <span className="text-muted-foreground">
+              Not enabled
+              {onEnableKafka && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    onClick={onEnableKafka}
+                    className="font-medium text-hud underline-offset-4 outline-none hover:underline focus-visible:underline"
+                  >
+                    Enable Kafka ingest
+                  </button>
+                </>
+              )}
+            </span>
+          )}
         </Address>
       </dl>
     </div>
