@@ -255,3 +255,46 @@ func TestDeletingOrganizationShutsOffDevices(t *testing.T) {
 		t.Errorf("device %s is still enabled after its organization was deleted", d.ID)
 	}
 }
+
+func TestDisconnectAllDevices(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	roles := rolesOf(t, o, owner)
+	member := join(t, o, owner, roles["Member"].ID)
+	gr26 := createVehicle(t, o, owner, "GR26", "gr26")
+	gr25 := createVehicle(t, o, owner, "GR25", "gr25")
+	tcm := createDevice(t, o, owner, "TCM")
+	phone := createDevice(t, o, owner, "Phone")
+	tcm26 := connect(t, o, gr26, tcm, owner)
+	phone26 := connect(t, o, gr26, phone, owner)
+	tcm25 := connect(t, o, gr25, tcm, owner)
+	path := vehiclesPath(o) + "/" + gr26.ID + "/devices"
+
+	call(t, http.MethodDelete, path, nil, member.Token).expect(t, http.StatusForbidden)
+	call(t, http.MethodDelete, path, nil, newUser(t).Token).expect(t, http.StatusNotFound)
+
+	var out struct {
+		Disconnected int `json:"disconnected"`
+	}
+	call(t, http.MethodDelete, path, nil, owner.Token).expect(t, http.StatusOK).decode(t, &out)
+	if out.Disconnected != 2 {
+		t.Errorf("disconnected = %d, want 2", out.Disconnected)
+	}
+	exchange(t, tcm26.APIKey).expect(t, http.StatusUnauthorized)
+	exchange(t, phone26.APIKey).expect(t, http.StatusUnauthorized)
+	deviceToken(t, tcm25.APIKey)
+
+	var onCar []connection
+	call(t, http.MethodGet, path, nil, owner.Token).expect(t, http.StatusOK).decode(t, &onCar)
+	if len(onCar) != 0 {
+		t.Errorf("gr26 devices after disconnecting all = %+v", onCar)
+	}
+	call(t, http.MethodDelete, path, nil, owner.Token).expect(t, http.StatusOK).decode(t, &out)
+	if out.Disconnected != 0 {
+		t.Errorf("second disconnect = %d, want 0", out.Disconnected)
+	}
+
+	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr25.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
+	call(t, http.MethodDelete, vehiclesPath(o)+"/"+gr25.ID+"/devices", nil, owner.Token).expect(t, http.StatusOK)
+	exchange(t, tcm25.APIKey).expect(t, http.StatusUnauthorized)
+}

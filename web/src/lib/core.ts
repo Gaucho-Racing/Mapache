@@ -360,6 +360,12 @@ export function useDisconnectDevice(orgID: string) {
   )
 }
 
+export function useDisconnectAllDevices(orgID: string) {
+  return useOrgMutation(orgID, (vehicleID: string) =>
+    request<{ disconnected: number }>('DELETE', `${org(orgID)}/vehicles/${vehicleID}/devices`),
+  )
+}
+
 export function useSetKafkaEnabled(orgID: string) {
   return useOrgMutation(orgID, ({ vehicleID, deviceID, enabled }: ConnectionRef & { enabled: boolean }) =>
     request<Connection>(enabled ? 'PUT' : 'DELETE', `${connection(orgID, vehicleID, deviceID)}/kafka`),

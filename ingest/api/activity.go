@@ -32,6 +32,19 @@ func GetActivity(c *gin.Context) {
 	c.JSON(http.StatusOK, activity)
 }
 
+func GetVehicleSummary(c *gin.Context) {
+	if !requireMember(c) {
+		return
+	}
+	summary, err := service.ReadVehicleSummary(c.Request.Context(), database.CH, c.Param("org"), c.Param("vehicle"), time.Now())
+	if err != nil {
+		slog.Error("read vehicle summary", "org_id", c.Param("org"), "vehicle_id", c.Param("vehicle"), "error", err)
+		fail(c, http.StatusServiceUnavailable, "could not read the vehicle summary; retry")
+		return
+	}
+	c.JSON(http.StatusOK, summary)
+}
+
 func ListProblems(c *gin.Context) {
 	if !requireMember(c) {
 		return

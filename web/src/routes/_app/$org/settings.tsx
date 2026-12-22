@@ -220,9 +220,7 @@ function DangerZone({ org }: { org: Organization }) {
       <div className="flex flex-wrap items-center gap-4 p-4">
         <div className="min-w-0 flex-1 space-y-1">
           <h2 className="text-sm font-semibold">Delete organization</h2>
-          <p className="text-sm text-muted-foreground">
-            Permanently deletes {org.name}, its vehicles, sessions and all stored telemetry.
-          </p>
+          <p className="text-sm text-muted-foreground">Permanently delete this organization and its data.</p>
         </div>
         <Button variant="destructive" size="sm" onClick={() => setConfirming(true)}>
           Delete organization
@@ -232,7 +230,7 @@ function DangerZone({ org }: { org: Organization }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete ${org.name}?`}
-        description="Everyone loses access and its data is gone for good. This can't be undone."
+        description="Everyone loses access, and its vehicles, sessions and all stored telemetry are gone for good. This can't be undone."
         action="Delete organization"
         confirmText={org.slug}
         onConfirm={async () => {

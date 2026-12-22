@@ -79,6 +79,7 @@ func InitializeRoutes(router *gin.Engine) {
 	core.POST("/orgs/:org/vehicles/:vehicle/unarchive", UnarchiveVehicle)
 
 	core.GET("/orgs/:org/vehicles/:vehicle/devices", ListVehicleDevices)
+	core.DELETE("/orgs/:org/vehicles/:vehicle/devices", DisconnectAllDevices)
 	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device", ConnectDevice)
 	core.POST("/orgs/:org/vehicles/:vehicle/devices/:device/key", RotateDeviceKey)
 	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device", DisconnectDevice)

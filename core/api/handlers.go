@@ -257,6 +257,11 @@ func DisconnectDevice(c *gin.Context) {
 	respond(c, http.StatusNoContent, nil, err)
 }
 
+func DisconnectAllDevices(c *gin.Context) {
+	n, err := service.DisconnectAllDevices(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, gin.H{"disconnected": n}, err)
+}
+
 func EnableKafka(c *gin.Context) {
 	conn, err := service.EnableKafka(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("device"))
 	respond(c, http.StatusOK, conn, err)

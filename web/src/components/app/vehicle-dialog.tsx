@@ -16,31 +16,45 @@ import { useCreateVehicle, useUpdateVehicle, type Vehicle } from '@/lib/core'
 import { slugify } from '@/lib/format'
 import { useWhileOpen } from '@/hooks/use-while-open'
 
+type VehicleFields = 'all' | 'details' | 'slug'
+
 export function VehicleDialog({
   vehicle: current,
+  fields = 'all',
   open,
   onOpenChange,
   onSaved,
 }: {
   vehicle?: Vehicle
+  fields?: VehicleFields
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved?: (vehicle: Vehicle) => void
 }) {
   const vehicle = useWhileOpen(open, current)
+  const shownFields = useWhileOpen(open, fields)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{vehicle ? `Edit ${vehicle.name}` : 'Add vehicle'}</DialogTitle>
+          <DialogTitle>
+            {!vehicle
+              ? 'Add vehicle'
+              : shownFields === 'slug'
+                ? `Change ${vehicle.name}'s slug`
+                : `Edit ${vehicle.name}`}
+          </DialogTitle>
           <DialogDescription>
-            {vehicle
-              ? 'Changing the slug changes the links to this car.'
-              : 'Register a car so its telemetry has somewhere to land.'}
+            {!vehicle
+              ? 'Register a car so its telemetry has somewhere to land.'
+              : shownFields === 'details'
+                ? 'Change how this car appears across the organization.'
+                : 'Links and bookmarks that use the old slug stop working.'}
           </DialogDescription>
         </DialogHeader>
         <VehicleForm
           vehicle={vehicle}
+          fields={shownFields}
           onDone={() => onOpenChange(false)}
           onSaved={(saved) => {
             onOpenChange(false)
@@ -54,10 +68,12 @@ export function VehicleDialog({
 
 function VehicleForm({
   vehicle,
+  fields,
   onDone,
   onSaved,
 }: {
   vehicle?: Vehicle
+  fields: VehicleFields
   onDone: () => void
   onSaved: (vehicle: Vehicle) => void
 }) {
@@ -80,22 +96,32 @@ function VehicleForm({
         else create.mutate(input, { onSuccess: onSaved })
       }}
     >
-      <Field label="Name">
-        <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={100} />
-      </Field>
-      <Field label="URL slug" hint={<SlugHint value={slugValue} fallback="Lowercase letters, numbers and hyphens." />}>
-        <Input
-          value={slugValue}
-          onChange={(e) => setSlug(e.target.value)}
-          required
-          minLength={2}
-          maxLength={40}
-          className="font-mono"
-        />
-      </Field>
-      <Field label="Description">
-        <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
-      </Field>
+      {fields !== 'slug' && (
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus maxLength={100} />
+        </Field>
+      )}
+      {fields !== 'details' && (
+        <Field
+          label="URL slug"
+          hint={<SlugHint value={slugValue} fallback="Lowercase letters, numbers and hyphens." />}
+        >
+          <Input
+            value={slugValue}
+            onChange={(e) => setSlug(e.target.value)}
+            required
+            autoFocus={fields === 'slug'}
+            minLength={2}
+            maxLength={40}
+            className="font-mono"
+          />
+        </Field>
+      )}
+      {fields !== 'slug' && (
+        <Field label="Description">
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
+        </Field>
+      )}
       <FormError error={mutation.error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>

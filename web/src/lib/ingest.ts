@@ -72,6 +72,20 @@ export const activityRanges: { value: ActivityRange; label: string }[] = [
 
 const REFRESH_MS = 15_000
 
+export type VehicleSummary = {
+  signals: number
+  unique_signals: number
+  first_reading_at: string | null
+  last_reading_at: string | null
+  uploads: number
+  uploads_week: number
+  bytes: number
+  bytes_week: number
+  devices: number
+  last_upload_at: string | null
+  last_transport: Transport | ''
+}
+
 const base = (orgID: string) => `/ingest/orgs/${encodeURIComponent(orgID)}`
 
 export const ingestKeys = {
@@ -79,7 +93,15 @@ export const ingestKeys = {
     ['ingest', orgID, 'activity', range, deviceID] as const,
   problems: (orgID: string, range: ActivityRange, filter: ProblemFilter) =>
     ['ingest', orgID, 'problems', range, filter] as const,
+  vehicleSummary: (orgID: string, vehicleID: string) => ['ingest', orgID, 'vehicle-summary', vehicleID] as const,
 }
+
+export const vehicleSummaryQuery = (orgID: string, vehicleID: string) =>
+  queryOptions({
+    queryKey: ingestKeys.vehicleSummary(orgID, vehicleID),
+    queryFn: () => request<VehicleSummary>('GET', `${base(orgID)}/vehicles/${encodeURIComponent(vehicleID)}/summary`),
+    refetchInterval: REFRESH_MS,
+  })
 
 export const deviceActivityQuery = (orgID: string, deviceID: string, range: ActivityRange) =>
   queryOptions({
