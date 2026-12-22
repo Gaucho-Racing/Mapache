@@ -9,6 +9,7 @@ import (
 
 	"github.com/gaucho-racing/mapache/ingest/config"
 	"github.com/gaucho-racing/mapache/ingest/database"
+	kafkaingest "github.com/gaucho-racing/mapache/ingest/kafka"
 	"github.com/gaucho-racing/mapache/ingest/service"
 	"github.com/gin-gonic/gin"
 )
@@ -16,6 +17,7 @@ import (
 var (
 	resolver *service.Resolver
 	limiter  *service.Limiter
+	kafka    *kafkaingest.Consumer
 )
 
 func Init() (*service.Resolver, *service.Limiter) {
@@ -24,7 +26,9 @@ func Init() (*service.Resolver, *service.Limiter) {
 	return resolver, limiter
 }
 
-func Run() {
+// Run serves the API. kafkaConsumer is nil when Kafka ingest is off.
+func Run(kafkaConsumer *kafkaingest.Consumer) {
+	kafka = kafkaConsumer
 	router := InitializeRouter()
 	InitializeRoutes(router)
 	server := &http.Server{
@@ -48,5 +52,6 @@ func InitializeRouter() *gin.Engine {
 func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.POST("/ingest/signals", UploadSignals)
+	router.POST("/ingest/kafka/provision", ProvisionKafka)
 	router.POST("/internal/mqtt/auth", MQTTAuth)
 }

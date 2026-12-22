@@ -42,8 +42,8 @@ type Limit struct {
 	Default     Value
 }
 
-// Limit keys are namespaced by service and path, so realtime ingest over MQTT
-// can get limits of its own.
+// Limit keys are namespaced by service and path, so each ingest path gets
+// limits of its own.
 const (
 	IngestHTTPKeyRequestCount      = "ingest.http.key.request_count"
 	IngestHTTPKeySignalCount       = "ingest.http.key.signal_count"
@@ -52,6 +52,9 @@ const (
 	IngestMQTTKeyMessageCount      = "ingest.mqtt.key.message_count"
 	IngestMQTTKeySignalCount       = "ingest.mqtt.key.signal_count"
 	IngestMQTTOrgSignalCount       = "ingest.mqtt.org.signal_count"
+	IngestKafkaKeyMessageCount     = "ingest.kafka.key.message_count"
+	IngestKafkaKeySignalCount      = "ingest.kafka.key.signal_count"
+	IngestKafkaOrgSignalCount      = "ingest.kafka.org.signal_count"
 )
 
 var Catalog = []Limit{
@@ -88,6 +91,21 @@ var Catalog = []Limit{
 	{
 		Key: IngestMQTTOrgSignalCount, Name: "MQTT signals per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "signals",
 		Description: "Signals all of an organization's keys may publish over MQTT together.",
+		Default:     Value{PerMinute: 30_000_000, Burst: 5_000_000},
+	},
+	{
+		Key: IngestKafkaKeyMessageCount, Name: "Kafka records per key", Scope: ScopeKey, Kind: KindRate, Unit: "records",
+		Description: "Records one key may produce, however many signals each carries.",
+		Default:     Value{PerMinute: 12_000, Burst: 2_000},
+	},
+	{
+		Key: IngestKafkaKeySignalCount, Name: "Kafka signals per key", Scope: ScopeKey, Kind: KindRate, Unit: "signals",
+		Description: "Signals one key may produce, counted across all its records.",
+		Default:     Value{PerMinute: 6_000_000, Burst: 1_000_000},
+	},
+	{
+		Key: IngestKafkaOrgSignalCount, Name: "Kafka signals per organization", Scope: ScopeOrg, Kind: KindRate, Unit: "signals",
+		Description: "Signals all of an organization's keys may produce over Kafka together.",
 		Default:     Value{PerMinute: 30_000_000, Burst: 5_000_000},
 	},
 }

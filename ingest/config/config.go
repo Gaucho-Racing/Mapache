@@ -61,6 +61,26 @@ const (
 	MQTTReceiveMaximum = 10_000
 )
 
+// KafkaBrokers lists Kafka's internal listener (host:port, comma separated).
+// Ingest consumes Kafka only when it is set.
+var KafkaBrokers = os.Getenv("INGEST_KAFKA_BROKERS")
+
+// KafkaPassword is what ingest presents on Kafka's internal listener, where
+// it is the superuser that provisions topics and ACLs for keys.
+var KafkaPassword = os.Getenv("INGEST_KAFKA_PASSWORD")
+
+const (
+	KafkaUsername         = "ingest"
+	KafkaGroup            = "ingest"
+	KafkaMaxSignals       = 100_000
+	KafkaFlushInterval    = 250 * time.Millisecond
+	KafkaFlushSignals     = 100_000
+	KafkaFlushRecords     = 5_000
+	KafkaMetadataMaxAge   = 5 * time.Second
+	KafkaSignalsRetention = 7 * 24 * time.Hour
+	KafkaErrorsRetention  = time.Hour
+)
+
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
 const ClickHouseSchemaVersion = 1
 

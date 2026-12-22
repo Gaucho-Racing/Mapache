@@ -1,7 +1,6 @@
 package mqtt
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +8,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +16,7 @@ import (
 	"github.com/gaucho-racing/mapache/ingest/config"
 	"github.com/gaucho-racing/mapache/ingest/database"
 	"github.com/gaucho-racing/mapache/ingest/service"
+	"github.com/gaucho-racing/mapache/pkg/ratelimit"
 )
 
 type received struct {
@@ -26,20 +25,15 @@ type received struct {
 	conn   uint64
 }
 
+var limits = service.MessageLimits{
+	Messages:   ratelimit.IngestMQTTKeyMessageCount,
+	KeySignals: ratelimit.IngestMQTTKeySignalCount,
+	OrgSignals: ratelimit.IngestMQTTOrgSignalCount,
+}
+
 type pending struct {
 	received
 	part *service.Part
-}
-
-// Report is published to a key's errors topic when a message is refused in
-// whole or in part. It mirrors the HTTP upload response.
-type Report struct {
-	Message      string             `json:"message,omitempty"`
-	RetryAfterMs int64              `json:"retry_after_ms,omitempty"`
-	UploadID     string             `json:"upload_id,omitempty"`
-	Accepted     int                `json:"accepted"`
-	Rejected     int                `json:"rejected"`
-	Errors       []service.RowError `json:"errors"`
 }
 
 // Consumer reads every device's signals topic through a shared subscription,
@@ -181,51 +175,20 @@ func (c *Consumer) handle(ctx context.Context, m received) {
 		slog.Warn("dropping mqtt message on unexpected topic", "topic", m.pub.Topic)
 		return
 	}
-	up, err := c.resolve(ctx, keyID)
+	up, err := c.resolver.ResolveKeyIDWaiting(ctx, keyID)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			c.report(ctx, keyID, m.pub, &Report{Message: err.Error(), Errors: []service.RowError{}})
+			c.report(ctx, keyID, m.pub, &service.Report{Message: err.Error(), Errors: []service.RowError{}})
 		}
 		return
 	}
-
-	batch, result, err := service.Decode(bytes.NewReader(m.pub.Payload), config.MQTTMaxSignals, time.Now())
-	if err != nil {
-		c.report(ctx, keyID, m.pub, &Report{Message: decodeMessage(err), Errors: []service.RowError{}})
-		return
+	part, rep := c.limiter.Message(ctx, up, m.pub.Payload, config.MQTTMaxSignals, limits)
+	if part != nil {
+		item.part = part
+		c.signals += part.Batch.Len()
 	}
-	if err := c.limiter.TakeMessage(ctx, up, batch.Len()); err != nil {
-		rep := &Report{Message: err.Error(), Rejected: batch.Len() + result.Rejected, Errors: []service.RowError{}}
-		var limit *service.LimitError
-		if errors.As(err, &limit) {
-			rep.RetryAfterMs = limit.RetryAfter.Milliseconds()
-		}
+	if rep != nil {
 		c.report(ctx, keyID, m.pub, rep)
-		return
-	}
-
-	uploadID := service.NewUploadID()
-	if batch.Len() > 0 {
-		item.part = &service.Part{Uploader: up, UploadID: uploadID, Batch: batch}
-		c.signals += batch.Len()
-	}
-	if result.Rejected > 0 {
-		c.report(ctx, keyID, m.pub, &Report{UploadID: uploadID, Accepted: result.Accepted, Rejected: result.Rejected, Errors: result.Errors})
-	}
-}
-
-// resolve waits out core or auth being unavailable rather than dropping the
-// message: holding it back makes EMQX queue the rest behind it.
-func (c *Consumer) resolve(ctx context.Context, keyID string) (*service.Uploader, error) {
-	for attempt := 0; ; attempt++ {
-		up, err := c.resolver.ResolveKeyID(ctx, keyID)
-		if !errors.Is(err, service.ErrUnavailable) {
-			return up, err
-		}
-		slog.Error("resolve mqtt key, retrying", "key_id", keyID, "error", err)
-		if err := sleep(ctx, backoff(attempt)); err != nil {
-			return nil, err
-		}
 	}
 }
 
@@ -245,7 +208,7 @@ func (c *Consumer) flush(ctx context.Context) {
 			break
 		}
 		slog.Error("insert mqtt signals, retrying", "messages", len(c.pending), "signals", c.signals, "error", err)
-		if sleep(ctx, backoff(attempt)) != nil {
+		if service.Sleep(ctx, service.Backoff(attempt)) != nil {
 			return
 		}
 	}
@@ -261,7 +224,7 @@ func (c *Consumer) flush(ctx context.Context) {
 	c.pending, c.signals = c.pending[:0], 0
 }
 
-func (c *Consumer) report(ctx context.Context, keyID string, pub *paho.Publish, rep *Report) {
+func (c *Consumer) report(ctx context.Context, keyID string, pub *paho.Publish, rep *service.Report) {
 	payload, err := json.Marshal(rep)
 	if err != nil {
 		slog.Error("encode mqtt report", "error", err)
@@ -280,31 +243,5 @@ func (c *Consumer) report(ctx context.Context, keyID string, pub *paho.Publish, 
 	defer cancel()
 	if _, err := c.cm.Publish(ctx, out); err != nil {
 		slog.Warn("publish mqtt report", "key_id", keyID, "error", err)
-	}
-}
-
-func decodeMessage(err error) string {
-	var bad *service.BadRequestError
-	switch {
-	case errors.As(err, &bad):
-		return bad.Message
-	case errors.Is(err, service.ErrTooManySignals):
-		return "a message holds at most " + strconv.Itoa(config.MQTTMaxSignals) + " signals; split it into smaller messages"
-	}
-	return "could not read the message; it must be a JSON object"
-}
-
-func backoff(attempt int) time.Duration {
-	return min(time.Duration(1<<min(attempt, 4))*time.Second, 10*time.Second)
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
 	}
 }

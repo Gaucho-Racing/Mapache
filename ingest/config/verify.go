@@ -55,6 +55,12 @@ func Verify() {
 		slog.Error("INGEST_MQTT_PASSWORD must be at least 16 characters when INGEST_MQTT_URL is set")
 		os.Exit(1)
 	}
+	if KafkaBrokers == "" {
+		slog.Info("INGEST_KAFKA_BROKERS is not set, Kafka ingest is off")
+	} else if len(KafkaPassword) < 16 {
+		slog.Error("INGEST_KAFKA_PASSWORD must be at least 16 characters when INGEST_KAFKA_BROKERS is set")
+		os.Exit(1)
+	}
 }
 
 func serviceURL(name, value, fallback string) string {
