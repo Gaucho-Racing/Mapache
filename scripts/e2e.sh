@@ -50,4 +50,5 @@ E2E_BASE_URL=$base_url \
 E2E_DATABASE_URL="postgres://mapache:mapache@localhost:15432/mapache?sslmode=disable" \
 E2E_CLICKHOUSE_URL="http://mapache:mapache@localhost:18123/?database=mapache" \
 E2E_MQTT_ADDR=localhost:11883 \
+E2E_KAFKA_ADDR=localhost:19092 \
   go test -C e2e -count=1 "$@" ./...

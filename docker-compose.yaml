@@ -63,6 +63,30 @@ services:
       timeout: 10s
       retries: 20
 
+  # Kafka broker. Devices produce on 9092 with SASL OAUTHBEARER, presenting an
+  # access token that the broker checks against auth's JWKS; ingest uses the
+  # internal listener (9094) as the only superuser.
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      CLUSTER_ID: bWFwYWNoZS1sb2NhbC1rMQ
+      KAFKA_OPTS: -Dorg.apache.kafka.sasl.oauthbearer.allowed.urls=http://auth:8080/auth/jwks.json
+      KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        username="ingest" password="local-ingest-kafka-password" user_ingest="local-ingest-kafka-password";
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - ./kafka/server.properties:/mnt/shared/config/server.properties:ro
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9094"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      - auth
+
   # Migrations are never applied automatically. Run them by hand:
   #   docker compose run --rm migrator status
   #   docker compose run --rm migrator up
@@ -124,12 +148,16 @@ services:
       CORE_SERVICE_URL: http://core:8082
       INGEST_MQTT_URL: mqtt://emqx:1884
       INGEST_MQTT_PASSWORD: local-ingest-mqtt-password
+      INGEST_KAFKA_BROKERS: kafka:9094
+      INGEST_KAFKA_PASSWORD: local-ingest-kafka-password
     depends_on:
       clickhouse:
         condition: service_healthy
       valkey:
         condition: service_healthy
       emqx:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
@@ -184,3 +212,4 @@ services:
 volumes:
   pgdata:
   chdata:
+  kafkadata:

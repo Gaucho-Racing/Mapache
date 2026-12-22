@@ -1,0 +1,253 @@
+package kafka
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gaucho-racing/mapache/ingest/config"
+	"github.com/gaucho-racing/mapache/ingest/database"
+	"github.com/gaucho-racing/mapache/ingest/service"
+	"github.com/gaucho-racing/mapache/pkg/ratelimit"
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl/plain"
+)
+
+var limits = service.MessageLimits{
+	Messages:   ratelimit.IngestKafkaKeyMessageCount,
+	KeySignals: ratelimit.IngestKafkaKeySignalCount,
+	OrgSignals: ratelimit.IngestKafkaOrgSignalCount,
+}
+
+var signalsTopicPattern = regexp.MustCompile(`^ingest\.(mpk_[0-9a-z]{26})\.signals$`)
+
+func SignalsTopic(keyID string) string { return "ingest." + keyID + ".signals" }
+
+func ErrorsTopic(keyID string) string { return "ingest." + keyID + ".errors" }
+
+func keyIDFromSignalsTopic(topic string) (string, bool) {
+	m := signalsTopicPattern.FindStringSubmatch(topic)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// Report is produced to a key's errors topic. Partition and offset identify
+// the record it is about.
+type Report struct {
+	service.Report
+	Partition int32 `json:"partition"`
+	Offset    int64 `json:"offset"`
+}
+
+// Consumer reads every provisioned key's signals topic in one consumer group,
+// so each partition goes to exactly one ingest replica. Offsets are committed
+// only once a batch is in ClickHouse; until then a rebalance or restart
+// replays it, which is safe because the signal table replaces equal rows.
+type Consumer struct {
+	resolver *service.Resolver
+	limiter  *service.Limiter
+	cl       *kgo.Client
+	adm      *kadm.Client
+
+	provisioned sync.Map
+
+	parts   []service.Part
+	records int
+	signals int
+	// aborted is set when shutdown interrupts a record before it was handled,
+	// so the batch holding it must not be committed.
+	aborted bool
+
+	stop    context.CancelFunc
+	stopped chan struct{}
+}
+
+func Start(resolver *service.Resolver, limiter *service.Limiter) (*Consumer, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return nil, fmt.Errorf("hostname for kafka client id: %w", err)
+	}
+	cl, err := kgo.NewClient(
+		kgo.SeedBrokers(strings.Split(config.KafkaBrokers, ",")...),
+		kgo.SASL(plain.Auth{User: config.KafkaUsername, Pass: config.KafkaPassword}.AsMechanism()),
+		kgo.ClientID("ingest-"+host),
+		kgo.ConsumerGroup(config.KafkaGroup),
+		kgo.ConsumeRegex(),
+		kgo.ConsumeTopics(signalsTopicPattern.String()),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.DisableAutoCommit(),
+		kgo.BlockRebalanceOnPoll(),
+		kgo.MetadataMaxAge(config.KafkaMetadataMaxAge),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("start kafka client: %w", err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	c := &Consumer{
+		resolver: resolver,
+		limiter:  limiter,
+		cl:       cl,
+		adm:      kadm.NewClient(cl),
+		stop:     stop,
+		stopped:  make(chan struct{}),
+	}
+	go c.run(ctx)
+	return c, nil
+}
+
+// Provision creates a key's topics and the ACLs that let only that key
+// produce signals and read its own reports. It is idempotent.
+func (c *Consumer) Provision(ctx context.Context, keyID string) error {
+	if _, ok := c.provisioned.Load(keyID); ok {
+		return nil
+	}
+	topics := map[string]time.Duration{
+		SignalsTopic(keyID): config.KafkaSignalsRetention,
+		ErrorsTopic(keyID):  config.KafkaErrorsRetention,
+	}
+	for topic, retention := range topics {
+		ms := strconv.FormatInt(retention.Milliseconds(), 10)
+		if _, err := c.adm.CreateTopic(ctx, 1, -1, map[string]*string{"retention.ms": &ms}, topic); err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
+			return fmt.Errorf("create topic %s: %w", topic, err)
+		}
+	}
+	principal := "User:" + keyID
+	acls := []*kadm.ACLBuilder{
+		kadm.NewACLs().Allow(principal).Topics(SignalsTopic(keyID)).Operations(kadm.OpWrite, kadm.OpDescribe),
+		kadm.NewACLs().Allow(principal).Topics(ErrorsTopic(keyID)).Operations(kadm.OpRead, kadm.OpDescribe),
+		kadm.NewACLs().Allow(principal).Groups(keyID).ResourcePatternType(kadm.ACLPatternPrefixed).Operations(kadm.OpRead, kadm.OpDescribe),
+	}
+	for _, b := range acls {
+		results, err := c.adm.CreateACLs(ctx, b)
+		if err != nil {
+			return fmt.Errorf("create acls: %w", err)
+		}
+		for _, r := range results {
+			if r.Err != nil {
+				return fmt.Errorf("create acl on %s: %w", r.Name, r.Err)
+			}
+		}
+	}
+	c.provisioned.Store(keyID, struct{}{})
+	c.cl.ForceMetadataRefresh()
+	return nil
+}
+
+// Shutdown stops polling, stores and commits what it already has, and leaves
+// the group so its partitions move to another replica straight away.
+func (c *Consumer) Shutdown(ctx context.Context) {
+	c.stop()
+	select {
+	case <-c.stopped:
+	case <-ctx.Done():
+	}
+	c.cl.Close()
+}
+
+func (c *Consumer) run(ctx context.Context) {
+	defer close(c.stopped)
+	for ctx.Err() == nil {
+		c.poll(ctx, ctx)
+		deadline, cancel := context.WithTimeout(ctx, config.KafkaFlushInterval)
+		for deadline.Err() == nil && c.signals < config.KafkaFlushSignals && c.records < config.KafkaFlushRecords {
+			c.poll(ctx, deadline)
+		}
+		cancel()
+		if ctx.Err() != nil {
+			break
+		}
+		c.flush(ctx)
+		c.cl.AllowRebalance()
+	}
+	final, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if !c.aborted {
+		c.flush(final)
+	}
+	c.cl.AllowRebalance()
+}
+
+func (c *Consumer) poll(ctx, wait context.Context) {
+	fetches := c.cl.PollRecords(wait, config.KafkaFlushRecords-c.records)
+	fetches.EachError(func(topic string, partition int32, err error) {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			slog.Error("kafka fetch", "topic", topic, "partition", partition, "error", err)
+		}
+	})
+	fetches.EachRecord(func(r *kgo.Record) { c.handle(ctx, r) })
+}
+
+func (c *Consumer) handle(ctx context.Context, r *kgo.Record) {
+	if c.aborted {
+		return
+	}
+	c.records++
+	keyID, ok := keyIDFromSignalsTopic(r.Topic)
+	if !ok {
+		slog.Warn("dropping kafka record on unexpected topic", "topic", r.Topic)
+		return
+	}
+	up, err := c.resolver.ResolveKeyIDWaiting(ctx, keyID)
+	if err != nil {
+		if ctx.Err() != nil {
+			c.aborted = true
+			return
+		}
+		c.report(keyID, r, &service.Report{Message: err.Error(), Errors: []service.RowError{}})
+		return
+	}
+	part, rep := c.limiter.Message(ctx, up, r.Value, config.KafkaMaxSignals, limits)
+	if part != nil {
+		c.parts = append(c.parts, *part)
+		c.signals += part.Batch.Len()
+	}
+	if rep != nil {
+		c.report(keyID, r, rep)
+	}
+}
+
+func (c *Consumer) flush(ctx context.Context) {
+	if c.records == 0 {
+		return
+	}
+	for attempt := 0; len(c.parts) > 0; attempt++ {
+		err := service.InsertParts(ctx, database.CH, c.parts, config.InsertBlockSize)
+		if err == nil {
+			break
+		}
+		slog.Error("insert kafka signals, retrying", "records", c.records, "signals", c.signals, "error", err)
+		if service.Sleep(ctx, service.Backoff(attempt)) != nil {
+			return
+		}
+	}
+	if err := c.cl.CommitUncommittedOffsets(ctx); err != nil {
+		slog.Warn("commit kafka offsets", "error", err)
+	}
+	c.parts, c.records, c.signals = c.parts[:0], 0, 0
+}
+
+func (c *Consumer) report(keyID string, r *kgo.Record, rep *service.Report) {
+	payload, err := json.Marshal(Report{Report: *rep, Partition: r.Partition, Offset: r.Offset})
+	if err != nil {
+		slog.Error("encode kafka report", "error", err)
+		return
+	}
+	out := &kgo.Record{Topic: ErrorsTopic(keyID), Key: r.Key, Value: payload, Headers: r.Headers}
+	c.cl.Produce(context.Background(), out, func(_ *kgo.Record, err error) {
+		if err != nil {
+			slog.Warn("produce kafka report", "key_id", keyID, "error", err)
+		}
+	})
+}

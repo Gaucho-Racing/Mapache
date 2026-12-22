@@ -132,11 +132,16 @@ func (c *mqttClient) expectNoReport(t *testing.T, wait time.Duration) {
 }
 
 // storedSignals counts the distinct readings a vehicle has, polling until it
-// reaches want or ten seconds pass, since MQTT inserts happen after the publish returns.
+// reaches want or ten seconds pass, since broker inserts happen after the publish returns.
 func storedSignals(t *testing.T, v vehicle, want int) int {
 	t.Helper()
+	return storedSignalsWithin(t, v, want, 10*time.Second)
+}
+
+func storedSignalsWithin(t *testing.T, v vehicle, want int, wait time.Duration) int {
+	t.Helper()
 	n := 0
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(wait); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		rows := queryClickHouse(t, fmt.Sprintf("SELECT toString(uniqExact(name, ts)) AS n FROM signal WHERE vehicle_id = '%s'", v.ID))
 		n, _ = strconv.Atoi(rows[0]["n"].(string))
 		if n >= want {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/gaucho-racing/mapache/ingest/config"
 	"github.com/gaucho-racing/mapache/ingest/database"
+	kafkaingest "github.com/gaucho-racing/mapache/ingest/kafka"
 	"github.com/gaucho-racing/mapache/ingest/service"
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
@@ -94,6 +95,42 @@ func UploadSignals(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+type kafkaTopics struct {
+	SignalsTopic string `json:"signals_topic"`
+	ErrorsTopic  string `json:"errors_topic"`
+	GroupPrefix  string `json:"group_prefix"`
+}
+
+// ProvisionKafka creates the calling key's topics and ACLs, so it can then
+// produce with an access token over SASL OAUTHBEARER. Calling it again is harmless.
+func ProvisionKafka(c *gin.Context) {
+	if kafka == nil {
+		fail(c, http.StatusNotFound, "kafka ingest is not enabled")
+		return
+	}
+	bearer, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+	if !ok || strings.TrimSpace(bearer) == "" {
+		fail(c, http.StatusUnauthorized, "an api key or access token is required")
+		return
+	}
+	uploader, err := resolver.Resolve(c.Request.Context(), strings.TrimSpace(bearer))
+	if err != nil {
+		failCredential(c, err)
+		return
+	}
+	if err := kafka.Provision(c.Request.Context(), uploader.KeyID); err != nil {
+		slog.Error("provision kafka topics", "key_id", uploader.KeyID, "error", err)
+		c.Header("Retry-After", "5")
+		fail(c, http.StatusServiceUnavailable, "could not provision kafka topics; retry")
+		return
+	}
+	c.JSON(http.StatusOK, kafkaTopics{
+		SignalsTopic: kafkaingest.SignalsTopic(uploader.KeyID),
+		ErrorsTopic:  kafkaingest.ErrorsTopic(uploader.KeyID),
+		GroupPrefix:  uploader.KeyID,
+	})
 }
 
 func decompress(r io.ReadCloser, encoding string) (io.ReadCloser, error) {
