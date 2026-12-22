@@ -18,7 +18,7 @@ import { devicesQuery, lastUsedAt, useSetDeviceDisabled, type Device } from '@/l
 import { deviceKinds } from '@/lib/device-kinds'
 import { formatDate, formatRelative } from '@/lib/format'
 
-export const Route = createFileRoute('/_app/$org/devices')({
+export const Route = createFileRoute('/_app/$org/devices/')({
   component: Devices,
 })
 
@@ -90,7 +90,13 @@ function Devices() {
                         <div className="flex items-center gap-3">
                           <DeviceKindIcon kind={device.kind} />
                           <div className="min-w-0">
-                            <div className="font-medium">{device.name}</div>
+                            <Link
+                              to="/$org/devices/$device"
+                              params={{ org: org.slug, device: device.id }}
+                              className="font-medium hover:underline"
+                            >
+                              {device.name}
+                            </Link>
                             <div className="font-mono text-[11px] text-subtle-foreground">{device.id}</div>
                           </div>
                         </div>

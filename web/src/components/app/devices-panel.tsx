@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Cpu, Ellipsis, Plus } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { DeviceKindIcon } from '@/components/app/device-kind'
 import { FormError } from '@/components/app/form'
 import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
+import { RadioOption } from '@/components/app/radio-option'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -31,12 +32,11 @@ import {
 } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
 import { deviceKinds } from '@/lib/device-kinds'
-import { cn } from '@/lib/utils'
 
 export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehicle: Vehicle; manage: boolean }) {
   const connections = useQuery(vehicleDevicesQuery(org.id, vehicle.id))
-  const rotate = useRotateDeviceKey(org.id, vehicle.id)
-  const disconnect = useDisconnectDevice(org.id, vehicle.id)
+  const rotate = useRotateDeviceKey(org.id)
+  const disconnect = useDisconnectDevice(org.id)
   const [connecting, setConnecting] = useState(false)
   const [rotating, setRotating] = useState<Connection | null>(null)
   const [removing, setRemoving] = useState<Connection | null>(null)
@@ -90,7 +90,11 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
                     <DeviceKindIcon kind={c.device_kind} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <Link to="/$org/devices" params={{ org: org.slug }} className="font-medium hover:underline">
+                        <Link
+                          to="/$org/devices/$device"
+                          params={{ org: org.slug, device: c.device_id }}
+                          className="font-medium hover:underline"
+                        >
                           {c.device_name}
                         </Link>
                         {c.device_disabled_at && <Badge variant="outline">Disabled</Badge>}
@@ -145,7 +149,7 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
         action="Replace key"
         onConfirm={async () => {
           const name = rotating!.device_name
-          const result = await rotate.mutateAsync(rotating!.device_id)
+          const result = await rotate.mutateAsync({ vehicleID: vehicle.id, deviceID: rotating!.device_id })
           keyFor(name, result.api_key, 'New upload key')
         }}
       />
@@ -155,7 +159,7 @@ export function DevicesPanel({ org, vehicle, manage }: { org: Organization; vehi
         title={`Disconnect ${removing?.device_name}?`}
         description={`Its key for ${vehicle.name} stops working within 15 minutes. Data it already uploaded is kept.`}
         action="Disconnect"
-        onConfirm={() => disconnect.mutateAsync(removing!.device_id)}
+        onConfirm={() => disconnect.mutateAsync({ vehicleID: vehicle.id, deviceID: removing!.device_id })}
       />
       <KeyDialog issued={issued} onClose={() => setIssued(null)} />
     </Panel>
@@ -215,7 +219,7 @@ function ConnectForm({
   onConnected: (name: string, apiKey: string) => void
 }) {
   const devices = useQuery(devicesQuery(org.id))
-  const connect = useConnectDevice(org.id, vehicle.id)
+  const connect = useConnectDevice(org.id)
   const available = (devices.data ?? []).filter((d) => !connected.some((c) => c.device_id === d.id))
   const [picked, setPicked] = useState<string | null>(null)
   const choice = picked ?? available[0]?.id ?? null
@@ -227,7 +231,10 @@ function ConnectForm({
         event.preventDefault()
         const device = available.find((d) => d.id === choice)
         if (!device) return
-        connect.mutate(device.id, { onSuccess: (result) => onConnected(device.name, result.api_key) })
+        connect.mutate(
+          { vehicleID: vehicle.id, deviceID: device.id },
+          { onSuccess: (result) => onConnected(device.name, result.api_key) },
+        )
       }}
     >
       {devices.data && available.length === 0 ? (
@@ -246,7 +253,7 @@ function ConnectForm({
       ) : (
         <div role="radiogroup" className="divide-y overflow-hidden rounded-lg border">
           {available.map((d) => (
-            <Choice key={d.id} selected={choice === d.id} onSelect={() => setPicked(d.id)}>
+            <RadioOption key={d.id} selected={choice === d.id} onSelect={() => setPicked(d.id)}>
               <div className="flex items-center gap-2">
                 <span className="font-medium">{d.name}</span>
                 {d.disabled_at && <Badge variant="outline">Disabled</Badge>}
@@ -257,7 +264,7 @@ function ConnectForm({
                   ? 'not connected to any vehicle'
                   : `connected to ${d.connections.length} other ${d.connections.length === 1 ? 'vehicle' : 'vehicles'}`}
               </div>
-            </Choice>
+            </RadioOption>
           ))}
         </div>
       )}
@@ -271,29 +278,5 @@ function ConnectForm({
         </Button>
       </DialogFooter>
     </form>
-  )
-}
-
-function Choice({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: ReactNode }) {
-  return (
-    <div
-      role="radio"
-      aria-checked={selected}
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) {
-          e.preventDefault()
-          onSelect()
-        }
-      }}
-      className={cn(
-        'flex cursor-pointer gap-3 px-3 py-2.5 text-sm outline-none focus-visible:bg-panel-raised',
-        selected && 'bg-panel-raised',
-      )}
-    >
-      <span className={cn('mt-1 size-3.5 shrink-0 rounded-full border', selected && 'border-4 border-hud')} />
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
   )
 }

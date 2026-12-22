@@ -12,7 +12,6 @@ import {
   Gauge,
   LogOut,
   Plus,
-  Radio,
   Search,
   Settings,
   UserRound,
@@ -51,7 +50,7 @@ type VehicleRoute =
   | '/$org/$vehicle/sessions'
   | '/$org/$vehicle/signals'
   | '/$org/$vehicle/queries'
-type OrgRoute = '/$org/vehicles' | '/$org/devices' | '/$org/ingest' | '/$org/settings'
+type OrgRoute = '/$org/vehicles' | '/$org/devices' | '/$org/settings'
 type NavItem = { label: string; icon: LucideIcon } & (
   { scope: 'vehicle'; to: VehicleRoute } | { scope: 'org'; to: OrgRoute }
 )
@@ -77,7 +76,6 @@ const groups: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Vehicles', icon: Car, scope: 'org', to: '/$org/vehicles' },
       { label: 'Devices', icon: Cpu, scope: 'org', to: '/$org/devices' },
-      { label: 'Ingest', icon: Radio, scope: 'org', to: '/$org/ingest' },
       { label: 'Settings', icon: Settings, scope: 'org', to: '/$org/settings' },
     ],
   },

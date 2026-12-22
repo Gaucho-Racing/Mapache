@@ -63,10 +63,11 @@ type Activity struct {
 
 type streamKey struct{ vehicle, device, transport string }
 
-// ReadActivity returns every stream of the organization that was ever
-// active, with its counts over the range and per bucket. Streams idle for the
-// whole range still appear, with zeros and when they were last seen.
-func ReadActivity(ctx context.Context, conn driver.Conn, orgID string, rng Range) (*Activity, error) {
+// ReadActivity returns every stream of the organization, or of one device when
+// deviceID is set, that was ever active, with its counts over the range and per
+// bucket. Streams idle for the whole range still appear, with zeros and when
+// they were last seen.
+func ReadActivity(ctx context.Context, conn driver.Conn, orgID, deviceID string, rng Range) (*Activity, error) {
 	n := rng.buckets()
 	streams := map[streamKey]*StreamActivity{}
 	var order []streamKey
@@ -81,12 +82,17 @@ func ReadActivity(ctx context.Context, conn driver.Conn, orgID string, rng Range
 		return s
 	}
 
+	scope, scopeArgs := "org_id = ?", []any{orgID}
+	if deviceID != "" {
+		scope, scopeArgs = "org_id = ? AND device_id = ?", []any{orgID, deviceID}
+	}
+
 	rows, err := conn.Query(ctx, `
 		SELECT vehicle_id, device_id, transport, max(last_at)
 		FROM ingest_activity
-		WHERE org_id = ?
+		WHERE `+scope+`
 		GROUP BY vehicle_id, device_id, transport
-		ORDER BY max(last_at) DESC`, orgID)
+		ORDER BY max(last_at) DESC`, scopeArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("query streams: %w", err)
 	}
@@ -111,9 +117,9 @@ func ReadActivity(ctx context.Context, conn driver.Conn, orgID string, rng Range
 			intDiv(toUnixTimestamp(minute) - ?, ?) AS bucket,
 			sum(messages), sum(flagged), sum(refused), sum(accepted), sum(rejected), sum(bytes)
 		FROM ingest_activity
-		WHERE org_id = ? AND minute >= ? AND minute < ?
+		WHERE `+scope+` AND minute >= ? AND minute < ?
 		GROUP BY vehicle_id, device_id, transport, bucket`,
-		rng.From.Unix(), bucket, orgID, rng.From, rng.To)
+		append(append([]any{rng.From.Unix(), bucket}, scopeArgs...), rng.From, rng.To)...)
 	if err != nil {
 		return nil, fmt.Errorf("query activity: %w", err)
 	}

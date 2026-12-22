@@ -75,15 +75,17 @@ const REFRESH_MS = 15_000
 const base = (orgID: string) => `/ingest/orgs/${encodeURIComponent(orgID)}`
 
 export const ingestKeys = {
-  activity: (orgID: string, range: ActivityRange) => ['ingest', orgID, 'activity', range] as const,
+  activity: (orgID: string, range: ActivityRange, deviceID: string) =>
+    ['ingest', orgID, 'activity', range, deviceID] as const,
   problems: (orgID: string, range: ActivityRange, filter: ProblemFilter) =>
     ['ingest', orgID, 'problems', range, filter] as const,
 }
 
-export const activityQuery = (orgID: string, range: ActivityRange) =>
+export const deviceActivityQuery = (orgID: string, deviceID: string, range: ActivityRange) =>
   queryOptions({
-    queryKey: ingestKeys.activity(orgID, range),
-    queryFn: () => request<Activity>('GET', `${base(orgID)}/activity?range=${range}`),
+    queryKey: ingestKeys.activity(orgID, range, deviceID),
+    queryFn: () =>
+      request<Activity>('GET', `${base(orgID)}/activity?${new URLSearchParams({ range, device_id: deviceID })}`),
     refetchInterval: REFRESH_MS,
     placeholderData: keepPreviousData,
   })
@@ -99,3 +101,16 @@ export const problemsQuery = (orgID: string, range: ActivityRange, filter: Probl
     refetchInterval: REFRESH_MS,
     placeholderData: keepPreviousData,
   })
+
+const LIVE_MS = 2 * 60_000
+
+export function latestAt(streams: StreamActivity[]) {
+  return streams.reduce<string | null>(
+    (latest, s) => (s.last_at && (!latest || s.last_at > latest) ? s.last_at : latest),
+    null,
+  )
+}
+
+export function isLive(lastAt: string | null, now = Date.now()) {
+  return lastAt !== null && now - Date.parse(lastAt) < LIVE_MS
+}

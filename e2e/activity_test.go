@@ -233,6 +233,30 @@ func TestIngestProblemsFilterAndPage(t *testing.T) {
 	call(t, http.MethodGet, activityPath(o)+"?range=2h", nil, owner.Token).expect(t, http.StatusBadRequest)
 }
 
+func TestIngestActivityFiltersByDevice(t *testing.T) {
+	o, v, _, c, owner := connectedDevice(t)
+	other := createDevice(t, o, owner, "Pit logger")
+	otherKey := connect(t, o, v, other, owner)
+
+	uploadOK(t, c.APIKey, readings(3, "vdm.speed"))
+	uploadOK(t, otherKey.APIKey, readings(5, "vdm.speed"))
+
+	deadline := time.Now().Add(activityWait)
+	for len(readActivity(t, o, owner, "1h").Streams) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("both devices' streams did not appear within %s", activityWait)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+
+	var a activity
+	call(t, http.MethodGet, activityPath(o)+"?range=1h&device_id="+other.ID, nil, owner.Token).
+		expect(t, http.StatusOK).decode(t, &a)
+	if len(a.Streams) != 1 || a.Streams[0].DeviceID != other.ID || a.Streams[0].Accepted != 5 {
+		t.Errorf("streams for %s = %+v", other.ID, a.Streams)
+	}
+}
+
 func TestIngestActivityIsForMembersOnly(t *testing.T) {
 	o, _, _, c, owner := connectedDevice(t)
 	member := join(t, o, owner)

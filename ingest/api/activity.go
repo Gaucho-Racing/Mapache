@@ -23,7 +23,7 @@ func GetActivity(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "range must be 1h, 6h, 24h or 7d")
 		return
 	}
-	activity, err := service.ReadActivity(c.Request.Context(), database.CH, c.Param("org"), rng)
+	activity, err := service.ReadActivity(c.Request.Context(), database.CH, c.Param("org"), c.Query("device_id"), rng)
 	if err != nil {
 		slog.Error("read ingest activity", "org_id", c.Param("org"), "error", err)
 		fail(c, http.StatusServiceUnavailable, "could not read ingest activity; retry")
