@@ -155,7 +155,7 @@ function Endpoints({ keyID }: { keyID: string }) {
       <Detail
         label={
           <span className="inline-flex items-center gap-1.5">
-            Kafka <Badge variant="outline">Beta</Badge>
+            Kafka <Badge variant="beta">Beta</Badge>
           </span>
         }
       >
