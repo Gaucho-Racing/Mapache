@@ -1,0 +1,142 @@
+name: deploy-staging
+run-name: Open staging deploy PR for ${{ github.event.workflow_run.head_sha }}
+
+# build.yml only goes green once every service workflow has pushed its image
+# for the commit, so by the time this runs all five sha-<short> tags exist.
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-mapache-staging
+  cancel-in-progress: true
+
+env:
+  INFRA_REPO: Gaucho-Racing/infrastructure
+  KUSTOMIZATION: infra/kubernetes/gr-foundry/manifests/mapache-staging/kustomization.yaml
+  BRANCH: bot/bump-mapache-staging
+
+jobs:
+  infra-pr:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout Mapache
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Pull secrets
+        id: vault
+        uses: Gaucho-Racing/vault-pull-secrets@v1
+        with:
+          secrets: infrastructure.pr_token
+
+      - name: Checkout infrastructure
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.INFRA_REPO }}
+          token: ${{ fromJSON(steps.vault.outputs.secrets_json).PR_TOKEN }}
+          path: infra
+
+      - name: Resolve versions
+        id: versions
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          short="$(git rev-parse --short=7 "$HEAD_SHA")"
+          old="$(yq '.images[] | select(.name == "ghcr.io/gaucho-racing/mapache/core") | .newTag' "$KUSTOMIZATION")"
+          echo "new_tag=sha-$short" >> "$GITHUB_OUTPUT"
+          echo "old_tag=$old" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short" >> "$GITHUB_OUTPUT"
+          echo "old_sha=${old#sha-}" >> "$GITHUB_OUTPUT"
+
+      - name: Bump image tags
+        env:
+          NEW_TAG: ${{ steps.versions.outputs.new_tag }}
+        run: |
+          awk -v new="$NEW_TAG" '
+            $0 ~ "- name: ghcr.io/gaucho-racing/mapache/(auth|core|ingest|admin|web)$" { inmapache=1; print; next }
+            inmapache==1 && $1=="newTag:" { sub(/newTag:[[:space:]]*.*/, "newTag: " new); inmapache=0 }
+            { print }
+          ' "$KUSTOMIZATION" > "$KUSTOMIZATION.tmp" && mv "$KUSTOMIZATION.tmp" "$KUSTOMIZATION"
+          if git -C infra diff --quiet; then
+            echo "Staging is already at $NEW_TAG."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+          git -C infra diff
+
+      - name: Build PR body
+        if: env.SKIP != 'true'
+        env:
+          NEW_TAG: ${{ steps.versions.outputs.new_tag }}
+          OLD_TAG: ${{ steps.versions.outputs.old_tag }}
+          SHORT_SHA: ${{ steps.versions.outputs.short_sha }}
+          OLD_SHA: ${{ steps.versions.outputs.old_sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          MAPACHE_REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "Bumps the Mapache staging images to \`$NEW_TAG\` (\`$HEAD_SHA\`):"
+            echo
+            for service in auth core ingest admin web; do echo "- \`mapache/$service\` → \`$NEW_TAG\`"; done
+            echo
+            echo "## Changes since ${OLD_TAG}"
+            echo
+            if git rev-parse --verify --quiet "${OLD_SHA}^{commit}" >/dev/null; then
+              commits="$(git log --no-merges --format='- `%h` %s' "${OLD_SHA}..${HEAD_SHA}" | sed -E 's/ \(#[0-9]+\)$//')"
+              if [ -n "$commits" ]; then echo "$commits"; else echo "_No non-merge commits._"; fi
+              echo
+              echo "**[View all changes](https://github.com/${MAPACHE_REPO}/compare/${OLD_SHA}...${SHORT_SHA})**"
+            else
+              echo "_Previous commit ${OLD_SHA} not found in history._"
+            fi
+            echo
+            echo "_Opened automatically by the deploy-staging workflow._"
+          } > "$RUNNER_TEMP/pr-body.md"
+          cat "$RUNNER_TEMP/pr-body.md"
+
+      - name: Create pull request
+        if: env.SKIP != 'true'
+        working-directory: infra
+        env:
+          GH_TOKEN: ${{ fromJSON(steps.vault.outputs.secrets_json).PR_TOKEN }}
+          MAPACHE_GH_TOKEN: ${{ github.token }}
+          SHORT_SHA: ${{ steps.versions.outputs.short_sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          MAPACHE_REPO: ${{ github.repository }}
+        run: |
+          TITLE="chore(foundry): deploy mapache to staging (${SHORT_SHA})"
+          git config user.name "GR Admin"
+          git config user.email "team@gauchoracing.com"
+          git switch -C "$BRANCH"
+          git commit -am "$TITLE"
+          git push -f -u origin "$BRANCH"
+
+          PR="$(gh pr list --repo "$INFRA_REPO" --head "$BRANCH" --state open --json number -q '.[0].number')"
+          if [ -n "$PR" ]; then
+            echo "PR #$PR already open for $BRANCH; pushed the updated branch."
+            gh pr edit "$PR" --repo "$INFRA_REPO" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            gh pr create \
+              --repo "$INFRA_REPO" \
+              --base main \
+              --head "$BRANCH" \
+              --title "$TITLE" \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+            PR="$(gh pr list --repo "$INFRA_REPO" --head "$BRANCH" --state open --json number -q '.[0].number')"
+          fi
+
+          AUTHOR="$(GH_TOKEN="$MAPACHE_GH_TOKEN" gh api "repos/$MAPACHE_REPO/commits/$HEAD_SHA" --jq '.author.login // empty' 2>/dev/null || true)"
+          if [ -n "$AUTHOR" ]; then
+            gh pr edit "$PR" --repo "$INFRA_REPO" --add-reviewer "$AUTHOR" \
+              || echo "Could not request review from @$AUTHOR."
+          fi
+
+          gh pr merge "$PR" --repo "$INFRA_REPO" --auto --squash
