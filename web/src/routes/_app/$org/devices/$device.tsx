@@ -282,28 +282,32 @@ function DeviceDetails({ device }: { device: Device }) {
 
           {manage && (
             <Panel title="Manage" className="xl:col-span-5" bodyClassName="px-0 pb-0">
-              <div className="flex items-center gap-4 border-t px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{disabled ? 'Enable' : 'Disable'}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {disabled
-                      ? 'Its upload keys work again within 15 minutes.'
-                      : 'Stops all of its upload keys. Data it already uploaded is kept.'}
-                  </div>
-                </div>
+              <div className="divide-y border-t">
+                <Setting title="Rename" description="Change the name shown across the organization.">
+                  <Button variant="outline" size="sm" onClick={() => setRenaming(true)}>
+                    Rename
+                  </Button>
+                </Setting>
                 {disabled ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={setDisabled.isPending}
-                    onClick={() => setDisabled.mutate({ id: device.id, disabled: false })}
-                  >
-                    Enable
-                  </Button>
+                  <Setting title="Enable" description="Its upload keys work again within 15 minutes.">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={setDisabled.isPending}
+                      onClick={() => setDisabled.mutate({ id: device.id, disabled: false })}
+                    >
+                      Enable
+                    </Button>
+                  </Setting>
                 ) : (
-                  <Button variant="outline" size="sm" onClick={() => setDisabling(true)}>
-                    Disable
-                  </Button>
+                  <Setting
+                    title="Disable"
+                    description="Stops all of its upload keys. Data it already uploaded is kept."
+                  >
+                    <Button variant="destructive" size="sm" onClick={() => setDisabling(true)}>
+                      Disable
+                    </Button>
+                  </Setting>
                 )}
               </div>
               <FormError error={setDisabled.error} className="px-4 py-3" />
@@ -618,6 +622,18 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate text-right">{children}</dd>
+    </div>
+  )
+}
+
+function Setting({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-4 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{title}</div>
+        <div className="text-xs text-muted-foreground">{description}</div>
+      </div>
+      {children}
     </div>
   )
 }
