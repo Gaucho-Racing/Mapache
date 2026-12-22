@@ -47,6 +47,14 @@ func Verify() {
 		}
 		CacheTTL = ttl
 	}
+	if v := os.Getenv("INGEST_ACTIVITY_FLUSH_INTERVAL"); v != "" {
+		interval, err := time.ParseDuration(v)
+		if err != nil || interval <= 0 {
+			slog.Error("INGEST_ACTIVITY_FLUSH_INTERVAL must be a positive duration", "value", v)
+			os.Exit(1)
+		}
+		ActivityFlushInterval = interval
+	}
 	positiveInt("INGEST_MAX_CONCURRENT_UPLOADS", &MaxConcurrentUploads)
 
 	if MQTTURL == "" {

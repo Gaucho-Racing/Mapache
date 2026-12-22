@@ -82,13 +82,24 @@ const (
 )
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
-const ClickHouseSchemaVersion = 1
+const ClickHouseSchemaVersion = 2
 
 const (
 	MaxBodyBytes        = 64 << 20
 	MaxDecodedBytes     = 512 << 20
 	MaxSignalsPerUpload = 2_000_000
 	InsertBlockSize     = 100_000
+)
+
+// ActivityFlushInterval is how often each replica writes what the ingest page
+// shows, so it is also how far behind that page can be.
+var ActivityFlushInterval = 10 * time.Second
+
+const (
+	ProblemsPerKeyMinute = 20
+	MaxBufferedProblems  = 10_000
+	ErrorsPerProblem     = 10
+	MaxProblemsPerPage   = 200
 )
 
 var (

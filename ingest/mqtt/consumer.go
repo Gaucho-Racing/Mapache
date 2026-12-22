@@ -33,7 +33,8 @@ var limits = service.MessageLimits{
 
 type pending struct {
 	received
-	part *service.Part
+	part  *service.Part
+	event service.Event
 }
 
 // Consumer reads every device's signals topic through a shared subscription,
@@ -43,6 +44,7 @@ type pending struct {
 type Consumer struct {
 	resolver *service.Resolver
 	limiter  *service.Limiter
+	recorder *service.Recorder
 	cm       *autopaho.ConnectionManager
 	msgs     chan received
 	// conn counts lost connections. Acking a message from an earlier
@@ -56,7 +58,7 @@ type Consumer struct {
 	stopped chan struct{}
 }
 
-func Start(resolver *service.Resolver, limiter *service.Limiter) (*Consumer, error) {
+func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *service.Recorder) (*Consumer, error) {
 	server, err := url.Parse(config.MQTTURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse INGEST_MQTT_URL: %w", err)
@@ -68,6 +70,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter) (*Consumer, err
 	c := &Consumer{
 		resolver: resolver,
 		limiter:  limiter,
+		recorder: recorder,
 		msgs:     make(chan received, config.MQTTReceiveMaximum),
 		stopped:  make(chan struct{}),
 	}
@@ -178,11 +181,14 @@ func (c *Consumer) handle(ctx context.Context, m received) {
 	up, err := c.resolver.ResolveKeyIDWaiting(ctx, keyID)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			c.report(ctx, keyID, m.pub, &service.Report{Message: err.Error(), Errors: []service.RowError{}})
+			rep := &service.Report{Message: err.Error(), Errors: []service.RowError{}, Kind: service.ProblemCredential}
+			item.event = service.MessageEvent(up, service.TransportMQTT, m.pub.Payload, nil, rep)
+			c.report(ctx, keyID, m.pub, rep)
 		}
 		return
 	}
 	part, rep := c.limiter.Message(ctx, up, m.pub.Payload, config.MQTTMaxSignals, limits)
+	item.event = service.MessageEvent(up, service.TransportMQTT, m.pub.Payload, part, rep)
 	if part != nil {
 		item.part = part
 		c.signals += part.Batch.Len()
@@ -214,6 +220,7 @@ func (c *Consumer) flush(ctx context.Context) {
 	}
 	current := c.conn.Load()
 	for _, p := range c.pending {
+		c.recorder.Record(p.event)
 		if p.conn != current {
 			continue
 		}

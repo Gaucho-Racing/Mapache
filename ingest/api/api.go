@@ -17,13 +17,20 @@ import (
 var (
 	resolver *service.Resolver
 	limiter  *service.Limiter
+	recorder *service.Recorder
 	kafka    *kafkaingest.Consumer
 )
 
-func Init() (*service.Resolver, *service.Limiter) {
+func Init() (*service.Resolver, *service.Limiter, *service.Recorder) {
 	resolver = service.NewResolver(config.AuthServiceURL, config.CoreServiceURL, config.Issuer, config.CacheTTL)
 	limiter = service.NewLimiter(database.Valkey, config.MaxConcurrentUploads)
-	return resolver, limiter
+	recorder = service.StartRecorder(database.CH, service.RecorderLimits{
+		FlushInterval:     config.ActivityFlushInterval,
+		ProblemsPerMinute: config.ProblemsPerKeyMinute,
+		MaxProblems:       config.MaxBufferedProblems,
+		ErrorsPerProblem:  config.ErrorsPerProblem,
+	})
+	return resolver, limiter, recorder
 }
 
 // Run serves the API. kafkaConsumer is nil when Kafka ingest is off.
@@ -53,5 +60,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.POST("/ingest/signals", UploadSignals)
 	router.POST("/ingest/kafka/provision", ProvisionKafka)
+	router.GET("/ingest/orgs/:org/activity", GetActivity)
+	router.GET("/ingest/orgs/:org/problems", ListProblems)
 	router.POST("/internal/mqtt/auth", MQTTAuth)
 }

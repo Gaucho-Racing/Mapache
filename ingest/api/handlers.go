@@ -51,39 +51,56 @@ func UploadSignals(c *gin.Context) {
 	}
 	uploader, err := resolver.Resolve(c.Request.Context(), strings.TrimSpace(bearer))
 	if err != nil {
+		if uploader != nil {
+			recorder.Record(service.Event{Uploader: uploader, Transport: service.TransportHTTP, Refused: true,
+				Problem: &service.Problem{Kind: service.ProblemCredential, Message: err.Error()}})
+		}
 		failCredential(c, err)
 		return
 	}
 
+	ev := service.Event{Uploader: uploader, Transport: service.TransportHTTP}
+	refuse := func(status int, kind, message string) {
+		ev.Refused = true
+		ev.Problem = &service.Problem{Kind: kind, Message: message}
+		fail(c, status, message)
+	}
+	body := &countingReader{ReadCloser: c.Request.Body}
+	defer func() {
+		ev.Bytes = int(body.n)
+		recorder.Record(ev)
+	}()
+
 	release, err := limiter.Begin(c.Request.Context(), uploader)
 	if err != nil {
-		failLimit(c, err)
+		refuse(limitFailure(c, err))
 		return
 	}
 	defer release()
 
 	if mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type")); err != nil || mediaType != "application/json" {
-		fail(c, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		refuse(http.StatusUnsupportedMediaType, service.ProblemMalformed, "Content-Type must be application/json")
 		return
 	}
-	body, err := decompress(http.MaxBytesReader(c.Writer, c.Request.Body, config.MaxBodyBytes), c.GetHeader("Content-Encoding"))
+	decoded, err := decompress(http.MaxBytesReader(c.Writer, body, config.MaxBodyBytes), c.GetHeader("Content-Encoding"))
 	if errors.Is(err, errUnsupportedEncoding) {
-		fail(c, http.StatusUnsupportedMediaType, err.Error())
+		refuse(http.StatusUnsupportedMediaType, service.ProblemMalformed, err.Error())
 		return
 	}
 	if err != nil {
-		failDecode(c, err)
+		refuse(decodeFailure(err))
 		return
 	}
-	defer body.Close()
+	defer decoded.Close()
 
-	batch, result, err := service.Decode(&limitedReader{r: body, n: config.MaxDecodedBytes}, config.MaxSignalsPerUpload, time.Now())
+	batch, result, err := service.Decode(&limitedReader{r: decoded, n: config.MaxDecodedBytes}, config.MaxSignalsPerUpload, time.Now())
 	if err != nil {
-		failDecode(c, err)
+		refuse(decodeFailure(err))
 		return
 	}
 	if err := limiter.TakeSignals(c.Request.Context(), uploader, batch.Len()); err != nil {
-		failLimit(c, err)
+		ev.Rejected = batch.Len() + result.Rejected
+		refuse(limitFailure(c, err))
 		return
 	}
 
@@ -91,10 +108,27 @@ func UploadSignals(c *gin.Context) {
 	if err := service.Insert(c.Request.Context(), database.CH, uploader, result.UploadID, batch, config.InsertBlockSize); err != nil {
 		slog.Error("insert signals", "upload_id", result.UploadID, "vehicle_id", uploader.VehicleID, "error", err)
 		c.Header("Retry-After", "5")
-		fail(c, http.StatusServiceUnavailable, "could not store signals; retry the upload")
+		ev.Rejected = batch.Len() + result.Rejected
+		refuse(http.StatusServiceUnavailable, service.ProblemUnavailable, "could not store signals; retry the upload")
 		return
 	}
+	ev.Accepted, ev.Rejected = result.Accepted, result.Rejected
+	if result.Rejected > 0 {
+		ev.Problem = &service.Problem{Kind: service.ProblemInvalidSignals, UploadID: result.UploadID, Errors: result.Errors,
+			Message: strconv.Itoa(result.Rejected) + " of " + strconv.Itoa(result.Accepted+result.Rejected) + " signals were rejected"}
+	}
 	c.JSON(http.StatusOK, result)
+}
+
+type countingReader struct {
+	io.ReadCloser
+	n int64
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	r.n += int64(n)
+	return n, err
 }
 
 type kafkaTopics struct {
@@ -191,37 +225,35 @@ func failCredential(c *gin.Context, err error) {
 	}
 }
 
-func failLimit(c *gin.Context, err error) {
+// limitFailure sets Retry-After and says how to answer a refused upload.
+func limitFailure(c *gin.Context, err error) (status int, kind, message string) {
 	var limit *service.LimitError
 	switch {
 	case errors.As(err, &limit):
 		c.Header("Retry-After", strconv.Itoa(max(limit.RetryAfterSeconds(), 1)))
-		status := http.StatusTooManyRequests
 		if limit.Busy {
-			status = http.StatusServiceUnavailable
+			return http.StatusServiceUnavailable, service.ProblemUnavailable, limit.Message
 		}
-		fail(c, status, limit.Message)
+		return http.StatusTooManyRequests, service.ProblemRateLimited, limit.Message
 	case errors.Is(err, service.ErrSignalsOverBurst):
-		fail(c, http.StatusRequestEntityTooLarge, err.Error())
-	default:
-		slog.Error("rate limit", "error", err)
-		fail(c, http.StatusInternalServerError, "internal server error")
+		return http.StatusRequestEntityTooLarge, service.ProblemTooLarge, err.Error()
 	}
+	slog.Error("rate limit", "error", err)
+	return http.StatusInternalServerError, service.ProblemUnavailable, "internal server error"
 }
 
-func failDecode(c *gin.Context, err error) {
+func decodeFailure(err error) (status int, kind, message string) {
 	var bad *service.BadRequestError
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &bad):
-		fail(c, http.StatusBadRequest, bad.Message)
+		return http.StatusBadRequest, service.ProblemMalformed, bad.Message
 	case errors.As(err, &tooLarge), errors.Is(err, errDecodedTooLarge):
-		fail(c, http.StatusRequestEntityTooLarge, "the body is larger than ingest accepts; split it into smaller uploads")
+		return http.StatusRequestEntityTooLarge, service.ProblemTooLarge, "the body is larger than ingest accepts; split it into smaller uploads"
 	case errors.Is(err, service.ErrTooManySignals):
-		fail(c, http.StatusRequestEntityTooLarge, "an upload holds at most "+strconv.Itoa(config.MaxSignalsPerUpload)+" signals; split it into smaller uploads")
-	default:
-		fail(c, http.StatusBadRequest, "could not read the request body; check that it matches its Content-Encoding")
+		return http.StatusRequestEntityTooLarge, service.ProblemTooLarge, "an upload holds at most " + strconv.Itoa(config.MaxSignalsPerUpload) + " signals; split it into smaller uploads"
 	}
+	return http.StatusBadRequest, service.ProblemMalformed, "could not read the request body; check that it matches its Content-Encoding"
 }
 
 type mqttAuthRequest struct {

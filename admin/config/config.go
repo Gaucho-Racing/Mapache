@@ -44,7 +44,7 @@ var Issuer = os.Getenv("AUTH_ISSUER")
 const SchemaVersion = 6
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
-const ClickHouseSchemaVersion = 1
+const ClickHouseSchemaVersion = 2
 
 func IsProduction() bool {
 	return Env == "PROD"

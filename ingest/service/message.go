@@ -18,6 +18,7 @@ type Report struct {
 	Accepted     int        `json:"accepted"`
 	Rejected     int        `json:"rejected"`
 	Errors       []RowError `json:"errors"`
+	Kind         string     `json:"-"`
 }
 
 // MessageLimits names the registry limits one broker path charges.
@@ -32,13 +33,15 @@ type MessageLimits struct {
 func (l *Limiter) Message(ctx context.Context, up *Uploader, payload []byte, maxSignals int, limits MessageLimits) (*Part, *Report) {
 	batch, result, err := Decode(bytes.NewReader(payload), maxSignals, time.Now())
 	if err != nil {
-		return nil, &Report{Message: decodeMessage(err, maxSignals), Errors: []RowError{}}
+		message, kind := decodeMessage(err, maxSignals)
+		return nil, &Report{Message: message, Errors: []RowError{}, Kind: kind}
 	}
 	if err := l.TakeMessage(ctx, up, batch.Len(), limits); err != nil {
-		rep := &Report{Message: err.Error(), Rejected: batch.Len() + result.Rejected, Errors: []RowError{}}
+		rep := &Report{Message: err.Error(), Rejected: batch.Len() + result.Rejected, Errors: []RowError{}, Kind: ProblemTooLarge}
 		var limit *LimitError
 		if errors.As(err, &limit) {
 			rep.RetryAfterMs = limit.RetryAfter.Milliseconds()
+			rep.Kind = ProblemRateLimited
 		}
 		return nil, rep
 	}
@@ -48,20 +51,36 @@ func (l *Limiter) Message(ctx context.Context, up *Uploader, payload []byte, max
 		part = &Part{Uploader: up, UploadID: uploadID, Batch: batch}
 	}
 	if result.Rejected > 0 {
-		return part, &Report{UploadID: uploadID, Accepted: result.Accepted, Rejected: result.Rejected, Errors: result.Errors}
+		return part, &Report{UploadID: uploadID, Accepted: result.Accepted, Rejected: result.Rejected, Errors: result.Errors, Kind: ProblemInvalidSignals}
 	}
 	return part, nil
 }
 
-func decodeMessage(err error, maxSignals int) string {
+func decodeMessage(err error, maxSignals int) (message, kind string) {
 	var bad *BadRequestError
 	switch {
 	case errors.As(err, &bad):
-		return bad.Message
+		return bad.Message, ProblemMalformed
 	case errors.Is(err, ErrTooManySignals):
-		return "a message holds at most " + strconv.Itoa(maxSignals) + " signals; split it into smaller messages"
+		return "a message holds at most " + strconv.Itoa(maxSignals) + " signals; split it into smaller messages", ProblemTooLarge
 	}
-	return "could not read the message; it must be a JSON object"
+	return "could not read the message; it must be a JSON object", ProblemMalformed
+}
+
+// MessageEvent describes one broker message for the recorder, from what
+// Message or resolving its key returned.
+func MessageEvent(up *Uploader, transport string, payload []byte, part *Part, rep *Report) Event {
+	ev := Event{Uploader: up, Transport: transport, Bytes: len(payload)}
+	if part != nil {
+		ev.Accepted = part.Batch.Len()
+	}
+	if rep == nil {
+		return ev
+	}
+	ev.Rejected = rep.Rejected
+	ev.Refused = rep.Kind != ProblemInvalidSignals
+	ev.Problem = &Problem{Kind: rep.Kind, Message: rep.Message, UploadID: rep.UploadID, Errors: rep.Errors}
+	return ev
 }
 
 // ResolveKeyIDWaiting waits out core or auth being unavailable rather than

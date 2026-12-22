@@ -25,10 +25,12 @@ services:
       KAFKA_LISTENERS: EXTERNAL://0.0.0.0:9092,INTERNAL://0.0.0.0:9094,CONTROLLER://localhost:9093
       KAFKA_ADVERTISED_LISTENERS: EXTERNAL://localhost:19092,INTERNAL://kafka:9094
 
-  # A short cache so the suite sees revocations and limit changes quickly.
+  # A short cache and flush interval so the suite sees revocations, limit
+  # changes and ingest activity quickly.
   ingest:
     environment:
       INGEST_CACHE_TTL: 1s
+      INGEST_ACTIVITY_FLUSH_INTERVAL: 1s
 
   auth:
     ports: !reset []

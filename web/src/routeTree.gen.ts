@@ -22,6 +22,7 @@ import { Route as AuthWelcomeRouteImport } from './routes/_auth/welcome'
 import { Route as AppOrgIndexRouteImport } from './routes/_app/$org/index'
 import { Route as AppOrgVehicleRouteImport } from './routes/_app/$org/$vehicle'
 import { Route as AppOrgDevicesRouteImport } from './routes/_app/$org/devices'
+import { Route as AppOrgIngestRouteImport } from './routes/_app/$org/ingest'
 import { Route as AppOrgSettingsRouteImport } from './routes/_app/$org/settings'
 import { Route as AppOrgVehicleIndexRouteImport } from './routes/_app/$org/$vehicle/index'
 import { Route as AppOrgVehicleDashboardRouteImport } from './routes/_app/$org/$vehicle/dashboard'
@@ -95,6 +96,11 @@ const AppOrgDevicesRoute = AppOrgDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => AppOrgRoute,
 } as any)
+const AppOrgIngestRoute = AppOrgIngestRouteImport.update({
+  id: '/ingest',
+  path: '/ingest',
+  getParentRoute: () => AppOrgRoute,
+} as any)
 const AppOrgSettingsRoute = AppOrgSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof AuthWelcomeRoute
   '/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/$org/devices': typeof AppOrgDevicesRoute
+  '/$org/ingest': typeof AppOrgIngestRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org/': typeof AppOrgIndexRoute
   '/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/register': typeof AuthRegisterRoute
   '/welcome': typeof AuthWelcomeRoute
   '/$org/devices': typeof AppOrgDevicesRoute
+  '/$org/ingest': typeof AppOrgIngestRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org': typeof AppOrgIndexRoute
   '/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/_auth/welcome': typeof AuthWelcomeRoute
   '/_app/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/_app/$org/devices': typeof AppOrgDevicesRoute
+  '/_app/$org/ingest': typeof AppOrgIngestRoute
   '/_app/$org/settings': typeof AppOrgSettingsRoute
   '/_app/$org/': typeof AppOrgIndexRoute
   '/_app/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
@@ -221,6 +230,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/$org/$vehicle'
     | '/$org/devices'
+    | '/$org/ingest'
     | '/$org/settings'
     | '/$org/'
     | '/$org/$vehicle/dashboard'
@@ -241,6 +251,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/welcome'
     | '/$org/devices'
+    | '/$org/ingest'
     | '/$org/settings'
     | '/$org'
     | '/$org/$vehicle/dashboard'
@@ -265,6 +276,7 @@ export interface FileRouteTypes {
     | '/_auth/welcome'
     | '/_app/$org/$vehicle'
     | '/_app/$org/devices'
+    | '/_app/$org/ingest'
     | '/_app/$org/settings'
     | '/_app/$org/'
     | '/_app/$org/$vehicle/dashboard'
@@ -377,6 +389,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgDevicesRouteImport
       parentRoute: typeof AppOrgRoute
     }
+    '/_app/$org/ingest': {
+      id: '/_app/$org/ingest'
+      path: '/ingest'
+      fullPath: '/$org/ingest'
+      preLoaderRoute: typeof AppOrgIngestRouteImport
+      parentRoute: typeof AppOrgRoute
+    }
     '/_app/$org/settings': {
       id: '/_app/$org/settings'
       path: '/settings'
@@ -468,6 +487,7 @@ const AppOrgVehicleRouteWithChildren = AppOrgVehicleRoute._addFileChildren(
 interface AppOrgRouteChildren {
   AppOrgVehicleRoute: typeof AppOrgVehicleRouteWithChildren
   AppOrgDevicesRoute: typeof AppOrgDevicesRoute
+  AppOrgIngestRoute: typeof AppOrgIngestRoute
   AppOrgSettingsRoute: typeof AppOrgSettingsRoute
   AppOrgIndexRoute: typeof AppOrgIndexRoute
   AppOrgVehiclesVehicleRoute: typeof AppOrgVehiclesVehicleRoute
@@ -477,6 +497,7 @@ interface AppOrgRouteChildren {
 const AppOrgRouteChildren: AppOrgRouteChildren = {
   AppOrgVehicleRoute: AppOrgVehicleRouteWithChildren,
   AppOrgDevicesRoute: AppOrgDevicesRoute,
+  AppOrgIngestRoute: AppOrgIngestRoute,
   AppOrgSettingsRoute: AppOrgSettingsRoute,
   AppOrgIndexRoute: AppOrgIndexRoute,
   AppOrgVehiclesVehicleRoute: AppOrgVehiclesVehicleRoute,

@@ -180,31 +180,31 @@ func TestAdminClickHouseMigrations(t *testing.T) {
 	summary := func() string {
 		return string(call(t, http.MethodGet, "/admin/databases/clickhouse/migrations", nil, "").expect(t, http.StatusOK).Body)
 	}
-	if !strings.Contains(summary(), "Version 1 of 1") {
+	if !strings.Contains(summary(), "Version 2 of 2") {
 		t.Fatal("clickhouse migrations are not applied")
 	}
 	t.Cleanup(func() {
-		if !strings.Contains(summary(), "Version 1 of 1") {
-			run("up", 0)
+		if !strings.Contains(summary(), "Version 2 of 2") {
+			run("up", 1)
 		}
 	})
 
 	page := string(call(t, http.MethodGet, "/admin/databases/clickhouse/migrations/plan?action=down", nil, "").expect(t, http.StatusOK).Body)
-	if !strings.Contains(page, "against ClickHouse") || !strings.Contains(page, "DROP TABLE signal") {
+	if !strings.Contains(page, "against ClickHouse") || !strings.Contains(page, "DROP TABLE ingest_activity") {
 		t.Error("down plan does not preview the ClickHouse down SQL")
 	}
-	run("down", 0).expect(t, http.StatusConflict)
-	run("down", 1).expect(t, http.StatusOK)
-	if !strings.Contains(summary(), "Version 0 of 1") {
+	run("down", 1).expect(t, http.StatusConflict)
+	run("down", 2).expect(t, http.StatusOK)
+	if !strings.Contains(summary(), "Version 1 of 2") {
 		t.Fatal("clickhouse schema was not rolled back")
 	}
-	if page := string(call(t, http.MethodGet, "/admin/", nil, "").expect(t, http.StatusOK).Body); !strings.Contains(page, "The ClickHouse schema is at version 0") {
+	if page := string(call(t, http.MethodGet, "/admin/", nil, "").expect(t, http.StatusOK).Body); !strings.Contains(page, "The ClickHouse schema is at version 1") {
 		t.Error("admin does not warn that the ClickHouse schema is behind")
 	}
-	call(t, http.MethodGet, "/admin/databases/clickhouse/tables/signal", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/admin/databases/clickhouse/tables/ingest_activity", nil, "").expect(t, http.StatusNotFound)
 
-	run("up", 0).expect(t, http.StatusOK)
-	if !strings.Contains(summary(), "Version 1 of 1") {
+	run("up", 1).expect(t, http.StatusOK)
+	if !strings.Contains(summary(), "Version 2 of 2") {
 		t.Fatal("clickhouse schema was not reapplied")
 	}
 }
