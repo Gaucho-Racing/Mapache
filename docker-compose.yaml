@@ -114,6 +114,8 @@ services:
       ENV: DEV
       AUTH_ISSUER: https://mapache-development.racing
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      NOTIFY_TOKEN: ${NOTIFY_TOKEN:-}
+      NOTIFY_EMAIL_SENDER_ID: ${NOTIFY_EMAIL_SENDER_ID:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
