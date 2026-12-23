@@ -11,6 +11,7 @@ import (
 	"github.com/gaucho-racing/mapache/ingest/config"
 	"github.com/gaucho-racing/mapache/ingest/database"
 	"github.com/gaucho-racing/mapache/ingest/service"
+	"github.com/gaucho-racing/mapache/pkg/authtoken"
 	"github.com/gin-gonic/gin"
 )
 
@@ -98,7 +99,7 @@ func requireMember(c *gin.Context) bool {
 		return true
 	case errors.Is(err, service.ErrInvalidCredential):
 		fail(c, http.StatusUnauthorized, err.Error())
-	case errors.Is(err, service.ErrMembersOnly):
+	case errors.Is(err, service.ErrMembersOnly), errors.Is(err, authtoken.ErrEmailUnverified):
 		fail(c, http.StatusForbidden, err.Error())
 	case errors.Is(err, service.ErrNotMember):
 		fail(c, http.StatusNotFound, err.Error())

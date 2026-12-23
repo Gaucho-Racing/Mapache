@@ -9,6 +9,7 @@ func All() []any {
 		&AuthEvent{},
 		&Session{},
 		&RefreshToken{},
+		&EmailVerification{},
 		&APIKey{},
 		&User{},
 		&Organization{},

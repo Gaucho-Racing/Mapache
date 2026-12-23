@@ -47,12 +47,13 @@ type Session struct {
 func Login(email, password, ip, userAgent string) (*Session, error) {
 	email = strings.TrimSpace(email)
 	var row struct {
-		ID         string
-		Hash       string
-		DisabledAt *time.Time
+		ID              string
+		Hash            string
+		DisabledAt      *time.Time
+		EmailVerifiedAt *time.Time
 	}
 	err := database.DB.Raw(`
-		SELECT e.id, p.hash, e.disabled_at
+		SELECT e.id, p.hash, e.disabled_at, e.email_verified_at
 		FROM auth.password_credentials p
 		JOIN auth.entities e ON e.id = p.entity_id
 		WHERE e.email = ?`, email).Scan(&row).Error
@@ -92,7 +93,7 @@ func Login(email, password, ip, userAgent string) (*Session, error) {
 			return fmt.Errorf("create session: %w", err)
 		}
 		var err error
-		issued, err = issueTokens(tx, &session, model.EntityTypeUser)
+		issued, err = issueTokens(tx, &session, model.EntityTypeUser, row.EmailVerifiedAt != nil)
 		if err != nil {
 			return err
 		}
@@ -158,7 +159,7 @@ func Refresh(raw, ip, userAgent string) (*Session, error) {
 		if err := tx.Model(&session).Update("last_seen_at", time.Now()).Error; err != nil {
 			return fmt.Errorf("touch session %s: %w", session.ID, err)
 		}
-		issued, err := issueTokens(tx, &session, entity.Type)
+		issued, err := issueTokens(tx, &session, entity.Type, entity.EmailVerifiedAt != nil)
 		if err != nil {
 			return err
 		}
@@ -211,8 +212,8 @@ type issuedSession struct {
 
 // Refresh tokens are "<token id>.<secret>". Only a SHA-256 of the secret is
 // stored; it is 256 random bits, so a slow hash adds nothing.
-func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityType) (*issuedSession, error) {
-	access, jti, err := IssueAccessToken(session.EntityID, entityType, session.ID, "")
+func issueTokens(tx *gorm.DB, session *model.Session, entityType model.EntityType, emailVerified bool) (*issuedSession, error) {
+	access, jti, err := IssueAccessToken(session.EntityID, entityType, emailVerified, session.ID, "")
 	if err != nil {
 		return nil, err
 	}

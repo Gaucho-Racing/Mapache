@@ -12,6 +12,19 @@ export async function register(email: string, password: string) {
   await login(email, password)
 }
 
+export type VerificationSent = { email: string; expires_at: string; resend_after: string }
+
+export function sendEmailVerification() {
+  return request<VerificationSent>('POST', '/auth/email/verification')
+}
+
+// The current access token still says the email is unverified, so refresh to
+// get one that every service accepts.
+export async function confirmEmailVerification(code: string) {
+  await request('POST', '/auth/email/verification/confirm', { code })
+  await session.accessToken({ forceRefresh: true })
+}
+
 export async function logout() {
   const refreshToken = session.currentRefreshToken()
   session.clear()

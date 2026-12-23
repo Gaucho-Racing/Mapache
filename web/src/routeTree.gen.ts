@@ -18,6 +18,7 @@ import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAppRouteImport } from './routes/_app/app'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
+import { Route as AuthVerifyEmailRouteImport } from './routes/_auth/verify-email'
 import { Route as AuthWelcomeRouteImport } from './routes/_auth/welcome'
 import { Route as AppOrgIndexRouteImport } from './routes/_app/$org/index'
 import { Route as AppOrgVehicleRouteImport } from './routes/_app/$org/$vehicle'
@@ -74,6 +75,11 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
 const AuthRegisterRoute = AuthRegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthVerifyEmailRoute = AuthVerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthWelcomeRoute = AuthWelcomeRouteImport.update({
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppAppRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/verify-email': typeof AuthVerifyEmailRoute
   '/welcome': typeof AuthWelcomeRoute
   '/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/$org/settings': typeof AppOrgSettingsRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/app': typeof AppAppRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
+  '/verify-email': typeof AuthVerifyEmailRoute
   '/welcome': typeof AuthWelcomeRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org': typeof AppOrgIndexRoute
@@ -202,6 +210,7 @@ export interface FileRoutesById {
   '/_app/app': typeof AppAppRoute
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/register': typeof AuthRegisterRoute
+  '/_auth/verify-email': typeof AuthVerifyEmailRoute
   '/_auth/welcome': typeof AuthWelcomeRoute
   '/_app/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/_app/$org/settings': typeof AppOrgSettingsRoute
@@ -227,6 +236,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/register'
+    | '/verify-email'
     | '/welcome'
     | '/$org/$vehicle'
     | '/$org/settings'
@@ -249,6 +259,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/register'
+    | '/verify-email'
     | '/welcome'
     | '/$org/settings'
     | '/$org'
@@ -273,6 +284,7 @@ export interface FileRouteTypes {
     | '/_app/app'
     | '/_auth/login'
     | '/_auth/register'
+    | '/_auth/verify-email'
     | '/_auth/welcome'
     | '/_app/$org/$vehicle'
     | '/_app/$org/settings'
@@ -359,6 +371,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof AuthRegisterRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/verify-email': {
+      id: '/_auth/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof AuthVerifyEmailRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/welcome': {
@@ -524,12 +543,14 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 interface AuthRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
   AuthRegisterRoute: typeof AuthRegisterRoute
+  AuthVerifyEmailRoute: typeof AuthVerifyEmailRoute
   AuthWelcomeRoute: typeof AuthWelcomeRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
   AuthRegisterRoute: AuthRegisterRoute,
+  AuthVerifyEmailRoute: AuthVerifyEmailRoute,
   AuthWelcomeRoute: AuthWelcomeRoute,
 }
 

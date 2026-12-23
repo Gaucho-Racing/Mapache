@@ -87,6 +87,19 @@ export function clear() {
   if (current() || memory) write(null)
 }
 
+// The access token says whether the account's email is verified. Every
+// service but auth refuses tokens that say it is not.
+export function emailVerified() {
+  const token = current()?.accessToken
+  if (!token) return false
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return (JSON.parse(atob(payload)) as { email_verified?: boolean }).email_verified === true
+  } catch {
+    return false
+  }
+}
+
 export function currentRefreshToken() {
   return current()?.refreshToken ?? null
 }

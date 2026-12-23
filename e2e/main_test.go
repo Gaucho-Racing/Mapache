@@ -170,7 +170,19 @@ func newEmail() string {
 	return "e2e-" + hex.EncodeToString(b) + "@example.com"
 }
 
+// registerUser returns an account whose email is already verified. The code
+// only ever goes out by email, so tests that need one go through
+// registerUnverifiedUser and setVerificationCode instead.
 func registerUser(t *testing.T) entity {
+	t.Helper()
+	e := registerUnverifiedUser(t)
+	if _, err := db.Exec(`UPDATE auth.entities SET email_verified_at = now() WHERE id = $1`, e.ID); err != nil {
+		t.Fatalf("verify %s: %v", e.ID, err)
+	}
+	return e
+}
+
+func registerUnverifiedUser(t *testing.T) entity {
 	t.Helper()
 	var e entity
 	r := call(t, http.MethodPost, "/api/auth/register", map[string]string{"email": newEmail(), "password": testPassword}, "").

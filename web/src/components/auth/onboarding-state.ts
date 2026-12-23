@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-export const STEPS = ['profile', 'account', 'team'] as const
+export const STEPS = ['profile', 'account', 'verify', 'team'] as const
 export type Step = (typeof STEPS)[number]
 
 export type Draft = {

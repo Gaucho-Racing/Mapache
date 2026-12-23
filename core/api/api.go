@@ -107,6 +107,10 @@ func RequireAuth() gin.HandlerFunc {
 			return
 		}
 		claims, err := verifier.Verify(c.Request.Context(), token)
+		if errors.Is(err, authtoken.ErrEmailUnverified) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"message": err.Error(), "code": "email_unverified"})
+			return
+		}
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "invalid access token"})
 			return

@@ -15,6 +15,10 @@ type Claims struct {
 	SessionID  string           `json:"sid,omitempty"`
 	// APIKeyID is set on tokens exchanged from an API key.
 	APIKeyID string `json:"key,omitempty"`
+	// EmailVerified is only meaningful on user tokens. Verifiers refuse user
+	// tokens without it, so an account can do nothing until its email is
+	// confirmed except what auth itself allows.
+	EmailVerified bool `json:"email_verified,omitempty"`
 	jwt.RegisteredClaims
 }
 

@@ -154,6 +154,9 @@ func (r *Resolver) RequireMember(ctx context.Context, bearer, orgID string) erro
 		return ErrMembersOnly
 	}
 	claims, err := r.verifier.Verify(ctx, bearer)
+	if errors.Is(err, authtoken.ErrEmailUnverified) {
+		return err
+	}
 	if err != nil {
 		return ErrInvalidCredential
 	}

@@ -2,10 +2,12 @@ import * as session from '@/lib/session'
 
 export class ApiError extends Error {
   readonly status: number
+  readonly retryAfterSeconds: number | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfterSeconds: number | null = null) {
     super(message)
     this.status = status
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -31,7 +33,11 @@ async function unwrap<T>(response: Response): Promise<T> {
       data && typeof data === 'object' && 'message' in data && typeof data.message === 'string'
         ? data.message
         : `Request failed (${response.status})`
-    throw new ApiError(response.status, message)
+    const retryAfter =
+      data && typeof data === 'object' && 'retry_after_seconds' in data && typeof data.retry_after_seconds === 'number'
+        ? data.retry_after_seconds
+        : null
+    throw new ApiError(response.status, message, retryAfter)
   }
   return data as T
 }

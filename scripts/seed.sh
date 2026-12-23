@@ -42,6 +42,22 @@ expect() {
   [[ $status == "$1" ]] || fail "$2"
 }
 
+# token_claim TOKEN NAME prints one claim from an access token's payload.
+token_claim() {
+  python3 -c 'import base64, json, sys
+payload = sys.argv[1].split(".")[1]
+print(json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))).get(sys.argv[2]))' "$1" "$2"
+}
+
+# verify_email EMAIL marks a seeded account verified in the local Postgres,
+# since verification codes only go out by email.
+verify_email() {
+  docker compose exec -T postgres psql -U mapache -d mapache -qc \
+    "UPDATE auth.entities SET email_verified_at = now() WHERE email = '$1' AND email_verified_at IS NULL" >/dev/null ||
+    { status=000 response="could not reach the compose postgres"; fail "verify $1"; }
+  echo "verified $1"
+}
+
 # ensure_user EMAIL [FIRST LAST] registers the account if needed, saves its
 # profile when names are given, and leaves its token and entity ID in $token
 # and $entity_id.
@@ -60,6 +76,12 @@ ensure_user() {
   api POST /api/auth/login "$credentials"
   expect 200 "log in as $email (did its password change?)"
   token=$(query 'd["access_token"]')
+  if [[ $(token_claim "$token" email_verified) != True ]]; then
+    verify_email "$email"
+    api POST /api/auth/login "$credentials"
+    expect 200 "log in as $email after verifying"
+    token=$(query 'd["access_token"]')
+  fi
 
   if [[ -n $first ]]; then
     api PUT /api/core/users/@me "$(printf '{"first_name":"%s","last_name":"%s"}' "$first" "$last")" "$token"
