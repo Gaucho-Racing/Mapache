@@ -348,13 +348,11 @@ func SaveDashboardVersion(c *gin.Context) {
 }
 
 func PublishDashboard(c *gin.Context) {
-	var in struct {
-		TemplateID *string `json:"template_id"`
-	}
+	var in service.PublishInput
 	if c.Request.ContentLength != 0 && !bind(c, &in) {
 		return
 	}
-	template, created, err := service.PublishDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in.TemplateID)
+	template, created, err := service.PublishDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in)
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated

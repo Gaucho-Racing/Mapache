@@ -18,6 +18,7 @@ const maxDocBytes = 256 << 10
 var (
 	ErrDashboardArchived = errors.New("this dashboard is archived; unarchive it to make changes")
 	ErrStaleVersion      = errors.New("this dashboard has a newer version; reload it before saving")
+	ErrStaleTemplate     = errors.New("this template has a version you have not seen; confirm which version you are replacing")
 )
 
 // DashboardView is a dashboard with its current version. Doc is only filled
@@ -189,7 +190,15 @@ func SaveDashboardVersion(actor Actor, orgID, dashboardID string, in VersionInpu
 // PublishDashboard copies the current version of the caller's own dashboard
 // into a template: a new one, or a new version of templateID. The source then
 // records the template version it matches.
-func PublishDashboard(actor Actor, orgID, dashboardID string, templateID *string) (view *DashboardView, created bool, err error) {
+// PublishInput names the template to replace; without one, publishing makes a
+// new template. BaseVersion is the version being replaced, by default the one
+// the published dashboard was copied from.
+type PublishInput struct {
+	TemplateID  *string `json:"template_id"`
+	BaseVersion *int    `json:"base_version"`
+}
+
+func PublishDashboard(actor Actor, orgID, dashboardID string, in PublishInput) (view *DashboardView, created bool, err error) {
 	if err := actor.requireUser(); err != nil {
 		return nil, false, err
 	}
@@ -216,7 +225,7 @@ func PublishDashboard(actor Actor, orgID, dashboardID string, templateID *string
 		content := model.DashboardVersion{Doc: latest.Doc, DocSchema: latest.DocSchema, Message: latest.Message}
 
 		var published int
-		if templateID == nil {
+		if in.TemplateID == nil {
 			created = true
 			resultID = id.New(id.Dashboard)
 			template := model.Dashboard{
@@ -228,7 +237,7 @@ func PublishDashboard(actor Actor, orgID, dashboardID string, templateID *string
 			}
 			published = 1
 		} else {
-			template, err := manageableDashboard(tx, orgID, actor, access, *templateID, true)
+			template, err := manageableDashboard(tx, orgID, actor, access, *in.TemplateID, true)
 			if err != nil {
 				return err
 			}
@@ -241,6 +250,13 @@ func PublishDashboard(actor Actor, orgID, dashboardID string, templateID *string
 			current, err := currentVersion(tx, template.ID)
 			if err != nil {
 				return err
+			}
+			base := in.BaseVersion
+			if base == nil && is(source.ForkedFrom, template.ID) {
+				base = source.ForkedFromVersion
+			}
+			if base == nil || *base != current {
+				return ErrStaleTemplate
 			}
 			resultID, published = template.ID, current+1
 		}
