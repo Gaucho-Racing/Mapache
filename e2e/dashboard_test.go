@@ -339,3 +339,36 @@ func TestShareLinksPinAVersion(t *testing.T) {
 	call(t, http.MethodPost, create, map[string]any{"version": 9, "state": state}, owner.Token).expect(t, http.StatusBadRequest)
 	call(t, http.MethodPost, create, map[string]any{"version": 1}, owner.Token).expect(t, http.StatusBadRequest)
 }
+
+func TestPublishRefusesAVersionNotSeen(t *testing.T) {
+	first := newUser(t)
+	o := createOrg(t, first)
+	second := join(t, o, first, rolesOf(t, o, first)["Admin"].ID)
+
+	source := createDashboard(t, o, first, "Review")
+	var template, copied, published dashboard
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", nil, first.Token).expect(t, http.StatusCreated).decode(t, &template)
+	saveVersion(t, o, second, template.ID, 1, layout("Second")).expect(t, http.StatusCreated).decode(t, &copied)
+	saveVersion(t, o, first, source.ID, 1, layout("First")).expect(t, http.StatusOK)
+
+	publish := func(id string, body map[string]any, u user) response {
+		body["template_id"] = template.ID
+		return call(t, http.MethodPost, dashboardsPath(o)+"/"+id+"/publish", body, u.Token)
+	}
+	publish(source.ID, map[string]any{}, first).expect(t, http.StatusOK)
+	publish(copied.ID, map[string]any{}, second).expect(t, http.StatusConflict)
+	publish(copied.ID, map[string]any{"base_version": 1}, second).expect(t, http.StatusConflict)
+
+	call(t, http.MethodGet, dashboardsPath(o)+"/"+template.ID, nil, second.Token).expect(t, http.StatusOK).decode(t, &published)
+	if published.Version != 2 || docTitle(t, published) != "First" {
+		t.Errorf("template = version %d with %s, want the first admin's version 2", published.Version, published.Doc)
+	}
+	publish(copied.ID, map[string]any{"base_version": 2}, second).expect(t, http.StatusOK).decode(t, &published)
+	if published.Version != 3 || docTitle(t, published) != "Second" {
+		t.Errorf("template = version %d with %s, want version 3 after confirming", published.Version, published.Doc)
+	}
+
+	unrelated := createDashboard(t, o, second, "Unrelated")
+	publish(unrelated.ID, map[string]any{}, second).expect(t, http.StatusConflict)
+	publish(unrelated.ID, map[string]any{"base_version": 3}, second).expect(t, http.StatusOK)
+}
