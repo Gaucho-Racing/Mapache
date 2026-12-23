@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"log/slog"
 	"math/big"
+	"strings"
 	"time"
 
 	"github.com/gaucho-racing/mapache/auth/config"
@@ -216,7 +217,12 @@ func deliverVerificationCode(ctx context.Context, email, code string) error {
 		return nil
 	}
 	var html bytes.Buffer
-	if err := verificationEmail.Execute(&html, map[string]any{"Email": email, "Code": code, "Minutes": minutes}); err != nil {
+	if err := verificationEmail.Execute(&html, map[string]any{
+		"Email":   email,
+		"Code":    code,
+		"Minutes": minutes,
+		"LogoURL": strings.TrimSuffix(config.Issuer, "/") + "/mapache.png",
+	}); err != nil {
 		return fmt.Errorf("render verification email: %w", err)
 	}
 	return sendEmail(ctx, outboundEmail{
