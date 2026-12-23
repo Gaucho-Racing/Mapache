@@ -222,10 +222,10 @@ function UserMenu() {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel
-              className="font-mono text-xs font-normal text-muted-foreground"
+              className="text-center font-mono text-xs font-normal text-muted-foreground"
               title={`${buildInfo.commit}${buildInfo.builtAt ? ` · built ${new Date(buildInfo.builtAt).toLocaleString()}` : ''}`}
             >
-              {buildInfo.label}
+              <BuildLabel />
             </DropdownMenuLabel>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -233,4 +233,22 @@ function UserMenu() {
       </SidebarMenuItem>
     </SidebarMenu>
   )
+}
+
+function BuildLabel() {
+  switch (buildInfo.environment) {
+    case 'release':
+      return <>Mapache {buildInfo.version}</>
+    case 'staging':
+      return (
+        <>
+          Mapache Staging -{' '}
+          <a href={buildInfo.commitUrl} target="_blank" rel="noreferrer" className="text-hud hover:underline">
+            {buildInfo.commitShort}
+          </a>
+        </>
+      )
+    case 'development':
+      return <>Mapache Development</>
+  }
 }
