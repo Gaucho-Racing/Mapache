@@ -5,13 +5,14 @@ package permission
 type Permission string
 
 const (
-	OrgUpdate      Permission = "org.update"
-	OrgDelete      Permission = "org.delete"
-	RolesManage    Permission = "roles.manage"
-	MembersManage  Permission = "members.manage"
-	MembersInvite  Permission = "members.invite"
-	VehiclesManage Permission = "vehicles.manage"
-	DevicesManage  Permission = "devices.manage"
+	OrgUpdate       Permission = "org.update"
+	OrgDelete       Permission = "org.delete"
+	RolesManage     Permission = "roles.manage"
+	MembersManage   Permission = "members.manage"
+	MembersInvite   Permission = "members.invite"
+	VehiclesManage  Permission = "vehicles.manage"
+	DevicesManage   Permission = "devices.manage"
+	TemplatesManage Permission = "templates.manage"
 )
 
 type Definition struct {
@@ -28,6 +29,7 @@ var Catalog = []Definition{
 	{MembersInvite, "Invite members", "Invite people and revoke pending invites"},
 	{VehiclesManage, "Manage vehicles", "Add, edit and archive vehicles"},
 	{DevicesManage, "Manage devices", "Add and disable devices, connect them to vehicles and manage their upload keys"},
+	{TemplatesManage, "Manage templates", "Update, rename and archive dashboard templates published by anyone"},
 }
 
 func Valid(key string) bool {

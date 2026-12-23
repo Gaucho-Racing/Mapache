@@ -404,6 +404,81 @@ func TestDeviceConstraints(t *testing.T) {
 	}
 }
 
+func TestDashboardConstraints(t *testing.T) {
+	db := freshDatabase(t)
+	migrateUp(t, db)
+	ctx := context.Background()
+
+	userID := id.New(id.Entity)
+	orgID := id.New(id.Organization)
+	otherOrgID := id.New(id.Organization)
+	dashID := id.New(id.Dashboard)
+	otherDashID := id.New(id.Dashboard)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com')`, userID)
+	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'gaucho-racing', 'Gaucho Racing'), ($2, 'sandbox', 'Sandbox')`, orgID, otherOrgID)
+	mustExec(t, db, `INSERT INTO core.dashboards (id, org_id, scope, title, created_by) VALUES ($1, $2, 'template', 'Driver review', $3)`, dashID, orgID, userID)
+	mustExec(t, db, `INSERT INTO core.dashboards (id, org_id, scope, owner_id, title) VALUES ($1, $2, 'personal', $3, 'Mine')`, otherDashID, otherOrgID, userID)
+	mustExec(t, db, `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 1, '{}', 1)`, dashID)
+	mustExec(t, db, `INSERT INTO core.saved_views (id, org_id, owner_id, name, state) VALUES ($1, $2, $3, 'Usual', '{}')`, id.New(id.SavedView), orgID, userID)
+	mustExec(t, db, `INSERT INTO core.share_links (id, org_id, dashboard_id, dashboard_version, state) VALUES ($1, $2, $3, 1, '{}')`, id.New(id.ShareLink), orgID, dashID)
+
+	rejected := []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{"dashboard id must have the dashboard prefix", `INSERT INTO core.dashboards (id, org_id, scope, title) VALUES ($1, $2, 'template', 'X')`, []any{id.New(id.Vehicle), orgID}},
+		{"dashboard scope must be known", `INSERT INTO core.dashboards (id, org_id, scope, title) VALUES ($1, $2, 'org', 'X')`, []any{id.New(id.Dashboard), orgID}},
+		{"personal dashboards need an owner", `INSERT INTO core.dashboards (id, org_id, scope, title) VALUES ($1, $2, 'personal', 'X')`, []any{id.New(id.Dashboard), orgID}},
+		{"templates have no owner", `INSERT INTO core.dashboards (id, org_id, scope, owner_id, title) VALUES ($1, $2, 'template', $3, 'X')`, []any{id.New(id.Dashboard), orgID, userID}},
+		{"a fork names the version it copied", `INSERT INTO core.dashboards (id, org_id, scope, owner_id, title, forked_from) VALUES ($1, $2, 'personal', $3, 'X', $4)`, []any{id.New(id.Dashboard), orgID, userID, dashID}},
+		{"a fork copies an existing version", `INSERT INTO core.dashboards (id, org_id, scope, owner_id, title, forked_from, forked_from_version) VALUES ($1, $2, 'personal', $3, 'X', $4, 9)`, []any{id.New(id.Dashboard), orgID, userID, dashID}},
+		{"dashboard titles cannot be blank", `UPDATE core.dashboards SET title = '  ' WHERE id = $1`, []any{dashID}},
+		{"archived_by needs archived_at", `UPDATE core.dashboards SET archived_by = $1 WHERE id = $2`, []any{userID, dashID}},
+		{"a version number is used once per dashboard", `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 1, '{}', 1)`, []any{dashID}},
+		{"versions start at 1", `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 0, '{}', 1)`, []any{dashID}},
+		{"a dashboard document is an object", `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 2, '[]', 1)`, []any{dashID}},
+		{"saved view id must have the saved view prefix", `INSERT INTO core.saved_views (id, org_id, owner_id, name, state) VALUES ($1, $2, $3, 'X', '{}')`, []any{id.New(id.Dashboard), orgID, userID}},
+		{"saved view names are unique per owner, even without a dashboard", `INSERT INTO core.saved_views (id, org_id, owner_id, name, state) VALUES ($1, $2, $3, 'Usual', '{}')`, []any{id.New(id.SavedView), orgID, userID}},
+		{"a saved view cannot target another organization's dashboard", `INSERT INTO core.saved_views (id, org_id, dashboard_id, owner_id, name, state) VALUES ($1, $2, $3, $4, 'X', '{}')`, []any{id.New(id.SavedView), orgID, otherDashID, userID}},
+		{"share link id must have the share link prefix", `INSERT INTO core.share_links (id, org_id, dashboard_id, dashboard_version, state) VALUES ($1, $2, $3, 1, '{}')`, []any{id.New(id.Dashboard), orgID, dashID}},
+		{"a share link pins an existing version", `INSERT INTO core.share_links (id, org_id, dashboard_id, dashboard_version, state) VALUES ($1, $2, $3, 2, '{}')`, []any{id.New(id.ShareLink), orgID, dashID}},
+		{"a share link cannot cross organizations", `INSERT INTO core.share_links (id, org_id, dashboard_id, dashboard_version, state) VALUES ($1, $2, $3, 1, '{}')`, []any{id.New(id.ShareLink), otherOrgID, dashID}},
+	}
+	for _, tc := range rejected {
+		if _, err := db.ExecContext(ctx, tc.query, tc.args...); err == nil {
+			t.Errorf("%s: statement succeeded, want constraint violation", tc.name)
+		}
+	}
+
+	forkID := id.New(id.Dashboard)
+	mustExec(t, db, `INSERT INTO core.dashboards (id, org_id, scope, owner_id, title, forked_from, forked_from_version) VALUES ($1, $2, 'personal', $3, 'My review', $4, 1)`, forkID, orgID, userID, dashID)
+
+	mustExec(t, db, `DELETE FROM core.dashboards WHERE id = $1`, dashID)
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM core.dashboard_versions WHERE dashboard_id = $1) + (SELECT count(*) FROM core.share_links WHERE dashboard_id = $1)`, dashID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("deleting the dashboard left %d version(s) and share link(s), want cascade", n)
+	}
+	var forkedFrom sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT forked_from FROM core.dashboards WHERE id = $1`, forkID).Scan(&forkedFrom); err != nil {
+		t.Fatal(err)
+	}
+	if forkedFrom.Valid {
+		t.Errorf("fork still points at deleted template %q, want NULL", forkedFrom.String)
+	}
+
+	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, userID)
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM core.dashboards WHERE owner_id = $1) + (SELECT count(*) FROM core.saved_views WHERE owner_id = $1)`, userID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("deleting the owner left %d personal dashboard(s) and saved view(s), want cascade", n)
+	}
+}
+
 func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	t.Helper()
 	if _, err := db.ExecContext(context.Background(), query, args...); err != nil {

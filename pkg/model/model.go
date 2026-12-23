@@ -22,5 +22,9 @@ func All() []any {
 		&Device{},
 		&DeviceVehicle{},
 		&OrgRateLimit{},
+		&Dashboard{},
+		&DashboardVersion{},
+		&SavedView{},
+		&ShareLink{},
 	}
 }

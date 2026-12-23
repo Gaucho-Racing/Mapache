@@ -20,6 +20,9 @@ const (
 	Role         Prefix = "rol"
 	Vehicle      Prefix = "veh"
 	Upload       Prefix = "upl"
+	Dashboard    Prefix = "dsh"
+	SavedView    Prefix = "svw"
+	ShareLink    Prefix = "shl"
 )
 
 func New(p Prefix) string {
