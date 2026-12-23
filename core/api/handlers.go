@@ -371,3 +371,35 @@ func UnarchiveDashboard(c *gin.Context) {
 	dashboard, err := service.SetDashboardArchived(actor(c), c.Param("org"), c.Param("dashboard"), false)
 	respond(c, http.StatusOK, dashboard, err)
 }
+
+func ListSavedViews(c *gin.Context) {
+	views, err := service.ListSavedViews(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, views, err)
+}
+
+func CreateSavedView(c *gin.Context) {
+	var in service.SavedViewInput
+	if !bind(c, &in) {
+		return
+	}
+	view, err := service.CreateSavedView(actor(c), c.Param("org"), in)
+	respond(c, http.StatusCreated, view, err)
+}
+
+func DeleteSavedView(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.DeleteSavedView(actor(c), c.Param("org"), c.Param("view")))
+}
+
+func CreateShareLink(c *gin.Context) {
+	var in service.ShareLinkInput
+	if !bind(c, &in) {
+		return
+	}
+	link, err := service.CreateShareLink(actor(c), c.Param("org"), c.Param("dashboard"), in)
+	respond(c, http.StatusCreated, link, err)
+}
+
+func GetShareLink(c *gin.Context) {
+	link, err := service.GetShareLink(actor(c), c.Param("org"), c.Param("link"))
+	respond(c, http.StatusOK, link, err)
+}

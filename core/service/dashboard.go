@@ -50,6 +50,9 @@ type VersionInput struct {
 	DocSchema   int             `json:"doc_schema"`
 	Message     string          `json:"message"`
 	BaseVersion int             `json:"base_version"`
+	// ForkedFromVersion records that a copy caught up with a newer version of
+	// the template it came from.
+	ForkedFromVersion *int `json:"forked_from_version"`
 }
 
 // ListDashboards returns the organization's templates and the caller's own
@@ -176,6 +179,11 @@ func SaveDashboardVersion(actor Actor, orgID, dashboardID string, in VersionInpu
 		}
 		if in.BaseVersion != current {
 			return ErrStaleVersion
+		}
+		if in.ForkedFromVersion != nil {
+			if err := setForkedFromVersion(tx, d, *in.ForkedFromVersion); err != nil {
+				return err
+			}
 		}
 		return appendVersion(tx, d.ID, current+1, actor, version)
 	})
@@ -356,6 +364,20 @@ func appendVersion(tx *gorm.DB, dashboardID string, number int, actor Actor, ver
 		return fmt.Errorf("touch dashboard: %w", err)
 	}
 	return nil
+}
+
+func setForkedFromVersion(tx *gorm.DB, d *model.Dashboard, version int) error {
+	if d.ForkedFrom == nil {
+		return invalid("this dashboard was not copied from a template")
+	}
+	current, err := currentVersion(tx, *d.ForkedFrom)
+	if err != nil {
+		return err
+	}
+	if version < 1 || version > current {
+		return invalid("forked_from_version must be a version of the template")
+	}
+	return tx.Exec(`UPDATE core.dashboards SET forked_from_version = ? WHERE id = ?`, version, d.ID).Error
 }
 
 func currentVersion(tx *gorm.DB, dashboardID string) (int, error) {

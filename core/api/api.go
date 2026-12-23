@@ -102,6 +102,11 @@ func InitializeRoutes(router *gin.Engine) {
 	core.POST("/orgs/:org/dashboards/:dashboard/publish", PublishDashboard)
 	core.POST("/orgs/:org/dashboards/:dashboard/archive", ArchiveDashboard)
 	core.POST("/orgs/:org/dashboards/:dashboard/unarchive", UnarchiveDashboard)
+	core.POST("/orgs/:org/dashboards/:dashboard/share-links", CreateShareLink)
+	core.GET("/orgs/:org/share-links/:link", GetShareLink)
+	core.GET("/orgs/:org/saved-views", ListSavedViews)
+	core.POST("/orgs/:org/saved-views", CreateSavedView)
+	core.DELETE("/orgs/:org/saved-views/:view", DeleteSavedView)
 
 	core.GET("/orgs/:org/invites", ListInvites)
 	core.POST("/orgs/:org/invites", CreateInvite)
@@ -148,7 +153,7 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
 		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
-		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrDashboardArchived), errors.Is(err, service.ErrStaleVersion):
+		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrDashboardArchived), errors.Is(err, service.ErrStaleVersion), errors.Is(err, service.ErrSavedViewTaken):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrKafkaUnavailable):
 		slog.Error("kafka topics", "path", c.FullPath(), "error", err)

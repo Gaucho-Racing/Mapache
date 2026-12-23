@@ -241,3 +241,101 @@ func TestArchivedDashboardsRejectChanges(t *testing.T) {
 	call(t, http.MethodPost, dashboardsPath(o)+"/"+d.ID+"/unarchive", nil, owner.Token).expect(t, http.StatusOK)
 	saveVersion(t, o, owner, d.ID, 1, layout("Back")).expect(t, http.StatusOK)
 }
+
+func TestCopyCatchesUpWithItsTemplate(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	member := join(t, o, owner, rolesOf(t, o, owner)["Member"].ID)
+
+	source := createDashboard(t, o, owner, "Review")
+	var template, copied, caughtUp dashboard
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", nil, owner.Token).expect(t, http.StatusCreated).decode(t, &template)
+	saveVersion(t, o, member, template.ID, 1, layout("Mine")).expect(t, http.StatusCreated).decode(t, &copied)
+	saveVersion(t, o, owner, source.ID, 1, layout("Review v2")).expect(t, http.StatusOK)
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", map[string]string{"template_id": template.ID}, owner.Token).expect(t, http.StatusOK)
+
+	save := func(id string, base, from int) response {
+		return call(t, http.MethodPost, dashboardsPath(o)+"/"+id+"/versions",
+			map[string]any{"doc": layout("Review v2"), "doc_schema": 1, "base_version": base, "forked_from_version": from}, member.Token)
+	}
+	save(copied.ID, 1, 3).expect(t, http.StatusBadRequest)
+	save(copied.ID, 1, 2).expect(t, http.StatusOK).decode(t, &caughtUp)
+	if caughtUp.Version != 2 || caughtUp.ForkedFromVersion == nil || *caughtUp.ForkedFromVersion != 2 {
+		t.Errorf("copy = version %d from template version %v, want 2 from 2", caughtUp.Version, caughtUp.ForkedFromVersion)
+	}
+	own := createDashboard(t, o, member, "From scratch")
+	save(own.ID, 1, 1).expect(t, http.StatusBadRequest)
+}
+
+func TestSavedViews(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	teammate := join(t, o, owner, rolesOf(t, o, owner)["Admin"].ID)
+	outsider := newUser(t)
+	path := "/api/core/orgs/" + o.ID + "/saved-views"
+	d := createDashboard(t, o, owner, "Review")
+	state := map[string]any{"v": 1, "domain": "elapsed"}
+
+	type savedView struct {
+		ID          string         `json:"id"`
+		DashboardID *string        `json:"dashboard_id"`
+		Name        string         `json:"name"`
+		State       map[string]any `json:"state"`
+	}
+	var anywhere, scoped savedView
+	call(t, http.MethodPost, path, map[string]any{"name": " Laps 7 and 12 ", "state": state}, owner.Token).expect(t, http.StatusCreated).decode(t, &anywhere)
+	if !strings.HasPrefix(anywhere.ID, "svw_") || anywhere.Name != "Laps 7 and 12" || anywhere.DashboardID != nil || anywhere.State["domain"] != "elapsed" {
+		t.Errorf("saved view = %+v", anywhere)
+	}
+	call(t, http.MethodPost, path, map[string]any{"name": "Laps 7 and 12", "state": state}, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPost, path, map[string]any{"name": "Laps 7 and 12", "state": state, "dashboard_id": d.ID}, owner.Token).expect(t, http.StatusCreated).decode(t, &scoped)
+	if !is(scoped.DashboardID, d.ID) {
+		t.Errorf("scoped view = %+v, want it on %s", scoped, d.ID)
+	}
+	call(t, http.MethodPost, path, map[string]any{"name": "x", "state": state, "dashboard_id": d.ID}, teammate.Token).expect(t, http.StatusNotFound)
+	for _, body := range []map[string]any{{"name": "x"}, {"name": "x", "state": []any{}}, {"name": " ", "state": state}, {"name": "x", "state": map[string]any{"pad": strings.Repeat("a", 65<<10)}}} {
+		call(t, http.MethodPost, path, body, owner.Token).expect(t, http.StatusBadRequest)
+	}
+
+	var mine, theirs []savedView
+	call(t, http.MethodGet, path, nil, owner.Token).expect(t, http.StatusOK).decode(t, &mine)
+	call(t, http.MethodGet, path, nil, teammate.Token).expect(t, http.StatusOK).decode(t, &theirs)
+	if len(mine) != 2 || len(theirs) != 0 {
+		t.Errorf("owner sees %d views and a teammate %d, want 2 and 0", len(mine), len(theirs))
+	}
+	call(t, http.MethodGet, path, nil, outsider.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodDelete, path+"/"+anywhere.ID, nil, teammate.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodDelete, path+"/"+anywhere.ID, nil, owner.Token).expect(t, http.StatusNoContent)
+	call(t, http.MethodDelete, path+"/"+anywhere.ID, nil, owner.Token).expect(t, http.StatusNotFound)
+}
+
+func TestShareLinksPinAVersion(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	member := join(t, o, owner, rolesOf(t, o, owner)["Member"].ID)
+	outsider := newUser(t)
+	d := createDashboard(t, o, owner, "Review")
+	create := dashboardsPath(o) + "/" + d.ID + "/share-links"
+	state := map[string]any{"v": 1}
+
+	type shareLink struct {
+		dashboard
+		DashboardID      string         `json:"dashboard_id"`
+		DashboardVersion int            `json:"dashboard_version"`
+		State            map[string]any `json:"state"`
+	}
+	var link, opened shareLink
+	call(t, http.MethodPost, create, map[string]any{"version": 1, "state": state}, owner.Token).expect(t, http.StatusCreated).decode(t, &link)
+	saveVersion(t, o, owner, d.ID, 1, layout("Changed since")).expect(t, http.StatusOK)
+
+	path := "/api/core/orgs/" + o.ID + "/share-links/" + link.ID
+	call(t, http.MethodGet, path, nil, member.Token).expect(t, http.StatusOK).decode(t, &opened)
+	if !strings.HasPrefix(link.ID, "shl_") || opened.DashboardID != d.ID || opened.DashboardVersion != 1 || opened.Title != "Review" || docTitle(t, opened.dashboard) != "Review" || opened.State["v"] != 1.0 {
+		t.Errorf("opened link = %+v with doc %s, want version 1 as it was", opened, opened.Doc)
+	}
+	call(t, http.MethodGet, dashboardsPath(o)+"/"+d.ID, nil, member.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, path, nil, outsider.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodPost, create, map[string]any{"version": 1, "state": state}, member.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodPost, create, map[string]any{"version": 9, "state": state}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPost, create, map[string]any{"version": 1}, owner.Token).expect(t, http.StatusBadRequest)
+}
