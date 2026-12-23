@@ -216,15 +216,41 @@ func claimsOf(t *testing.T, token string) map[string]any {
 }
 
 // assertNoSecrets guards against password hashes or stored refresh token
-// hashes ever being serialized into an auth response.
+// hashes ever being serialized into an auth response. Only field names are
+// checked for "hash", since random token values can contain it.
 func assertNoSecrets(t *testing.T, r response) {
 	t.Helper()
-	body := strings.ToLower(string(r.Body))
-	for _, leak := range []string{"hash", "$argon2"} {
-		if strings.Contains(body, leak) {
-			t.Fatalf("response leaks %q: %s", leak, r.Body)
+	if strings.Contains(string(r.Body), "$argon2") {
+		t.Fatalf("response leaks a password hash: %s", r.Body)
+	}
+	var body any
+	if err := json.Unmarshal(r.Body, &body); err != nil {
+		t.Fatalf("response is not JSON: %v: %s", err, r.Body)
+	}
+	if key := hashField(body); key != "" {
+		t.Fatalf("response leaks field %q: %s", key, r.Body)
+	}
+}
+
+func hashField(v any) string {
+	switch v := v.(type) {
+	case map[string]any:
+		for key, value := range v {
+			if strings.Contains(strings.ToLower(key), "hash") {
+				return key
+			}
+			if found := hashField(value); found != "" {
+				return found
+			}
+		}
+	case []any:
+		for _, value := range v {
+			if found := hashField(value); found != "" {
+				return found
+			}
 		}
 	}
+	return ""
 }
 
 func revokedReason(t *testing.T, sessionID string) string {
