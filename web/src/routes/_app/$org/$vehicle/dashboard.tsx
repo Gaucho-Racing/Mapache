@@ -1,41 +1,40 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Check, ChevronDown } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/app/page-header'
-import { Heatmap } from '@/components/charts/heatmap'
-import { LineChart } from '@/components/charts/line-chart'
 import { formatClock } from '@/components/charts/scale'
-import {
-  SESSION_ELAPSED_SECONDS,
-  brake,
-  cellSegments,
-  cellTemps,
-  cellsPerSegment,
-  faults,
-  gTrace,
-  lapTable,
-  lastSeconds,
-  live,
-  maxCellTemp,
-  power,
-  sectors,
-  sessions,
-  speed,
-  throttle,
-  time,
-} from '@/components/dashboard/mock-data'
-import { SessionStatus, StatusIcon, StatusLabel } from '@/components/dashboard/status'
-import { TrackMap } from '@/components/dashboard/track-map'
-import { PedalBar, Readout, SegmentMeter, ShiftLights, TractionCircle } from '@/components/hud/instruments'
+import { SESSION_ELAPSED_SECONDS, live } from '@/components/dashboard/mock-data'
 import { Panel } from '@/components/hud/panel'
-import { Stat, StatGrid } from '@/components/hud/stat'
-import { TimingBar, TimingValue } from '@/components/hud/timing'
+import { TimingValue } from '@/components/hud/timing'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { DOC_SCHEMA, parseDocument, type DashboardDocument } from '@/dashboard/doc'
+import { DashboardGrid, DashboardRuntime } from '@/dashboard/host'
+import { mockSession, mockSource } from '@/dashboard/mock-source'
+import { ViewStore } from '@/dashboard/store'
+import { extent, initialState } from '@/dashboard/view'
+import { defaultDocument, registry } from '@/dashboard/widgets/registry'
+import { useOrg } from '@/hooks/use-org'
+import { useCurrentVehicle } from '@/hooks/use-vehicle'
+import { errorMessage } from '@/lib/api'
+import { dashboardQuery, dashboardsQuery, useCreateDashboard, type Dashboard, type DashboardWithDoc } from '@/lib/core'
+
+const BUILT_IN = 'built-in'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/dashboard')({
-  component: Dashboard,
+  validateSearch: (search: Record<string, unknown>): { dashboard?: string } => ({
+    dashboard: typeof search.dashboard === 'string' ? search.dashboard : undefined,
+  }),
+  component: DashboardPage,
 })
 
 const ranges = [
@@ -44,11 +43,62 @@ const ranges = [
   { label: 'Whole session', seconds: SESSION_ELAPSED_SECONDS },
 ]
 
-function Dashboard() {
+function createStore(seconds: number) {
+  const store = new ViewStore(initialState([mockSession], Date.now() * 1000))
+  showLast(store, seconds)
+  return store
+}
+
+function showLast(store: ViewStore, seconds: number) {
+  const [, end] = extent(store.getState(), Date.now() * 1000)
+  store.dispatch({ type: 'setView', view: [end - seconds * 1_000_000, end] })
+}
+
+type Loaded = { document: DashboardDocument } | { error: string } | { loading: true }
+
+function load(chosen: string | undefined, saved: DashboardWithDoc | undefined, error: Error | null): Loaded {
+  if (chosen === BUILT_IN) return { document: defaultDocument }
+  if (error) return { error: errorMessage(error) }
+  if (!saved) return { loading: true }
+  try {
+    return { document: parseDocument(saved.doc, saved.doc_schema) }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+function DashboardPage() {
+  const org = useOrg()
+  const vehicle = useCurrentVehicle()
+  const search = Route.useSearch()
+  const navigate = useNavigate()
   const [range, setRange] = useState(ranges[0])
-  const [hover, setHover] = useState<number | null>(null)
-  const x = lastSeconds(time, range.seconds)
-  const currentSpeed = speed[speed.length - 1]
+  const [store] = useState(() => createStore(ranges[0].seconds))
+  useEffect(() => () => store.dispose(), [store])
+
+  const list = useQuery(dashboardsQuery(org.id))
+  const dashboards = (list.data ?? []).filter((d) => !d.archived_at)
+  const chosen =
+    search.dashboard ??
+    (list.isPending ? undefined : (dashboards.find((d) => d.scope === 'personal')?.id ?? dashboards[0]?.id ?? BUILT_IN))
+  const saved = useQuery({
+    ...dashboardQuery(org.id, chosen ?? ''),
+    enabled: chosen !== undefined && chosen !== BUILT_IN,
+  })
+
+  const loaded = load(chosen, saved.data, saved.error)
+
+  const create = useCreateDashboard(org.id)
+  const saveBuiltIn = () =>
+    create.mutate(
+      { title: 'Vehicle dashboard', doc: defaultDocument, doc_schema: DOC_SCHEMA },
+      {
+        onSuccess: (d) => navigate({ to: '.', search: { dashboard: d.id } }),
+        onError: (error) => toast.error('Could not save the dashboard', { description: errorMessage(error) }),
+      },
+    )
+
+  const title = chosen === BUILT_IN ? 'Built-in' : (dashboards.find((d) => d.id === chosen)?.title ?? saved.data?.title)
 
   return (
     <>
@@ -56,6 +106,7 @@ function Dashboard() {
 
       <div className="space-y-4 p-4 md:p-6">
         <div className="flex flex-wrap items-center gap-2">
+          <DashboardPicker dashboards={dashboards} chosen={chosen} title={title} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">
@@ -65,7 +116,13 @@ function Dashboard() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
               {ranges.map((r) => (
-                <DropdownMenuItem key={r.label} onSelect={() => setRange(r)}>
+                <DropdownMenuItem
+                  key={r.label}
+                  onSelect={() => {
+                    setRange(r)
+                    showLast(store, r.seconds)
+                  }}
+                >
                   <span className="flex-1">{r.label}</span>
                   {r === range && <Check className="stroke-3" />}
                 </DropdownMenuItem>
@@ -76,252 +133,72 @@ function Dashboard() {
             {live.session}
             <ChevronDown className="text-muted-foreground" />
           </Button>
+          {chosen === BUILT_IN && (
+            <Button size="sm" className="ml-auto" disabled={create.isPending} onClick={saveBuiltIn}>
+              Save as my dashboard
+            </Button>
+          )}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel title="Driver cluster" channel="VDM · 50 Hz" className="xl:col-span-5">
-            <div className="flex h-full flex-col gap-5">
-              <ShiftLights rpm={live.rpm} max={live.maxRpm} />
-              <div className="flex flex-1 gap-5">
-                <div className="flex flex-1 flex-col justify-between gap-5">
-                  <div className="flex items-end justify-between gap-4">
-                    <Readout label="Speed" value={currentSpeed.toFixed(1)} unit="mph" size="xl" />
-                    <div className="flex size-20 shrink-0 flex-col items-center justify-center rounded-lg border bg-panel-raised">
-                      <span className="font-display text-5xl leading-none font-bold">{live.gear}</span>
-                      <span className="mt-1 text-[11px] text-muted-foreground">Gear</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="size-28 shrink-0">
-                      <TractionCircle points={gTrace} />
-                    </div>
-                    <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3">
-                      <Readout label="Lat g" value={gTrace[gTrace.length - 1].lat.toFixed(2)} size="sm" />
-                      <Readout label="Long g" value={gTrace[gTrace.length - 1].long.toFixed(2)} size="sm" />
-                      <Readout label="Steer" value="14" unit="deg" size="sm" />
-                      <Readout label="Yaw" value="18.2" unit="deg/s" size="sm" />
-                    </div>
-                  </div>
-                  <StatGrid className="grid-cols-3">
-                    <Stat label="Motor" value={live.rpm.toLocaleString()} unit="rpm" />
-                    <Stat label="Motor temp" value={live.motorTemp.toFixed(1)} unit="°C" />
-                    <Stat label="Inverter" value={live.inverterTemp.toFixed(1)} unit="°C" />
-                  </StatGrid>
-                </div>
-                <div className="flex gap-3">
-                  <PedalBar label="Thr" value={throttle[throttle.length - 1]} color="var(--series-1)" />
-                  <PedalBar label="Brk" value={brake[brake.length - 1]} color="var(--series-2)" />
-                </div>
-              </div>
-            </div>
+        {'document' in loaded ? (
+          <DashboardRuntime store={store} source={mockSource}>
+            <DashboardGrid document={loaded.document} registry={registry} vehicleID={vehicle.id} />
+          </DashboardRuntime>
+        ) : 'error' in loaded ? (
+          <Panel title="This dashboard cannot be opened">
+            <p className="text-sm text-muted-foreground">{loaded.error}</p>
           </Panel>
-
-          <Panel title="Track" channel="GPS · 10 Hz" meta={`Lap ${live.lap}`} className="xl:col-span-4">
-            <div className="flex h-full flex-col gap-3">
-              <div className="min-h-44 flex-1">
-                <TrackMap progress={0.52} sectors={sectors.map((s) => s.timing)} />
-              </div>
-              <StatGrid className="grid-cols-3">
-                {sectors.map((s) => (
-                  <div key={s.label} className="space-y-1.5 bg-panel px-3 py-2">
-                    <div className="text-xs text-muted-foreground">{s.label}</div>
-                    <TimingValue value={s.time} timing={s.timing} className="font-display text-lg font-semibold" />
-                    <TimingBar timing={s.timing} />
-                  </div>
-                ))}
-              </StatGrid>
-            </div>
-          </Panel>
-
-          <Panel title="Energy" channel="BCU · 10 Hz" className="xl:col-span-3">
-            <div className="flex h-full flex-col justify-between gap-5">
-              <div className="space-y-3">
-                <Readout label="State of charge" value={String(live.soc)} unit="%" />
-                <SegmentMeter value={live.soc} />
-                <div className="flex justify-between font-mono text-[10px] text-subtle-foreground">
-                  <span>0</span>
-                  <span>−12% this session</span>
-                  <span>100</span>
-                </div>
-              </div>
-              <StatGrid className="grid-cols-2">
-                <Stat label="Pack" value={live.packVoltage.toFixed(1)} unit="V" />
-                <Stat label="Current" value={live.packCurrent.toFixed(1)} unit="A" />
-                <Stat label="Drive" value={power.drive.toFixed(1)} unit="kW" />
-                <Stat label="Regen" value={power.regen.toFixed(1)} unit="kW" />
-                <Stat label="Peak" value={power.peak.toFixed(1)} unit="kW" />
-                <Stat label="Per lap" value={power.perLap.toFixed(2)} unit="kWh" />
-                <Stat label="Max cell" value={maxCellTemp.toFixed(1)} unit="°C" />
-                <Stat label="Est. laps" value="11" />
-              </StatGrid>
-            </div>
-          </Panel>
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel title="Telemetry" channel="Speed · pedals" meta={range.label} className="xl:col-span-8">
-            <div className="space-y-4">
-              <div>
-                <div className="mb-1 text-xs text-muted-foreground">Speed · mph</div>
-                <LineChart
-                  x={x}
-                  series={[
-                    {
-                      key: 'speed',
-                      label: 'Speed',
-                      color: 'var(--series-1)',
-                      values: lastSeconds(speed, range.seconds),
-                    },
-                  ]}
-                  domain={[0, 80]}
-                  unit="mph"
-                  decimals={1}
-                  height={190}
-                  showXAxis={false}
-                  hover={hover}
-                  onHover={setHover}
-                />
-              </div>
-              <div>
-                <div className="mb-1 text-xs text-muted-foreground">Pedal travel · %</div>
-                <LineChart
-                  x={x}
-                  series={[
-                    {
-                      key: 'throttle',
-                      label: 'Throttle',
-                      color: 'var(--series-1)',
-                      values: lastSeconds(throttle, range.seconds),
-                    },
-                    {
-                      key: 'brake',
-                      label: 'Brake',
-                      color: 'var(--series-2)',
-                      values: lastSeconds(brake, range.seconds),
-                    },
-                  ]}
-                  domain={[0, 100]}
-                  unit="%"
-                  height={150}
-                  hover={hover}
-                  onHover={setHover}
-                />
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title="Event log" meta={`${faults.length} events`} className="xl:col-span-4" bodyClassName="px-0 pb-0">
-            <ul className="divide-y border-t">
-              {faults.map((fault) => (
-                <li key={fault.message} className="flex gap-3 px-4 py-3">
-                  <StatusIcon severity={fault.severity} className="mt-0.5" />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <StatusLabel severity={fault.severity} />
-                      <span className="font-mono text-[11px] text-muted-foreground">{fault.source}</span>
-                      <span className="ml-auto font-mono text-xs text-subtle-foreground tabular-nums">
-                        T+{fault.at}
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{fault.message}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel
-            title="Cell temperatures"
-            channel="BCU · 1 Hz"
-            meta={`${cellSegments * cellsPerSegment} cells · max ${maxCellTemp.toFixed(1)} °C`}
-            className="xl:col-span-7"
-          >
-            <Heatmap
-              values={cellTemps}
-              rows={cellSegments}
-              columns={cellsPerSegment}
-              domain={[32, 42]}
-              rowLabel={(row) => `Seg ${row + 1}`}
-              cellLabel={(row, column) => `Cell ${row + 1}-${String(column + 1).padStart(2, '0')}`}
-              format={(v) => `${v.toFixed(1)} °C`}
-            />
-          </Panel>
-
-          <Panel title="Lap times" meta={`Best ${live.bestLap}`} className="xl:col-span-5" bodyClassName="px-0 pb-0">
-            <table className="w-full font-mono text-sm tabular-nums">
-              <thead>
-                <tr className="border-y bg-muted/40">
-                  {['Lap', 'Time', 'S1', 'S2', 'S3'].map((h) => (
-                    <th key={h} className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {lapTable.map((lap) => (
-                  <tr key={lap.lap} className="hover:bg-muted/50">
-                    <td className="px-4 py-2 text-muted-foreground">{lap.lap}</td>
-                    <td className="px-4 py-2">
-                      <TimingValue value={lap.time} timing={lap.timing} className="font-semibold" />
-                    </td>
-                    {lap.sectors.map(([value, timing], i) => (
-                      <td key={i} className="px-4 py-2">
-                        <TimingValue value={value} timing={timing} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="flex flex-wrap gap-4 border-t px-4 py-3">
-              <Legend className="bg-timing-best">Fastest</Legend>
-              <Legend className="bg-timing-personal">Personal best</Legend>
-              <Legend className="bg-timing-slower">Slower</Legend>
-            </div>
-          </Panel>
-        </div>
-
-        <Panel title="Recent sessions" meta={`${sessions.length} sessions`} bodyClassName="px-0 pb-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y bg-muted/40">
-                  {['Session', 'Driver', 'Laps', 'Duration', 'Best lap', 'Status', 'Date'].map((h, i) => (
-                    <th
-                      key={h}
-                      className={cn(
-                        'px-4 py-2 text-xs font-medium text-muted-foreground',
-                        i >= 2 && i <= 4 ? 'text-right' : 'text-left',
-                      )}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {sessions.map((s) => (
-                  <tr key={s.name} className="hover:bg-muted/50">
-                    <td className="px-4 py-2.5 font-medium whitespace-nowrap">{s.name}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{s.driver}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{s.laps}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{s.duration}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{s.best}</td>
-                    <td className="px-4 py-2.5">
-                      <SessionStatus status={s.status} />
-                    </td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{s.date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+        ) : null}
       </div>
     </>
+  )
+}
+
+function DashboardPicker({
+  dashboards,
+  chosen,
+  title,
+}: {
+  dashboards: Dashboard[]
+  chosen: string | undefined
+  title: string | undefined
+}) {
+  const yours = dashboards.filter((d) => d.scope === 'personal')
+  const templates = dashboards.filter((d) => d.scope === 'template')
+  const item = (id: string, label: string) => (
+    <DropdownMenuItem key={id} asChild>
+      <Link to="." search={{ dashboard: id }}>
+        <span className="flex-1 truncate">{label}</span>
+        {id === chosen && <Check className="stroke-3" />}
+      </Link>
+    </DropdownMenuItem>
+  )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="max-w-64">
+          <span className="truncate">{title ?? 'Dashboard'}</span>
+          <ChevronDown className="text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-60">
+        {yours.length > 0 && (
+          <>
+            <DropdownMenuLabel>Yours</DropdownMenuLabel>
+            {yours.map((d) => item(d.id, d.title))}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {templates.length > 0 && (
+          <>
+            <DropdownMenuLabel>Templates</DropdownMenuLabel>
+            {templates.map((d) => item(d.id, d.title))}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {item(BUILT_IN, 'Built-in')}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -352,14 +229,5 @@ function StripCell({ label, children }: { label: string; children: ReactNode }) 
       <span className="text-[11px] text-muted-foreground">{label}</span>
       <span className="font-mono text-sm font-semibold tabular-nums">{children}</span>
     </div>
-  )
-}
-
-function Legend({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn('h-0.5 w-3', className)} />
-      {children}
-    </span>
   )
 }

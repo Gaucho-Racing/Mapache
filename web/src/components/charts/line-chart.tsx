@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { formatClock, linear, niceTicks, useWidth } from './scale'
+import { CHART_PAD as PAD, formatClock, linear, niceTicks, useWidth } from './scale'
 
 export type LineSeries = { key: string; label: string; color: string; values: number[] }
 
@@ -18,8 +18,6 @@ type LineChartProps = {
   hover?: number | null
   onHover?: (index: number | null) => void
 }
-
-const PAD = { top: 10, right: 12, left: 40 }
 
 export function LineChart({
   x,

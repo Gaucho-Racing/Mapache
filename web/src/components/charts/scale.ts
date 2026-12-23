@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
+// Plot-area insets shared by LineChart and anything overlaid on it.
+export const CHART_PAD = { top: 10, right: 12, left: 40 }
+
 export function linear(domain: [number, number], range: [number, number]) {
   const [d0, d1] = domain
   const [r0, r1] = range

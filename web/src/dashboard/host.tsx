@@ -8,6 +8,7 @@ import type { AnyWidget, WatchKey, WidgetRegistry } from './widget'
 import type { ViewState } from './view'
 
 const ROW_HEIGHT = 64
+const GAP = 16
 
 type RuntimeProps = { store: ViewStore; source: QuerySource; children: ReactNode }
 
@@ -24,13 +25,15 @@ type GridProps = { document: DashboardDocument; registry: WidgetRegistry; vehicl
 export function DashboardGrid({ document, registry, vehicleID }: GridProps) {
   return (
     <div
-      className="grid grid-cols-1 gap-4 md:grid-cols-(--cols)"
-      style={{ '--cols': `repeat(${GRID_COLUMNS}, minmax(0, 1fr))`, gridAutoRows: ROW_HEIGHT } as CSSProperties}
+      className="grid grid-cols-1 xl:grid-cols-(--cols)"
+      style={
+        { '--cols': `repeat(${GRID_COLUMNS}, minmax(0, 1fr))`, gridAutoRows: ROW_HEIGHT, gap: GAP } as CSSProperties
+      }
     >
       {document.widgets.map((placement) => (
         <div
           key={placement.key}
-          className="row-(--span) min-w-0 md:col-(--col) md:row-(--row)"
+          className="row-(--span) min-w-0 xl:col-(--col) xl:row-(--row)"
           style={
             {
               '--col': `${placement.at.x + 1} / span ${placement.at.w}`,
@@ -85,7 +88,7 @@ function WidgetHost({
   useView((s) => pick(s, widget.watch), sameSlices)
   const view = store.getState()
   const [ref, width] = useWidth<HTMLDivElement>()
-  const size = { width, height: placement.at.h * ROW_HEIGHT }
+  const size = { width, height: placement.at.h * ROW_HEIGHT + (placement.at.h - 1) * GAP }
   const data = useQueryResults(vehicleID, width > 0 ? widget.data(view, placement.params, size) : [])
   const Widget = widget.Component
   return (
