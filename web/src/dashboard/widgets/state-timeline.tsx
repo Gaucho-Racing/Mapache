@@ -7,7 +7,7 @@ import { indexAt, indexByName, readingAt } from '../sample'
 import { useFrame } from '../store'
 import { PLOT, plotWidth, scaleX } from '../plot'
 import { TimeSurface } from '../time-surface'
-import { fromTime } from '../view'
+import { fromTime, spanEnd } from '../view'
 import { defineWidget, type WidgetProps } from '../widget'
 
 type Params = { title?: string; signals: string[] }
@@ -47,7 +47,9 @@ function StateTimeline({ view, params, data, size, emit }: WidgetProps<Params>) 
       const shift = fromTime(view, view.spans[row.span], 0)
       let k = indexAt(ts, a - shift)
       let state = k >= 0 ? value[k] : (row.before?.value ?? NaN)
-      let start = PLOT.left
+      const span = view.spans[row.span]
+      const right = Math.min(PLOT.left + plotWidth(width), x(spanEnd(span, Infinity) + shift))
+      let start = Math.max(PLOT.left, x(span.t0 + shift))
       const block = (until: number) => {
         if (!Number.isNaN(state) && until > start) {
           ctx.fillStyle = color(`seq-${2 + (Math.abs(Math.round(state)) % 5)}`)
@@ -60,7 +62,7 @@ function StateTimeline({ view, params, data, size, emit }: WidgetProps<Params>) 
         block(x(ts[k] + shift))
         state = value[k]
       }
-      block(PLOT.left + plotWidth(width))
+      block(right)
     })
     ctx.globalAlpha = 0.18
     ctx.fillStyle = color('hud')

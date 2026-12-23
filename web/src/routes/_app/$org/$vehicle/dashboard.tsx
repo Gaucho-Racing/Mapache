@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useBlocker, useNavigate, useRouter } from '@tanstack/react-router'
 import { MoreHorizontal, Pencil, Share2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Field } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
@@ -85,8 +85,7 @@ function DashboardPage() {
   const dashboardParam = Route.useSearch({ select: (s) => s.dashboard })
   const share = Route.useSearch({ select: (s) => s.share })
   const router = useRouter()
-  const [openedWith] = useState(() => (router.state.location.search as Search).view)
-  const [store] = useState(() => createStore(openedWith))
+  const [store] = useState(() => createStore((router.state.location.search as Search).view))
   useEffect(() => () => store.dispose(), [store])
 
   const list = useQuery(dashboardsQuery(org.id))
@@ -101,38 +100,20 @@ function DashboardPage() {
   const saved = useQuery({ ...dashboardQuery(org.id, chosen ?? ''), enabled: chosen !== undefined && !preset })
   const link = useQuery({ ...shareLinkQuery(org.id, share ?? ''), enabled: share !== undefined })
 
-  const linkState = link.data?.state
-  const restored = useRef(openedWith ? share : undefined)
+  // Names the dashboard that was picked by default, so a shared address opens
+  // the same one and a list that reorders cannot swap it mid-edit.
   useEffect(() => {
-    if (!share || !linkState || restored.current === share) return
-    restored.current = share
-    const state = parseViewState(linkState, nowMicros())
-    if (state) store.dispatch({ type: 'restore', state })
-    else toast.error('The linked view cannot be opened, showing the whole session')
-  }, [share, linkState, store])
+    if (share || dashboardParam || !chosen) return
+    void navigate({ to: '.', search: (prev) => ({ ...prev, dashboard: chosen }), replace: true, ignoreBlocker: true })
+  }, [share, dashboardParam, chosen, navigate])
 
-  // The address follows the view once it stops changing.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const stop = store.subscribe(() => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        const state = store.getState()
-        const view = isWholeSession(state, nowMicros()) ? undefined : state
-        void navigate({ to: '.', search: (prev) => ({ ...prev, view }), replace: true, resetScroll: false })
-      }, 400)
-    })
-    return () => {
-      clearTimeout(timer)
-      stop()
-    }
-  }, [store, navigate])
+  useViewInAddress(store, share, link.data?.state)
 
   const { opened, error } = useMemo((): { opened?: Opened; error?: string } => {
     if (preset) return { opened: { key: chosen!, title: preset.name, document: preset.document } }
     const source = share ? link : saved
-    if (source.error) return { error: errorMessage(source.error) }
-    if (!source.data) return {}
+    // A failed refresh keeps what is already open, and any edits to it.
+    if (!source.data) return source.error ? { error: errorMessage(source.error) } : {}
     try {
       const { title, doc, doc_schema } = source.data
       const document = parseDocument(doc, doc_schema)
@@ -164,6 +145,79 @@ function DashboardPage() {
       </div>
     </DashboardRuntime>
   )
+}
+
+// Keeps the address and the view the same in both directions: the address
+// follows the view once it stops changing, and Back, Forward or a link to
+// another view moves the store.
+function useViewInAddress(store: ViewStore, share: string | undefined, linkState: unknown) {
+  const router = useRouter()
+  const navigate = useNavigate()
+  const link = useRef({ share, linkState })
+  useEffect(() => {
+    link.current = { share, linkState }
+  })
+  // The view the address and the store last agreed on.
+  const agreed = useRef<string | undefined>(undefined)
+  const pinned = useRef<string | undefined>(undefined)
+
+  const follow = useCallback(
+    (state: unknown, fallback: string) => {
+      const parsed = parseViewState(state, nowMicros())
+      if (!parsed) toast.error(fallback)
+      store.dispatch(parsed ? { type: 'restore', state: parsed } : { type: 'reset' })
+    },
+    [store],
+  )
+
+  // Without a view in the address, a share link shows the view it was made with.
+  useEffect(() => {
+    if (!share || !linkState || pinned.current === share) return
+    pinned.current = share
+    if ((router.state.location.search as Search).view) return
+    follow(linkState, 'The linked view cannot be opened, showing the whole session')
+  }, [share, linkState, router, follow])
+
+  useEffect(() => {
+    agreed.current = JSON.stringify((router.state.location.search as Search).view)
+    return router.subscribe('onResolved', ({ toLocation, fromLocation }) => {
+      if (toLocation.pathname !== fromLocation?.pathname) return
+      const { view } = toLocation.search as Search
+      const text = JSON.stringify(view)
+      if (text === agreed.current) return
+      agreed.current = text
+      if (view) follow(view, 'That view cannot be opened, showing the whole session')
+      else if (link.current.share && link.current.linkState)
+        follow(link.current.linkState, 'The linked view cannot be opened, showing the whole session')
+      else store.dispatch({ type: 'reset' })
+    })
+  }, [router, store, follow])
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const write = () => {
+      // Never overrides a page change that is still loading.
+      if (router.state.status === 'pending') {
+        timer = setTimeout(write, 100)
+        return
+      }
+      const state = store.getState()
+      // On a share link an empty address means the link's own view.
+      const view = isWholeSession(state, nowMicros()) && !link.current.share ? undefined : state
+      const text = JSON.stringify(view)
+      if (text === agreed.current) return
+      agreed.current = text
+      void navigate({ to: '.', search: (prev) => ({ ...prev, view }), replace: true, resetScroll: false })
+    }
+    const stop = store.subscribe(() => {
+      clearTimeout(timer)
+      timer = setTimeout(write, 400)
+    })
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [store, navigate, router])
 }
 
 type Draft = { document: DashboardDocument; baseVersion: number }
@@ -211,7 +265,7 @@ function Workspace({
   const change = (next: DashboardDocument) => setDraft((d) => d && { ...d, document: next })
 
   const saveDraft = () => {
-    if (saved && !dirty) return setDraft(null)
+    if (personal && !dirty) return setDraft(null)
     const input = { doc: document, doc_schema: DOC_SCHEMA }
     const options = {
       onSuccess: (result: Dashboard) => {
@@ -262,7 +316,7 @@ function Workspace({
 
   const takeUpdate = useTakeTemplateUpdate(saved, newer)
 
-  useViewShortcuts(() => (draft ? !dirty && setDraft(null) : edit()))
+  useViewShortcuts(() => (draft ? !dirty && !saving && setDraft(null) : edit()))
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => {
       const [a, b] = [current.search as Search, next.search as Search]
@@ -291,8 +345,8 @@ function Workspace({
           )}
           {draft ? (
             <>
-              <AddWidgetMenu document={document} onAdd={change} />
-              <Button variant="outline" size="sm" onClick={() => setDialog('json')}>
+              <AddWidgetMenu document={document} disabled={saving} onAdd={change} />
+              <Button variant="outline" size="sm" disabled={saving} onClick={() => setDialog('json')}>
                 JSON
               </Button>
               <Button variant="outline" size="sm" disabled={saving} onClick={() => setDraft(null)}>
@@ -374,11 +428,14 @@ function Workspace({
           </p>
         </Panel>
       )}
-      <DashboardGrid
-        document={document}
-        onChange={draft ? change : undefined}
-        onSettings={(key) => setDialog({ settings: key })}
-      />
+      {/* A save sends the layout as it is now, so nothing may change until it lands. */}
+      <div inert={draft !== null && saving}>
+        <DashboardGrid
+          document={document}
+          onChange={draft ? change : undefined}
+          onSettings={(key) => setDialog({ settings: key })}
+        />
+      </div>
 
       {settings && (
         <SettingsDialog

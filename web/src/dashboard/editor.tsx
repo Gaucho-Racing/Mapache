@@ -26,9 +26,11 @@ const FIELD =
 
 export function AddWidgetMenu({
   document,
+  disabled,
   onAdd,
 }: {
   document: DashboardDocument
+  disabled: boolean
   onAdd: (d: DashboardDocument) => void
 }) {
   const { registry } = useRuntime()
@@ -48,7 +50,7 @@ export function AddWidgetMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" disabled={disabled}>
           <Plus />
           Add widget
         </Button>

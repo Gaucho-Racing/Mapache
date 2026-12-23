@@ -154,17 +154,23 @@ export function PublishDialog({
   const [target, setTarget] = useState(
     templates.some((t) => t.id === dashboard.forked_from) ? dashboard.forked_from! : '',
   )
+  const [confirmed, setConfirmed] = useState<string | null>(null)
+  const template = templates.find((t) => t.id === target)
+  // Based on an older version, or not on this template at all: publishing
+  // would drop changes this dashboard never had.
+  const seen = template?.id === dashboard.forked_from && template?.version === dashboard.forked_from_version
+  const replacing = template && !seen ? `${template.id}@${template.version}` : null
   return (
     <FormDialog
       title="Publish as a template"
       description="Everyone in the organization can open a template. Changing one makes a personal copy, so nobody edits it by accident."
       submit={target ? 'Update template' : 'Publish'}
-      pending={publish.isPending}
+      pending={publish.isPending || (replacing !== null && confirmed !== replacing)}
       error={publish.error}
       onClose={onClose}
       onSubmit={() =>
         publish.mutate(
-          { id: dashboard.id, templateID: target || undefined },
+          { id: dashboard.id, template: template && { id: template.id, replaces: template.version } },
           {
             onSuccess: (d) => {
               toast.success(target ? `${d.title} is now version ${d.version}` : `${d.title} is now a template`)
@@ -188,6 +194,19 @@ export function PublishDialog({
           ))}
         </select>
       </Field>
+      {template && replacing && (
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox
+            className="mt-0.5"
+            checked={confirmed === replacing}
+            onCheckedChange={(checked) => setConfirmed(checked === true ? replacing : null)}
+          />
+          <span>
+            Replace version {template.version}, which this dashboard is not based on. Changes made there will not be in
+            the new version.
+          </span>
+        </label>
+      )}
     </FormDialog>
   )
 }

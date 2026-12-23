@@ -14,7 +14,7 @@ import { useWidth } from '@/components/charts/scale'
 import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { GRID_COLUMNS, type DashboardDocument, type GridRect, type WidgetPlacement } from './doc'
+import { GRID_COLUMNS, MAX_HEIGHT, type DashboardDocument, type GridRect, type WidgetPlacement } from './doc'
 import { clampRect, MIN_SPAN, settle } from './layout'
 import { QueryPlanner } from './planner'
 import { FRESH_MS, PlannerProvider, useQueryResults, type QuerySource } from './query'
@@ -70,7 +70,7 @@ function change(widgets: WidgetPlacement[], key: string, mode: DragMode, dx: num
       : {
           ...at,
           w: Math.min(Math.max(at.w + dx, MIN_SPAN), GRID_COLUMNS - at.x),
-          h: Math.max(at.h + dy, MIN_SPAN),
+          h: Math.min(Math.max(at.h + dy, MIN_SPAN), MAX_HEIGHT),
         }
   return settle(
     widgets.map((w) => (w.key === key ? { ...w, at: apply(w.at) } : w)),
@@ -124,6 +124,10 @@ export function DashboardGrid({ document, onChange, onSettings }: GridProps) {
     }
   }, [])
 
+  // Reading order, for the single column on narrow screens and for the keyboard.
+  // Not while editing: moving a widget in the page would end its own drag.
+  const widgets = editing ? document.widgets : [...document.widgets].sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
+
   return (
     <div className={cn(editing && 'overflow-x-auto pb-2')}>
       <div
@@ -133,7 +137,7 @@ export function DashboardGrid({ document, onChange, onSettings }: GridProps) {
           { '--cols': `repeat(${GRID_COLUMNS}, minmax(0, 1fr))`, gridAutoRows: ROW_HEIGHT, gap: GAP } as CSSProperties
         }
       >
-        {document.widgets.map((placement) => (
+        {widgets.map((placement) => (
           <Cell key={placement.key} placement={placement} edit={editing ? edit : undefined} />
         ))}
       </div>

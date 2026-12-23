@@ -1,12 +1,18 @@
-import { GRID_COLUMNS, type GridRect, type WidgetPlacement } from './doc'
+import { GRID_COLUMNS, MAX_HEIGHT, type GridRect, type WidgetPlacement } from './doc'
 
 export const MIN_SPAN = 2
 
-const overlaps = (a: GridRect, b: GridRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const sharesColumns = (a: GridRect, b: GridRect) => a.x < b.x + b.w && b.x < a.x + a.w
+const overlaps = (a: GridRect, b: GridRect) => sharesColumns(a, b) && a.y < b.y + b.h && b.y < a.y + a.h
 
 export function clampRect(at: GridRect): GridRect {
   const w = Math.min(Math.max(at.w, MIN_SPAN), GRID_COLUMNS)
-  return { x: Math.min(Math.max(at.x, 0), GRID_COLUMNS - w), y: Math.max(at.y, 0), w, h: Math.max(at.h, MIN_SPAN) }
+  return {
+    x: Math.min(Math.max(at.x, 0), GRID_COLUMNS - w),
+    y: Math.max(at.y, 0),
+    w,
+    h: Math.min(Math.max(at.h, MIN_SPAN), MAX_HEIGHT),
+  }
 }
 
 // Pushes widgets down until none overlap, keeping `first` where it was
@@ -17,14 +23,16 @@ export function settle(widgets: WidgetPlacement[], first?: string): WidgetPlacem
     a.key === first ? -1 : b.key === first ? 1 : a.at.y - b.at.y || a.at.x - b.at.x,
   )
   const placed: { key: string; at: GridRect }[] = []
+  const blocking = (at: GridRect) => placed.find((p) => overlaps(p.at, at))
   for (const w of order) {
     const at = clampRect(w.at)
-    while (placed.some((p) => overlaps(p.at, at))) at.y++
+    for (let hit = blocking(at); hit; hit = blocking(at)) at.y = hit.at.y + hit.at.h
     placed.push({ key: w.key, at })
   }
   placed.sort((a, b) => a.at.y - b.at.y)
   for (const p of placed) {
-    while (p.at.y > 0 && !placed.some((o) => o !== p && overlaps(o.at, { ...p.at, y: p.at.y - 1 }))) p.at.y--
+    const above = placed.filter((o) => o !== p && sharesColumns(o.at, p.at) && o.at.y + o.at.h <= p.at.y)
+    p.at.y = Math.max(0, ...above.map((o) => o.at.y + o.at.h))
   }
   const settled = new Map(placed.map((p) => [p.key, p.at]))
   return widgets.map((w) => {

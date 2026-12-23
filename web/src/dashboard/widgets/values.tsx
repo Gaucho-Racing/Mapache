@@ -9,8 +9,11 @@ import { defineWidget, type WidgetProps } from '../widget'
 
 type Params = { title?: string; signals: string[] }
 
+// Only the visible window is loaded, so a selection reaching past it has no
+// average rather than a partial one.
 function selectionAverage(view: ViewState, span: number, series: Series | undefined) {
-  if (!series || !view.selection.length) return null
+  const inView = view.selection.every(([a, b]) => a >= view.view[0] && b <= view.view[1])
+  if (!series || !view.selection.length || !inView) return null
   const shift = fromTime(view, view.spans[span], 0)
   let sum = 0
   let count = 0
@@ -33,7 +36,13 @@ function Values({ view, params, data }: WidgetProps<Params>) {
         readings: view.spans.map((span, i) => {
           const series = indexByName<Series>(data.data[1 + i * 2]).get(name)
           const before = indexByName<Latest>(data.data[2 + i * 2]).get(name)
-          return { id: `${name}/${span.id}`, span: i, series, before, average: selectionAverage(view, i, series) }
+          return {
+            id: `${name}/${span.id}`,
+            span: i,
+            series,
+            before,
+            average: data.pending ? null : selectionAverage(view, i, series),
+          }
         }),
       })),
     [view, params, data],

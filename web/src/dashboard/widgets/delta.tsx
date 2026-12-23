@@ -102,7 +102,8 @@ function DeltaWidget({ view, params, data, size, emit }: WidgetProps<Params>) {
       </Panel>
     )
 
-  const slowest = Math.max(...curves.map((c) => duration(c) - duration(reference ?? c)), 1)
+  const fastest = Math.min(...curves.map(duration))
+  const widest = Math.max(...curves.map(duration)) - fastest || 1
   return (
     <Panel
       title={params.title || 'Lap delta'}
@@ -152,18 +153,19 @@ function DeltaWidget({ view, params, data, size, emit }: WidgetProps<Params>) {
           style={{ height: BARS, paddingLeft: PLOT.left, paddingRight: PLOT.right }}
         >
           {curves.map((c) => {
-            const behind = reference ? duration(c) - duration(reference) : 0
+            const behind = duration(c) - fastest
             return (
               <button
                 key={c.lap}
                 type="button"
-                title={`Lap ${c.lap}: ${formatLap(duration(c))}`}
+                title={`Lap ${c.lap}: ${formatLap(duration(c))}${c === reference ? ', reference' : ''}`}
                 aria-label={`Show lap ${c.lap}`}
                 className={cn(
                   'min-w-0 flex-1 rounded-t-sm hover:bg-foreground',
-                  c === reference ? 'bg-timing-best' : 'bg-muted-foreground/50',
+                  behind === 0 ? 'bg-timing-best' : 'bg-muted-foreground/50',
+                  c === reference && 'border-b-2 border-foreground',
                 )}
-                style={{ height: `${100 - (Math.max(behind, 0) / slowest) * 80}%` }}
+                style={{ height: `${100 - (behind / widest) * 80}%` }}
                 onClick={() => emit({ type: 'focus', t0: c.t0, t1: c.t1 })}
               />
             )

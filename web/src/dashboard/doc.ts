@@ -3,6 +3,10 @@
 
 export const DOC_SCHEMA = 1
 export const GRID_COLUMNS = 12
+// Rows are drawn whether or not anything is in them, so a layout from outside
+// must not be able to ask for millions.
+export const MAX_HEIGHT = 100
+const MAX_ROW = 100_000
 
 export type GridRect = { x: number; y: number; w: number; h: number }
 
@@ -29,6 +33,7 @@ function parseRect(raw: unknown, key: string): GridRect {
   if (!isCount(x, 0) || !isCount(y, 0) || !isCount(w, 1) || !isCount(h, 1) || x + w > GRID_COLUMNS) {
     throw new DocumentError(`widget ${key} does not fit the ${GRID_COLUMNS}-column grid`)
   }
+  if (y > MAX_ROW || h > MAX_HEIGHT) throw new DocumentError(`widget ${key} is too tall or too far down the grid`)
   return { x, y, w, h }
 }
 

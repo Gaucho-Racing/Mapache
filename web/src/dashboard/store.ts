@@ -15,6 +15,7 @@ import {
   reduce,
   reduceFast,
   spanCovering,
+  spanEnd,
   type FastState,
   type Intent,
   type Micros,
@@ -67,7 +68,8 @@ export class ViewStore {
     this.commit(reduce(this.slow, intent, now))
     if (intent.type === 'focus') {
       const t0 = Math.max(intent.t0, this.slow.session.t0)
-      const span = spanCovering(this.slow.spans, t0, t0, now)
+      const t1 = Math.min(intent.t1, spanEnd(this.slow.session, now))
+      const span = spanCovering(this.slow.spans, t0, t1, now)
       if (span) this.dispatch({ type: 'seek', x: fromTime(this.slow, span, t0) })
     }
   }
@@ -78,13 +80,12 @@ export class ViewStore {
     if (next === prev) return
     this.slow = next
     const carried = carryX(prev, next, this.fast.playhead)
-    const [lo, hi] = extent(next, this.now())
     const [a, b] = next.view
     const { cursor } = this.fast
     const sameAxis = next.domain === prev.domain
     this.fast = {
       ...this.fast,
-      playhead: carried < lo || carried > hi ? a : Math.min(Math.max(carried, a), b),
+      playhead: carried < a || carried > b ? a : carried,
       cursor: sameAxis && cursor !== null && cursor >= a && cursor <= b ? cursor : null,
     }
     this.markDirty()
