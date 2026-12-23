@@ -56,13 +56,14 @@ func setSigningKey(key ed25519.PrivateKey) {
 	keyID = base64.RawURLEncoding.EncodeToString(sum[:8])
 }
 
-func IssueAccessToken(entityID string, entityType model.EntityType, sessionID, apiKeyID string) (token string, jti string, err error) {
+func IssueAccessToken(entityID string, entityType model.EntityType, emailVerified bool, sessionID, apiKeyID string) (token string, jti string, err error) {
 	issuedAt := time.Now().UTC().Truncate(time.Second)
 	jti = id.New(id.AccessToken)
 	claims := authtoken.Claims{
-		EntityType: entityType,
-		SessionID:  sessionID,
-		APIKeyID:   apiKeyID,
+		EntityType:    entityType,
+		SessionID:     sessionID,
+		APIKeyID:      apiKeyID,
+		EmailVerified: emailVerified,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    config.Issuer,
 			Subject:   entityID,

@@ -9,17 +9,18 @@ import (
 type Prefix string
 
 const (
-	Entity       Prefix = "ent"
-	AuthEvent    Prefix = "aev"
-	AccessToken  Prefix = "mpat"
-	RefreshToken Prefix = "mprt"
-	APIKey       Prefix = "mpk"
-	Session      Prefix = "ses"
-	Organization Prefix = "org"
-	Invite       Prefix = "inv"
-	Role         Prefix = "rol"
-	Vehicle      Prefix = "veh"
-	Upload       Prefix = "upl"
+	Entity            Prefix = "ent"
+	AuthEvent         Prefix = "aev"
+	AccessToken       Prefix = "mpat"
+	RefreshToken      Prefix = "mprt"
+	APIKey            Prefix = "mpk"
+	Session           Prefix = "ses"
+	EmailVerification Prefix = "emv"
+	Organization      Prefix = "org"
+	Invite            Prefix = "inv"
+	Role              Prefix = "rol"
+	Vehicle           Prefix = "veh"
+	Upload            Prefix = "upl"
 )
 
 func New(p Prefix) string {

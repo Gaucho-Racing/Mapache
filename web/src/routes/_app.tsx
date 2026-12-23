@@ -4,12 +4,13 @@ import { AppSidebar } from '@/components/app/app-sidebar'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { useOrgs } from '@/hooks/use-org'
 import { meQuery, orgsQuery } from '@/lib/core'
-import { SessionExpiredError, isSignedIn, subscribe } from '@/lib/session'
+import { SessionExpiredError, emailVerified, isSignedIn, subscribe } from '@/lib/session'
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context: { queryClient }, location }) => {
     const back = { redirect: location.href }
     if (!isSignedIn()) throw redirect({ to: '/login', search: back })
+    if (!emailVerified()) throw redirect({ to: '/verify-email', search: back })
     try {
       const [me, orgs] = await Promise.all([
         queryClient.ensureQueryData(meQuery),

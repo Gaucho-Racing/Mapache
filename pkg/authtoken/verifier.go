@@ -11,9 +11,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gaucho-racing/mapache/pkg/model"
 )
 
-var ErrUnknownKey = errors.New("token was signed by an unknown key")
+var (
+	ErrUnknownKey      = errors.New("token was signed by an unknown key")
+	ErrEmailUnverified = errors.New("verify your email address to continue")
+)
 
 // minRefetch stops tokens with made-up kids from hammering auth's JWKS.
 const minRefetch = 30 * time.Second
@@ -40,7 +45,14 @@ func NewVerifier(authServiceURL, issuer string) *Verifier {
 }
 
 func (v *Verifier) Verify(ctx context.Context, raw string) (*Claims, error) {
-	return Parse(raw, v.issuer, func(kid string) (ed25519.PublicKey, error) { return v.key(ctx, kid) })
+	claims, err := Parse(raw, v.issuer, func(kid string) (ed25519.PublicKey, error) { return v.key(ctx, kid) })
+	if err != nil {
+		return nil, err
+	}
+	if claims.EntityType == model.EntityTypeUser && !claims.EmailVerified {
+		return nil, ErrEmailUnverified
+	}
+	return claims, nil
 }
 
 func (v *Verifier) key(ctx context.Context, kid string) (ed25519.PublicKey, error) {

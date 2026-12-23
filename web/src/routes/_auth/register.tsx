@@ -10,7 +10,6 @@ import { Field, FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { register } from '@/lib/auth'
-import { useSaveProfile } from '@/lib/core'
 import { redirectSearch, safeRedirect } from '@/lib/redirect'
 import { isSignedIn } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -103,7 +102,6 @@ function AccountStep() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { draft, update, setStep } = useOnboarding()
-  const saveProfile = useSaveProfile()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [mismatch, setMismatch] = useState(false)
@@ -111,12 +109,8 @@ function AccountStep() {
     mutationFn: async (password: string) => {
       await register(draft.email.trim(), password)
       queryClient.clear()
-      // A failed save is picked up again by the profile check on /welcome.
-      await saveProfile
-        .mutateAsync({ first_name: draft.firstName.trim(), last_name: draft.lastName.trim() })
-        .catch(() => {})
     },
-    onSuccess: () => navigate({ to: '/welcome', search, replace: true }),
+    onSuccess: () => navigate({ to: '/verify-email', search, replace: true }),
   })
 
   return (

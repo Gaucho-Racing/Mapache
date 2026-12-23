@@ -33,4 +33,15 @@ func Verify() {
 		slog.Error("AUTH_SIGNING_KEY is required when ENV=PROD")
 		os.Exit(1)
 	}
+	if NotifyServiceURL == "" {
+		NotifyServiceURL = "https://notify.gauchoracing.com/api"
+		slog.Info("NOTIFY_SERVICE_URL is not set, defaulting to " + NotifyServiceURL)
+	}
+	if NotifyToken == "" {
+		if IsProduction() {
+			slog.Error("NOTIFY_TOKEN is required when ENV=PROD")
+			os.Exit(1)
+		}
+		slog.Warn("NOTIFY_TOKEN is not set, verification codes will be logged instead of emailed")
+	}
 }

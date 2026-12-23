@@ -1,13 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect, useLocation, useNavigate } from '@tanstack/react-router'
 import { useSyncExternalStore } from 'react'
 import { AuthCard } from '@/components/app/auth-card'
 import { FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { displayName, meQuery, useAcceptInvite } from '@/lib/core'
-import { isSignedIn, subscribe } from '@/lib/session'
+import { emailVerified, isSignedIn, subscribe } from '@/lib/session'
 
 export const Route = createFileRoute('/invite')({
+  beforeLoad: ({ location }) => {
+    if (isSignedIn() && !emailVerified()) {
+      throw redirect({
+        to: '/verify-email',
+        search: { redirect: `/invite${location.hash ? `#${location.hash}` : ''}` },
+      })
+    }
+  },
   component: AcceptInvite,
 })
 

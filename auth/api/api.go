@@ -49,6 +49,8 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/auth/logout", Logout)
 	router.POST("/auth/token", Token)
 	router.PUT("/auth/password", ChangePassword)
+	router.POST("/auth/email/verification", SendEmailVerification)
+	router.POST("/auth/email/verification/confirm", ConfirmEmailVerification)
 	router.GET(authtoken.JWKSPath, JWKS)
 	router.POST("/internal/keys/introspect", IntrospectAPIKey)
 }

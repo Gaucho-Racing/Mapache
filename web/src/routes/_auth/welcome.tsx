@@ -13,13 +13,14 @@ import { rememberOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
 import { meQuery, orgsQuery, useCreateOrg, useSaveProfile, type User } from '@/lib/core'
 import { redirectSearch, safeRedirect } from '@/lib/redirect'
-import { SessionExpiredError, isSignedIn } from '@/lib/session'
+import { SessionExpiredError, emailVerified, isSignedIn } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_auth/welcome')({
   validateSearch: redirectSearch,
   beforeLoad: ({ location }) => {
     if (!isSignedIn()) throw redirect({ to: '/login', search: { redirect: location.href } })
+    if (!emailVerified()) throw redirect({ to: '/verify-email', search: { redirect: location.href } })
   },
   loader: async ({ context: { queryClient }, location }) => {
     try {
