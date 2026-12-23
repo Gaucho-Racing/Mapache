@@ -58,7 +58,7 @@ export function EntryCard() {
             </dl>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 border-t px-8 py-5">
+          <div className="grid grid-cols-4 gap-3 border-t px-8 py-5">
             {STEPS.map((s, i) => (
               <div key={s} className="space-y-2">
                 <div

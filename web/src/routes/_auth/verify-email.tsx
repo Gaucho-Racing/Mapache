@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { REGEXP_ONLY_DIGITS } from 'input-otp'
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AuthForm } from '@/components/auth/auth-form'
 import { useOnboarding } from '@/components/auth/onboarding-state'
 import { brandButton, brandLink } from '@/components/auth/styles'
-import { Field, FormError } from '@/components/app/form'
+import { FormError } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp'
 import { ApiError } from '@/lib/api'
 import { confirmEmailVerification, logout, sendEmailVerification } from '@/lib/auth'
 import { useSaveProfile } from '@/lib/core'
@@ -131,22 +132,34 @@ function VerifyEmail() {
           submit(code)
         }}
       >
-        <Field label="Verification code">
-          <Input
-            className="h-12 text-center font-mono text-2xl tracking-[0.5em] tabular-nums"
-            value={code}
-            onChange={(event) => {
-              const value = event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH)
-              setCode(value)
-              submit(value)
-            }}
-            inputMode="numeric"
-            autoComplete="one-time-code"
+        <div className="flex justify-center">
+          <InputOTP
             maxLength={CODE_LENGTH}
+            pattern={REGEXP_ONLY_DIGITS}
+            pasteTransformer={(pasted) => pasted.replace(/\D/g, '')}
+            value={code}
+            onChange={(value) => {
+              if (confirm.isError) confirm.reset()
+              setCode(value)
+            }}
+            onComplete={submit}
+            disabled={confirm.isPending}
             autoFocus
             aria-label="Verification code"
-          />
-        </Field>
+          >
+            <InputOTPGroup>
+              {[0, 1, 2].map((index) => (
+                <InputOTPSlot key={index} index={index} aria-invalid={confirm.isError || undefined} />
+              ))}
+            </InputOTPGroup>
+            <InputOTPSeparator />
+            <InputOTPGroup>
+              {[3, 4, 5].map((index) => (
+                <InputOTPSlot key={index} index={index} aria-invalid={confirm.isError || undefined} />
+              ))}
+            </InputOTPGroup>
+          </InputOTP>
+        </div>
         <FormError error={confirm.error ?? sendError} />
         <Button type="submit" className={brandButton} disabled={code.length !== CODE_LENGTH || confirm.isPending}>
           {confirm.isPending ? (
