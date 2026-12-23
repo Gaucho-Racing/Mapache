@@ -127,7 +127,7 @@ export type ConnectedKey = { connection: Connection; api_key: string }
 
 export type DashboardScope = 'personal' | 'template'
 
-// shortcut: the document is untyped until the dashboard runtime defines schema 1.
+// Raw as stored; parseDocument in src/dashboard/doc.ts checks and types it.
 export type DashboardDoc = Record<string, unknown>
 
 export type Dashboard = {
