@@ -9,6 +9,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/gaucho-racing/mapache/ingest/config"
+	"github.com/gaucho-racing/mapache/pkg/chtls"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -18,6 +19,10 @@ func Init() {
 	opts, err := clickhouse.ParseDSN(config.ClickHouseURL)
 	if err != nil {
 		slog.Error("invalid CLICKHOUSE_URL", "error", err)
+		os.Exit(1)
+	}
+	if opts.TLS, err = chtls.Verify(opts.TLS, config.ClickHouseCA); err != nil {
+		slog.Error("invalid CLICKHOUSE_CA", "error", err)
 		os.Exit(1)
 	}
 	for attempt := 1; ; attempt++ {

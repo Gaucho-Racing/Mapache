@@ -7,8 +7,9 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/gaucho-racing/mapache/admin/config"
+	"github.com/gaucho-racing/mapache/pkg/chtls"
 	"github.com/valkey-io/valkey-go"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -45,12 +46,16 @@ func InitClickHouse() {
 	if config.ClickHouseURL == "" {
 		return
 	}
-	db, err := sql.Open("clickhouse", config.ClickHouseURL)
+	opts, err := clickhouse.ParseDSN(config.ClickHouseURL)
 	if err != nil {
 		slog.Error("invalid CLICKHOUSE_URL", "error", err)
 		os.Exit(1)
 	}
-	CH = db
+	if opts.TLS, err = chtls.Verify(opts.TLS, config.ClickHouseCA); err != nil {
+		slog.Error("invalid CLICKHOUSE_CA", "error", err)
+		os.Exit(1)
+	}
+	CH = clickhouse.OpenDB(opts)
 }
 
 var (

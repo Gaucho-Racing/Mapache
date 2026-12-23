@@ -27,6 +27,9 @@ var DatabaseURL = os.Getenv("DATABASE_URL")
 // ClickHouseURL is optional; without it the ClickHouse pages report it as not configured.
 var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
 
+// ClickHouseCA is a PEM CA the ClickHouse server certificate must chain to.
+var ClickHouseCA = os.Getenv("CLICKHOUSE_CA")
+
 // ValkeyURL is optional; without it rate limit usage is not shown.
 var ValkeyURL = os.Getenv("VALKEY_URL")
 
