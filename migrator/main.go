@@ -16,8 +16,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/gaucho-racing/mapache/migrator/migrate"
+	"github.com/gaucho-racing/mapache/pkg/chtls"
 	"github.com/gaucho-racing/mapache/pkg/logger"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -129,7 +130,7 @@ func open(ctx context.Context, target string, log *slog.Logger) (*goose.Provider
 	if dsn == "" {
 		return nil, nil, fmt.Errorf("%s is not set", envVar)
 	}
-	db, err := sql.Open(driver, dsn)
+	db, err := openDB(driver, dsn)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open %s: %w", target, err)
 	}
@@ -174,4 +175,18 @@ func printResults(out io.Writer, results []*goose.MigrationResult) {
 		}
 		fmt.Fprintf(out, "%s %d %s (%s) %s\n", r.Direction, r.Source.Version, r.Source.Path, r.Duration.Round(time.Millisecond), status)
 	}
+}
+
+func openDB(driver, dsn string) (*sql.DB, error) {
+	if driver != "clickhouse" {
+		return sql.Open(driver, dsn)
+	}
+	opts, err := clickhouse.ParseDSN(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if opts.TLS, err = chtls.Verify(opts.TLS, os.Getenv("CLICKHOUSE_CA")); err != nil {
+		return nil, err
+	}
+	return clickhouse.OpenDB(opts), nil
 }

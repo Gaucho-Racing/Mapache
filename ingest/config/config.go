@@ -30,6 +30,9 @@ var Port = os.Getenv("PORT")
 
 var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
 
+// ClickHouseCA is a PEM CA the ClickHouse server certificate must chain to.
+var ClickHouseCA = os.Getenv("CLICKHOUSE_CA")
+
 // ValkeyURL holds rate limit state shared by every ingest replica.
 var ValkeyURL = os.Getenv("VALKEY_URL")
 
