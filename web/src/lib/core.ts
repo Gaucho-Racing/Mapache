@@ -157,7 +157,35 @@ export type DashboardVersion = {
   created_at: string
 }
 
-export type DashboardVersionInput = { doc: DashboardDoc; doc_schema: number; message?: string }
+export type DashboardVersionInput = {
+  doc: DashboardDoc
+  doc_schema: number
+  message?: string
+  forked_from_version?: number
+}
+
+// state is raw as stored; parseViewState in src/dashboard/view.ts checks it.
+export type SavedView = {
+  id: string
+  org_id: string
+  dashboard_id: string | null
+  owner_id: string
+  name: string
+  state: Record<string, unknown>
+  created_at: string
+}
+
+export type ShareLink = {
+  id: string
+  org_id: string
+  dashboard_id: string
+  dashboard_version: number
+  state: Record<string, unknown>
+  created_by: string | null
+  created_at: string
+}
+
+export type OpenedShareLink = ShareLink & { title: string; doc_schema: number; doc: DashboardDoc }
 
 export type VehicleInput = { name?: string; slug?: string; description?: string }
 export type RoleInput = { name?: string; description?: string; permissions?: string[] }
@@ -181,6 +209,8 @@ export const keys = {
   dashboardVersions: (id: string, dashboardID: string) => ['orgs', id, 'dashboards', dashboardID, 'versions'] as const,
   dashboardVersion: (id: string, dashboardID: string, version: number) =>
     ['orgs', id, 'dashboards', dashboardID, 'versions', version] as const,
+  savedViews: (id: string) => ['orgs', id, 'saved-views'] as const,
+  shareLink: (id: string, linkID: string) => ['orgs', id, 'share-links', linkID] as const,
 }
 
 export const meQuery = queryOptions({
@@ -223,7 +253,7 @@ export const vehicleDevicesQuery = (orgID: string, vehicleID: string) =>
     queryFn: () => request<Connection[]>('GET', `${org(orgID)}/vehicles/${vehicleID}/devices`),
   })
 
-const dashboard = (orgID: string, dashboardID: string) => `${org(orgID)}/dashboards/${dashboardID}`
+const dashboard = (orgID: string, dashboardID: string) => `${org(orgID)}/dashboards/${encodeURIComponent(dashboardID)}`
 
 export const dashboardsQuery = (orgID: string) =>
   queryOptions({
@@ -248,6 +278,20 @@ export const dashboardVersionQuery = (orgID: string, dashboardID: string, versio
   queryOptions({
     queryKey: keys.dashboardVersion(orgID, dashboardID, version),
     queryFn: () => request<DashboardWithDoc>('GET', `${dashboard(orgID, dashboardID)}/versions/${version}`),
+    staleTime: Infinity,
+  })
+
+export const savedViewsQuery = (orgID: string) =>
+  queryOptions({
+    queryKey: keys.savedViews(orgID),
+    queryFn: () => request<SavedView[]>('GET', `${org(orgID)}/saved-views`),
+  })
+
+// A link pins a version and never changes.
+export const shareLinkQuery = (orgID: string, linkID: string) =>
+  queryOptions({
+    queryKey: keys.shareLink(orgID, linkID),
+    queryFn: () => request<OpenedShareLink>('GET', `${org(orgID)}/share-links/${encodeURIComponent(linkID)}`),
     staleTime: Infinity,
   })
 
@@ -439,8 +483,19 @@ export function useSetKafkaEnabled(orgID: string) {
   )
 }
 
+// Stores the returned dashboard before anything re-renders, so a save never
+// flashes the layout it replaced.
+function useDashboardMutation<TInput>(orgID: string, fn: (input: TInput) => Promise<DashboardWithDoc>) {
+  const client = useQueryClient()
+  return useOrgMutation(orgID, async (input: TInput) => {
+    const saved = await fn(input)
+    client.setQueryData(keys.dashboard(orgID, saved.id), saved)
+    return saved
+  })
+}
+
 export function useCreateDashboard(orgID: string) {
-  return useOrgMutation(orgID, (input: DashboardVersionInput & { title: string }) =>
+  return useDashboardMutation(orgID, (input: DashboardVersionInput & { title: string }) =>
     request<DashboardWithDoc>('POST', `${org(orgID)}/dashboards`, input),
   )
 }
@@ -448,7 +503,7 @@ export function useCreateDashboard(orgID: string) {
 // Saving over a template returns a new personal copy: compare the returned id
 // with the one saved to know whether to navigate to it.
 export function useSaveDashboard(orgID: string) {
-  return useOrgMutation(
+  return useDashboardMutation(
     orgID,
     ({ id, baseVersion, ...input }: DashboardVersionInput & { id: string; baseVersion: number }) =>
       request<DashboardWithDoc>('POST', `${dashboard(orgID, id)}/versions`, { ...input, base_version: baseVersion }),
@@ -456,7 +511,7 @@ export function useSaveDashboard(orgID: string) {
 }
 
 export function usePublishDashboard(orgID: string) {
-  return useOrgMutation(orgID, ({ id, templateID }: { id: string; templateID?: string }) =>
+  return useDashboardMutation(orgID, ({ id, templateID }: { id: string; templateID?: string }) =>
     request<DashboardWithDoc>(
       'POST',
       `${dashboard(orgID, id)}/publish`,
@@ -466,13 +521,30 @@ export function usePublishDashboard(orgID: string) {
 }
 
 export function useRenameDashboard(orgID: string) {
-  return useOrgMutation(orgID, ({ id, title }: { id: string; title: string }) =>
+  return useDashboardMutation(orgID, ({ id, title }: { id: string; title: string }) =>
     request<DashboardWithDoc>('PATCH', dashboard(orgID, id), { title }),
   )
 }
 
 export function useSetDashboardArchived(orgID: string) {
-  return useOrgMutation(orgID, ({ id, archived }: { id: string; archived: boolean }) =>
+  return useDashboardMutation(orgID, ({ id, archived }: { id: string; archived: boolean }) =>
     request<DashboardWithDoc>('POST', `${dashboard(orgID, id)}/${archived ? 'archive' : 'unarchive'}`),
   )
+}
+
+export function useCreateSavedView(orgID: string) {
+  return useOrgMutation(orgID, (input: { name: string; dashboard_id?: string; state: object }) =>
+    request<SavedView>('POST', `${org(orgID)}/saved-views`, input),
+  )
+}
+
+export function useDeleteSavedView(orgID: string) {
+  return useOrgMutation(orgID, (viewID: string) => request<void>('DELETE', `${org(orgID)}/saved-views/${viewID}`))
+}
+
+export function useCreateShareLink(orgID: string) {
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string; version: number; state: object }) =>
+      request<ShareLink>('POST', `${dashboard(orgID, id)}/share-links`, input),
+  })
 }

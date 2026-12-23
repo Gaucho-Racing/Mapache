@@ -63,7 +63,7 @@ function VehicleSwitcher() {
         <DropdownMenuLabel className="text-xs text-muted-foreground">Vehicles</DropdownMenuLabel>
         {vehicles.map((v) => (
           <DropdownMenuItem key={v.id} asChild>
-            <Link to="." params={(prev) => ({ ...prev, vehicle: v.slug })}>
+            <Link to="." params={(prev) => ({ ...prev, vehicle: v.slug })} search={true}>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate font-medium">{v.name}</span>
                 <VehicleStatus vehicle={v} />

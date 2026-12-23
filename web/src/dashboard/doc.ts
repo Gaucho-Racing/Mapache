@@ -52,3 +52,28 @@ export function parseDocument(raw: unknown, docSchema: number): DashboardDocumen
   })
   return { widgets }
 }
+
+// The shareable file: the document plus what is needed to recognize it.
+const FILE_FORMAT = 'mapache.dashboard'
+const MAX_FILE_CHARS = 256 * 1024
+
+export function toFile(title: string, document: DashboardDocument) {
+  return JSON.stringify({ format: FILE_FORMAT, schema: DOC_SCHEMA, title, doc: document }, null, 2)
+}
+
+export function parseFile(text: string): { title: string; document: DashboardDocument } {
+  if (text.length > MAX_FILE_CHARS) throw new DocumentError('the file is too large to be a dashboard')
+  const file = parseJSON(text)
+  if (!isObject(file) || file.format !== FILE_FORMAT) throw new DocumentError('this is not a Mapache dashboard file')
+  const title =
+    typeof file.title === 'string' && file.title.trim() ? file.title.trim().slice(0, 100) : 'Imported dashboard'
+  return { title, document: parseDocument(file.doc, Number(file.schema)) }
+}
+
+export function parseJSON(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    throw new DocumentError(`this is not valid JSON: ${(e as Error).message}`)
+  }
+}

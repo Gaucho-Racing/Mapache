@@ -1,67 +1,74 @@
-import type { ReactNode } from 'react'
+import { useMemo } from 'react'
 import { Heatmap } from '@/components/charts/heatmap'
-import {
-  brake,
-  cellSegments,
-  cellTemps,
-  cellsPerSegment,
-  faults,
-  gTrace,
-  lapTable,
-  live,
-  maxCellTemp,
-  power,
-  sectors,
-  sessions,
-  speed,
-  throttle,
-} from '@/components/dashboard/mock-data'
-import { SessionStatus, StatusIcon, StatusLabel } from '@/components/dashboard/status'
-import { TrackMap } from '@/components/dashboard/track-map'
+import { cellSegments, cellTemps, cellsPerSegment, maxCellTemp, sessions } from '@/components/dashboard/mock-data'
+import { SessionStatus } from '@/components/dashboard/status'
 import { PedalBar, Readout, SegmentMeter, ShiftLights, TractionCircle } from '@/components/hud/instruments'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
-import { TimingBar, TimingValue } from '@/components/hud/timing'
 import { cn } from '@/lib/utils'
+import { useReadings, visibleReadings } from '../kit'
+import type { Latest, Series } from '../query'
+import { indexByName } from '../sample'
+import type { ViewState } from '../view'
+import { defineWidget, type WidgetProps } from '../widget'
 
-// Ported as they were; they still render shared mock data rather than
-// declaring queries, until the signals they show exist in the query layer.
+type NoParams = Record<string, never>
+type Readings = { series: ReturnType<typeof indexByName<Series>>; before: ReturnType<typeof indexByName<Latest>> }
 
-export function DriverCluster() {
-  const currentSpeed = speed[speed.length - 1]
+// Queries of these panels: the first span's series, then the reading before it.
+function useIndexed(data: WidgetProps<NoParams>['data']): Readings {
+  return useMemo(
+    () => ({ series: indexByName<Series>(data.data[0]), before: indexByName<Latest>(data.data[1]) }),
+    [data],
+  )
+}
+
+const show = (value: number | null | undefined, decimals = 0) => (value == null ? '–' : value.toFixed(decimals))
+const percent = (value: number | null | undefined, max: number) =>
+  Math.min(Math.max(((value ?? 0) / max) * 100, 0), 100)
+
+const MAX_RPM = 6500
+const MAX_BRAKE = 60
+const DRIVER = [
+  'vdm.speed',
+  'vdm.yaw_rate',
+  'inv.motor_rpm',
+  'inv.motor_temp',
+  'imu.accel_lat',
+  'imu.accel_long',
+  'pedals.apps1',
+  'pedals.brake_front',
+]
+const ENERGY = ['bcu.soc', 'bcu.pack_voltage', 'bcu.pack_current', 'bcu.cell_temp_max', 'bcu.cell_voltage_min']
+
+function DriverCluster({ view, data }: WidgetProps<NoParams>) {
+  const { series, before } = useIndexed(data)
+  const r = useReadings(view, series, before, DRIVER)
   return (
     <Panel title="Driver cluster" channel="VDM · 50 Hz" className="h-full">
       <div className="flex h-full flex-col gap-5">
-        <ShiftLights rpm={live.rpm} max={live.maxRpm} />
+        <ShiftLights rpm={r['inv.motor_rpm'] ?? 0} max={MAX_RPM} />
         <div className="flex flex-1 gap-5">
           <div className="flex flex-1 flex-col justify-between gap-5">
-            <div className="flex items-end justify-between gap-4">
-              <Readout label="Speed" value={currentSpeed.toFixed(1)} unit="mph" size="xl" />
-              <div className="flex size-20 shrink-0 flex-col items-center justify-center rounded-lg border bg-panel-raised">
-                <span className="font-display text-5xl leading-none font-bold">{live.gear}</span>
-                <span className="mt-1 text-[11px] text-muted-foreground">Gear</span>
-              </div>
-            </div>
+            <Readout label="Speed" value={show(r['vdm.speed'], 1)} unit="mph" size="xl" />
             <div className="flex items-center gap-4">
               <div className="size-28 shrink-0">
-                <TractionCircle points={gTrace} />
+                <TractionCircle points={[{ lat: r['imu.accel_lat'] ?? 0, long: r['imu.accel_long'] ?? 0 }]} />
               </div>
               <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3">
-                <Readout label="Lat g" value={gTrace[gTrace.length - 1].lat.toFixed(2)} size="sm" />
-                <Readout label="Long g" value={gTrace[gTrace.length - 1].long.toFixed(2)} size="sm" />
-                <Readout label="Steer" value="14" unit="deg" size="sm" />
-                <Readout label="Yaw" value="18.2" unit="deg/s" size="sm" />
+                <Readout label="Lat g" value={show(r['imu.accel_lat'], 2)} size="sm" />
+                <Readout label="Long g" value={show(r['imu.accel_long'], 2)} size="sm" />
               </div>
             </div>
             <StatGrid className="grid-cols-3">
-              <Stat label="Motor" value={live.rpm.toLocaleString()} unit="rpm" />
-              <Stat label="Motor temp" value={live.motorTemp.toFixed(1)} unit="°C" />
-              <Stat label="Inverter" value={live.inverterTemp.toFixed(1)} unit="°C" />
+              <Stat label="Motor" value={show(r['inv.motor_rpm'])} unit="rpm" />
+              <Stat label="Motor temp" value={show(r['inv.motor_temp'], 1)} unit="°C" />
+              <Stat label="Yaw" value={show(r['vdm.yaw_rate'], 1)} unit="deg/s" />
             </StatGrid>
           </div>
           <div className="flex gap-3">
-            <PedalBar label="Thr" value={throttle[throttle.length - 1]} color="var(--series-1)" />
-            <PedalBar label="Brk" value={brake[brake.length - 1]} color="var(--series-2)" />
+            <PedalBar label="Thr" value={percent(r['pedals.apps1'], 100)} color="var(--series-1)" />
+            <PedalBar label="Brk" value={percent(r['pedals.brake_front'], MAX_BRAKE)} color="var(--series-2)" />
           </div>
         </div>
       </div>
@@ -69,89 +76,41 @@ export function DriverCluster() {
   )
 }
 
-export function Track() {
-  return (
-    <Panel title="Track" channel="GPS · 10 Hz" meta={`Lap ${live.lap}`} className="h-full">
-      <div className="flex h-full flex-col gap-3">
-        <div className="min-h-44 flex-1">
-          <TrackMap progress={0.52} sectors={sectors.map((s) => s.timing)} />
-        </div>
-        <StatGrid className="grid-cols-3">
-          {sectors.map((s) => (
-            <div key={s.label} className="space-y-1.5 bg-panel px-3 py-2">
-              <div className="text-xs text-muted-foreground">{s.label}</div>
-              <TimingValue value={s.time} timing={s.timing} className="font-display text-lg font-semibold" />
-              <TimingBar timing={s.timing} />
-            </div>
-          ))}
-        </StatGrid>
-      </div>
-    </Panel>
-  )
-}
-
-export function Energy() {
+function Energy({ view, data }: WidgetProps<NoParams>) {
+  const { series, before } = useIndexed(data)
+  const r = useReadings(view, series, before, ENERGY)
+  const volts = r['bcu.pack_voltage']
+  const amps = r['bcu.pack_current']
   return (
     <Panel title="Energy" channel="BCU · 10 Hz" className="h-full">
       <div className="flex h-full flex-col justify-between gap-5">
         <div className="space-y-3">
-          <Readout label="State of charge" value={String(live.soc)} unit="%" />
-          <SegmentMeter value={live.soc} />
-          <div className="flex justify-between font-mono text-[10px] text-subtle-foreground">
-            <span>0</span>
-            <span>−12% this session</span>
-            <span>100</span>
-          </div>
+          <Readout label="State of charge" value={show(r['bcu.soc'], 1)} unit="%" />
+          <SegmentMeter value={r['bcu.soc'] ?? 0} />
         </div>
         <StatGrid className="grid-cols-2">
-          <Stat label="Pack" value={live.packVoltage.toFixed(1)} unit="V" />
-          <Stat label="Current" value={live.packCurrent.toFixed(1)} unit="A" />
-          <Stat label="Drive" value={power.drive.toFixed(1)} unit="kW" />
-          <Stat label="Regen" value={power.regen.toFixed(1)} unit="kW" />
-          <Stat label="Peak" value={power.peak.toFixed(1)} unit="kW" />
-          <Stat label="Per lap" value={power.perLap.toFixed(2)} unit="kWh" />
-          <Stat label="Max cell" value={maxCellTemp.toFixed(1)} unit="°C" />
-          <Stat label="Est. laps" value="11" />
+          <Stat label="Pack" value={show(volts, 1)} unit="V" />
+          <Stat label="Current" value={show(amps, 1)} unit="A" />
+          <Stat label="Power" value={show(volts == null || amps == null ? null : (volts * amps) / 1000, 1)} unit="kW" />
+          <Stat label="Max cell" value={show(r['bcu.cell_temp_max'], 1)} unit="°C" />
+          <Stat label="Min cell" value={show(r['bcu.cell_voltage_min'], 2)} unit="V" />
         </StatGrid>
       </div>
     </Panel>
   )
 }
 
-export function EventLog() {
-  return (
-    <Panel
-      title="Event log"
-      meta={`${faults.length} events`}
-      className="h-full"
-      bodyClassName="min-h-0 overflow-y-auto px-0 pb-0"
-    >
-      <ul className="divide-y border-t">
-        {faults.map((fault) => (
-          <li key={fault.message} className="flex gap-3 px-4 py-3">
-            <StatusIcon severity={fault.severity} className="mt-0.5" />
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-2">
-                <StatusLabel severity={fault.severity} />
-                <span className="font-mono text-[11px] text-muted-foreground">{fault.source}</span>
-                <span className="ml-auto font-mono text-xs text-subtle-foreground tabular-nums">T+{fault.at}</span>
-              </div>
-              <p className="text-sm text-muted-foreground">{fault.message}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  )
-}
+// The next two still show fixed sample content: per-cell readings and past
+// sessions have no query yet.
 
-export function CellTemperatures() {
+function CellTemperatures() {
   return (
     <Panel
       title="Cell temperatures"
       channel="BCU · 1 Hz"
       meta={`${cellSegments * cellsPerSegment} cells · max ${maxCellTemp.toFixed(1)} °C`}
       className="h-full"
+      bodyClassName="min-h-0 overflow-auto"
     >
       <Heatmap
         values={cellTemps}
@@ -166,52 +125,7 @@ export function CellTemperatures() {
   )
 }
 
-export function LapTimes() {
-  return (
-    <Panel
-      title="Lap times"
-      meta={`Best ${live.bestLap}`}
-      className="h-full"
-      bodyClassName="flex min-h-0 flex-col px-0 pb-0"
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <table className="w-full font-mono text-sm tabular-nums">
-          <thead>
-            <tr className="border-y bg-muted/40">
-              {['Lap', 'Time', 'S1', 'S2', 'S3'].map((h) => (
-                <th key={h} className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {lapTable.map((lap) => (
-              <tr key={lap.lap} className="hover:bg-muted/50">
-                <td className="px-4 py-2 text-muted-foreground">{lap.lap}</td>
-                <td className="px-4 py-2">
-                  <TimingValue value={lap.time} timing={lap.timing} className="font-semibold" />
-                </td>
-                {lap.sectors.map(([value, timing], i) => (
-                  <td key={i} className="px-4 py-2">
-                    <TimingValue value={value} timing={timing} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex flex-wrap gap-4 border-t px-4 py-3">
-        <Legend className="bg-timing-best">Fastest</Legend>
-        <Legend className="bg-timing-personal">Personal best</Legend>
-        <Legend className="bg-timing-slower">Slower</Legend>
-      </div>
-    </Panel>
-  )
-}
-
-export function RecentSessions() {
+function RecentSessions() {
   return (
     <Panel
       title="Recent sessions"
@@ -255,11 +169,72 @@ export function RecentSessions() {
   )
 }
 
-function Legend({ className, children }: { className: string; children: ReactNode }) {
+function Media({ params }: WidgetProps<{ title?: string }>) {
   return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn('h-0.5 w-3', className)} />
-      {children}
-    </span>
+    <Panel title={params.title || 'Onboard video'} className="h-full">
+      <div className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+        No footage covers this session.
+      </div>
+    </Panel>
   )
 }
+
+const shared = { version: '1.0.0', params: { type: 'object', properties: {} }, defaults: {} } as const
+
+const firstSpan = (view: ViewState): ViewState => ({ ...view, spans: view.spans.slice(0, 1) })
+
+export const driverCluster = defineWidget<NoParams>({
+  ...shared,
+  id: 'gr.driver-cluster',
+  name: 'Driver cluster',
+  summary: 'Speed, motor, g and pedals at the cursor.',
+  size: { w: 5, h: 6 },
+  watch: ['spans', 'domain', 'view'],
+  data: (view) => visibleReadings(firstSpan(view), DRIVER),
+  Component: DriverCluster,
+})
+
+export const energy = defineWidget<NoParams>({
+  ...shared,
+  id: 'gr.energy',
+  name: 'Energy',
+  summary: 'Accumulator state at the cursor.',
+  size: { w: 3, h: 6 },
+  watch: ['spans', 'domain', 'view'],
+  data: (view) => visibleReadings(firstSpan(view), ENERGY),
+  Component: Energy,
+})
+
+export const cellTemperatures = defineWidget<NoParams>({
+  ...shared,
+  id: 'gr.cell-temperatures',
+  name: 'Cell temperatures',
+  summary: 'Every cell in the accumulator. Sample data for now.',
+  size: { w: 7, h: 5 },
+  watch: ['spans'],
+  data: () => [],
+  Component: CellTemperatures,
+})
+
+export const recentSessions = defineWidget<NoParams>({
+  ...shared,
+  id: 'gr.recent-sessions',
+  name: 'Recent sessions',
+  summary: 'The last few sessions. Sample data for now.',
+  size: { w: 12, h: 4 },
+  watch: ['spans'],
+  data: () => [],
+  Component: RecentSessions,
+})
+
+export const media = defineWidget<{ title?: string }>({
+  ...shared,
+  id: 'gr.media',
+  name: 'Onboard video',
+  summary: 'Footage in step with the cursor. Video is not supported yet.',
+  params: { type: 'object', properties: { title: { type: 'string', title: 'Title' } } },
+  size: { w: 6, h: 5 },
+  watch: ['spans'],
+  data: () => [],
+  Component: Media,
+})

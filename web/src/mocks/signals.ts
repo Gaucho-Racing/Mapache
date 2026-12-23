@@ -11,13 +11,14 @@ export type Signal = {
   offset: number
   range: [number, number]
   decimals: number
+  states?: Record<number, string>
   at: (t: number) => number
 }
 
 const wave = (t: number, period: number, phase = 0) => Math.sin((t / period) * Math.PI * 2 + phase)
 const jitter = (t: number, seed: number, amount: number) =>
   (Math.abs(Math.sin(t * 12.9898 + seed * 78.233) * 43758.5453) % 1) * amount * 2 - amount
-const lap = (t: number, phase = 0) => wave(t, 26, phase) * 0.7 + wave(t, 9, phase + 1) * 0.3
+const lap = (t: number, phase = 0) => wave(t, 26, phase) * 0.7 + wave(t, 26 / 3, phase + 1) * 0.3
 
 type Def = Omit<Signal, 'at'> & { shape: (t: number) => number }
 
@@ -155,7 +156,8 @@ const defs: Def[] = [
     offset: 0,
     range: [0, 1],
     decimals: 0,
-    shape: () => 1,
+    states: { 0: 'Fault', 1: 'OK' },
+    shape: (t) => (t > 1260 && t < 1266 ? 0 : 1),
   },
   {
     name: 'inv.motor_rpm',
@@ -305,7 +307,22 @@ const defs: Def[] = [
     offset: 0,
     range: [35.4945, 35.4975],
     decimals: 5,
-    shape: (t) => 35.496 + 0.0012 * wave(t, 78),
+    shape: (t) => 35.496 + 0.0011 * wave(t, 78) + 0.0003 * wave(t, 39, 1.1),
+  },
+  {
+    name: 'gps.longitude',
+    label: 'Longitude',
+    node: 'GPS',
+    unit: 'deg',
+    rate: 10,
+    type: 'f32',
+    canId: '0x0E1',
+    bits: '0–31',
+    scale: 1,
+    offset: 0,
+    range: [-119.547, -119.541],
+    decimals: 5,
+    shape: (t) => -119.544 + 0.0021 * wave(t, 78, 1.5) + 0.0005 * wave(t, 26),
   },
   {
     name: 'wheels.fl_speed',
@@ -350,7 +367,8 @@ const defs: Def[] = [
     offset: 0,
     range: [0, 4],
     decimals: 0,
-    shape: () => 2,
+    states: { 0: 'Off', 1: 'Pit', 2: 'Race', 3: 'Attack' },
+    shape: (t) => (t < 20 || t > 1770 ? 1 : (t > 700 && t < 860) || t > 1540 ? 3 : 2),
   },
 ]
 
@@ -358,7 +376,9 @@ export const signals: Signal[] = defs.map(({ shape, ...def }, i) => ({
   ...def,
   at: (t: number) => {
     const span = def.range[1] - def.range[0]
-    const raw = shape(t) + jitter(t, i, span * 0.006)
+    // States are whole numbers, and the GPS is too precise for noise on this scale.
+    const quiet = def.states || def.node === 'GPS'
+    const raw = shape(t) + (quiet ? 0 : jitter(t, i, span * 0.006))
     return Math.min(def.range[1], Math.max(def.range[0], raw))
   },
 }))

@@ -1,10 +1,20 @@
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import {
-  convertX,
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react'
+import {
+  carryX,
   extent,
+  fromTime,
   isFast,
   reduce,
   reduceFast,
+  spanCovering,
   type FastState,
   type Intent,
   type Micros,
@@ -13,7 +23,7 @@ import {
 
 // What a widget draws on each frame: the cursor when someone is pointing,
 // otherwise the playhead.
-export type Frame = { at: number; cursor: number | null; playhead: number; playing: boolean }
+export type Frame = { at: number; cursor: number | null; playhead: number; playing: boolean; rate: number }
 
 type FrameCallback = (frame: Frame) => void
 
@@ -37,31 +47,60 @@ export class ViewStore {
 
   getState = (): ViewState => this.slow
 
+  // For handlers that act on where the playhead is now. Drawing uses useFrame.
+  getFast = (): FastState => this.fast
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
 
   dispatch = (intent: Intent) => {
+    const now = this.now()
     if (isFast(intent)) {
-      this.fast = reduceFast(this.fast, intent, extent(this.slow, this.now()))
+      this.fast = reduceFast(this.fast, intent, extent(this.slow, now), this.slow.view)
       if (intent.type === 'play') this.lastTick = null
+      if (intent.type === 'play' || intent.type === 'seek') this.keepPlayheadVisible()
       this.markDirty()
       return
     }
-    const prev = this.slow
-    const next = reduce(prev, intent, this.now())
-    if (next === prev) return
-    if (next.domain !== prev.domain) {
-      const convert = (x: number) => convertX(prev.spans, prev.domain, next.domain, x)
-      this.fast = {
-        ...this.fast,
-        playhead: convert(this.fast.playhead),
-        cursor: this.fast.cursor === null ? null : convert(this.fast.cursor),
-      }
-      this.markDirty()
+    this.commit(reduce(this.slow, intent, now))
+    if (intent.type === 'focus') {
+      const t0 = Math.max(intent.t0, this.slow.session.t0)
+      const span = spanCovering(this.slow.spans, t0, t0, now)
+      if (span) this.dispatch({ type: 'seek', x: fromTime(this.slow, span, t0) })
     }
+  }
+
+  // Data is only loaded for the visible window, so the playhead never leaves it.
+  private commit(next: ViewState) {
+    const prev = this.slow
+    if (next === prev) return
     this.slow = next
+    const carried = carryX(prev, next, this.fast.playhead)
+    const [lo, hi] = extent(next, this.now())
+    const [a, b] = next.view
+    const { cursor } = this.fast
+    const sameAxis = next.domain === prev.domain
+    this.fast = {
+      ...this.fast,
+      playhead: carried < lo || carried > hi ? a : Math.min(Math.max(carried, a), b),
+      cursor: sameAxis && cursor !== null && cursor >= a && cursor <= b ? cursor : null,
+    }
+    this.markDirty()
+    this.listeners.forEach((l) => l())
+  }
+
+  // Turns the page instead of scrolling, so playback only loads data once per page.
+  private keepPlayheadVisible() {
+    const { playhead } = this.fast
+    const [a, b] = this.slow.view
+    if (playhead >= a && playhead <= b) return
+    const start = playhead - (b - a) * 0.05
+    const next = reduce(this.slow, { type: 'setView', view: [start, start + b - a] }, this.now())
+    if (next === this.slow) return
+    this.slow = next
+    this.fast = { ...this.fast, cursor: null }
     this.listeners.forEach((l) => l())
   }
 
@@ -90,18 +129,29 @@ export class ViewStore {
     this.raf = null
     if (this.fast.playing) {
       const [, end] = extent(this.slow, this.now())
-      const elapsed = this.lastTick === null ? 0 : (timestamp - this.lastTick) * 1000 * this.fast.rate
+      // A background tab stops ticking; resume from where it was instead of jumping ahead.
+      const wall = this.lastTick === null ? 0 : Math.min(timestamp - this.lastTick, 250)
+      const elapsed = wall * 1000 * this.fast.rate
       const playhead = Math.min(this.fast.playhead + elapsed, end)
       this.fast = { ...this.fast, playhead, playing: playhead < end }
       this.lastTick = timestamp
+      this.keepPlayheadVisible()
       this.dirty = true
     }
     if (!this.dirty) return
     this.dirty = false
-    const { cursor, playhead, playing } = this.fast
-    const frame: Frame = { at: cursor ?? playhead, cursor, playhead, playing }
-    this.frameCallbacks.forEach((cb) => cb(frame))
-    if (playing) this.raf = requestAnimationFrame(this.tick)
+    const { cursor, playhead, playing, rate } = this.fast
+    const frame: Frame = { at: cursor ?? playhead, cursor, playhead, playing, rate }
+    for (const callback of this.frameCallbacks) {
+      try {
+        callback(frame)
+      } catch (error) {
+        // One widget that cannot draw must not stop the others or playback.
+        console.error('dashboard frame callback failed', error)
+        this.frameCallbacks.delete(callback)
+      }
+    }
+    if (playing && this.raf === null) this.raf = requestAnimationFrame(this.tick)
   }
 }
 
@@ -132,27 +182,29 @@ export function useView<T>(selector: (state: ViewState) => T, isEqual: (a: T, b:
   return useSyncExternalStore(store.subscribe, getSnapshot)
 }
 
-// useFrame runs callback once per frame with no React render. With a ref, it
+// useFrame runs callback once per frame with no React render, and again after
+// each render so new data shows at a cursor that has not moved. With a ref, it
 // is skipped while that element is scrolled out of view.
 export function useFrame(callback: FrameCallback, visibleRef?: RefObject<Element | null>) {
   const store = useViewStore()
   const latest = useRef(callback)
-  useEffect(() => {
+  const last = useRef<Frame | null>(null)
+  useLayoutEffect(() => {
     latest.current = callback
+    if (last.current) callback(last.current)
   })
   useEffect(() => {
     let visible = true
-    let last: Frame | null = null
     const el = visibleRef?.current
     const observer =
       el &&
       new IntersectionObserver(([entry]) => {
         visible = entry.isIntersecting
-        if (visible && last) latest.current(last)
+        if (visible && last.current) latest.current(last.current)
       })
     if (el && observer) observer.observe(el)
     const stop = store.onFrame((frame) => {
-      last = frame
+      last.current = frame
       if (visible) latest.current(frame)
     })
     return () => {
