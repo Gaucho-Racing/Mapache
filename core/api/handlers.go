@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gaucho-racing/mapache/core/config"
 	"github.com/gaucho-racing/mapache/core/database"
@@ -284,4 +285,89 @@ func GetMemberAccess(c *gin.Context) {
 func GetKeyConnection(c *gin.Context) {
 	conn, err := service.GetKeyConnection(c.Param("key"))
 	respond(c, http.StatusOK, conn, err)
+}
+
+func ListDashboards(c *gin.Context) {
+	dashboards, err := service.ListDashboards(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, dashboards, err)
+}
+
+func CreateDashboard(c *gin.Context) {
+	var in service.DashboardInput
+	if !bind(c, &in) {
+		return
+	}
+	dashboard, err := service.CreateDashboard(actor(c), c.Param("org"), in)
+	respond(c, http.StatusCreated, dashboard, err)
+}
+
+func GetDashboard(c *gin.Context) {
+	dashboard, err := service.GetDashboard(actor(c), c.Param("org"), c.Param("dashboard"))
+	respond(c, http.StatusOK, dashboard, err)
+}
+
+func RenameDashboard(c *gin.Context) {
+	var in struct {
+		Title *string `json:"title"`
+	}
+	if !bind(c, &in) {
+		return
+	}
+	dashboard, err := service.RenameDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in.Title)
+	respond(c, http.StatusOK, dashboard, err)
+}
+
+func ListDashboardVersions(c *gin.Context) {
+	versions, err := service.ListDashboardVersions(actor(c), c.Param("org"), c.Param("dashboard"))
+	respond(c, http.StatusOK, versions, err)
+}
+
+func GetDashboardVersion(c *gin.Context) {
+	version, err := strconv.Atoi(c.Param("version"))
+	if err != nil || version < 1 {
+		respond(c, http.StatusNotFound, nil, service.ErrNotFound)
+		return
+	}
+	dashboard, err := service.GetDashboardVersion(actor(c), c.Param("org"), c.Param("dashboard"), version)
+	respond(c, http.StatusOK, dashboard, err)
+}
+
+// SaveDashboardVersion answers 201 when the save made a personal copy of a
+// template, so the client can switch to the new dashboard ID.
+func SaveDashboardVersion(c *gin.Context) {
+	var in service.VersionInput
+	if !bind(c, &in) {
+		return
+	}
+	dashboard, forked, err := service.SaveDashboardVersion(actor(c), c.Param("org"), c.Param("dashboard"), in)
+	status := http.StatusOK
+	if forked {
+		status = http.StatusCreated
+	}
+	respond(c, status, dashboard, err)
+}
+
+func PublishDashboard(c *gin.Context) {
+	var in struct {
+		TemplateID *string `json:"template_id"`
+	}
+	if c.Request.ContentLength != 0 && !bind(c, &in) {
+		return
+	}
+	template, created, err := service.PublishDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in.TemplateID)
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	respond(c, status, template, err)
+}
+
+func ArchiveDashboard(c *gin.Context) {
+	dashboard, err := service.SetDashboardArchived(actor(c), c.Param("org"), c.Param("dashboard"), true)
+	respond(c, http.StatusOK, dashboard, err)
+}
+
+func UnarchiveDashboard(c *gin.Context) {
+	dashboard, err := service.SetDashboardArchived(actor(c), c.Param("org"), c.Param("dashboard"), false)
+	respond(c, http.StatusOK, dashboard, err)
 }

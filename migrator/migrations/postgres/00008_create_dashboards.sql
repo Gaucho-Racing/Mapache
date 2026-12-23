@@ -64,7 +64,12 @@ CREATE TABLE core.share_links (
 
 CREATE INDEX share_links_dashboard_id_idx ON core.share_links (dashboard_id);
 
+INSERT INTO core.role_permissions (role_id, permission)
+SELECT role_id, 'templates.manage' FROM core.role_permissions WHERE permission = 'org.update'
+ON CONFLICT DO NOTHING;
+
 -- +goose Down
+DELETE FROM core.role_permissions WHERE permission = 'templates.manage';
 DROP TABLE core.share_links;
 DROP TABLE core.saved_views;
 ALTER TABLE core.dashboards DROP CONSTRAINT dashboards_forked_from_fkey;
