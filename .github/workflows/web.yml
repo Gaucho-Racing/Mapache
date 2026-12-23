@@ -93,6 +93,7 @@ jobs:
           build-args: |
             VITE_GIT_SHA=${{ github.sha }}
             VITE_BUILD_TIME=${{ steps.buildtime.outputs.value }}
+            VITE_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           outputs: type=image,name=ghcr.io/gaucho-racing/mapache/web,push-by-digest=true,name-canonical=true,push=true
           cache-from: |
             type=gha,scope=build-${{ github.workflow }}-${{ steps.platform.outputs.pair }}-${{ github.ref_name }}

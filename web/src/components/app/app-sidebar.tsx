@@ -225,7 +225,7 @@ function UserMenu() {
               className="font-mono text-xs font-normal text-muted-foreground"
               title={`${buildInfo.commit}${buildInfo.builtAt ? ` · built ${new Date(buildInfo.builtAt).toLocaleString()}` : ''}`}
             >
-              web {buildInfo.commitShort}
+              {buildInfo.label}
             </DropdownMenuLabel>
           </DropdownMenuContent>
         </DropdownMenu>
