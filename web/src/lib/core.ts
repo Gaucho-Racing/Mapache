@@ -125,6 +125,40 @@ export type Device = {
 
 export type ConnectedKey = { connection: Connection; api_key: string }
 
+export type DashboardScope = 'personal' | 'template'
+
+// shortcut: the document is untyped until the dashboard runtime defines schema 1.
+export type DashboardDoc = Record<string, unknown>
+
+export type Dashboard = {
+  id: string
+  org_id: string
+  scope: DashboardScope
+  owner_id: string | null
+  title: string
+  forked_from: string | null
+  forked_from_version: number | null
+  archived_at: string | null
+  archived_by: string | null
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+  version: number
+}
+
+export type DashboardWithDoc = Dashboard & { doc_schema: number; message?: string; doc: DashboardDoc }
+
+export type DashboardVersion = {
+  version: number
+  doc_schema: number
+  message: string
+  created_by: string | null
+  created_at: string
+}
+
+export type DashboardVersionInput = { doc: DashboardDoc; doc_schema: number; message?: string }
+
 export type VehicleInput = { name?: string; slug?: string; description?: string }
 export type RoleInput = { name?: string; description?: string; permissions?: string[] }
 
@@ -142,6 +176,11 @@ export const keys = {
   vehicles: (id: string) => ['orgs', id, 'vehicles'] as const,
   devices: (id: string) => ['orgs', id, 'devices'] as const,
   vehicleDevices: (id: string, vehicleID: string) => ['orgs', id, 'vehicles', vehicleID, 'devices'] as const,
+  dashboards: (id: string) => ['orgs', id, 'dashboards'] as const,
+  dashboard: (id: string, dashboardID: string) => ['orgs', id, 'dashboards', dashboardID] as const,
+  dashboardVersions: (id: string, dashboardID: string) => ['orgs', id, 'dashboards', dashboardID, 'versions'] as const,
+  dashboardVersion: (id: string, dashboardID: string, version: number) =>
+    ['orgs', id, 'dashboards', dashboardID, 'versions', version] as const,
 }
 
 export const meQuery = queryOptions({
@@ -182,6 +221,34 @@ export const vehicleDevicesQuery = (orgID: string, vehicleID: string) =>
   queryOptions({
     queryKey: keys.vehicleDevices(orgID, vehicleID),
     queryFn: () => request<Connection[]>('GET', `${org(orgID)}/vehicles/${vehicleID}/devices`),
+  })
+
+const dashboard = (orgID: string, dashboardID: string) => `${org(orgID)}/dashboards/${dashboardID}`
+
+export const dashboardsQuery = (orgID: string) =>
+  queryOptions({
+    queryKey: keys.dashboards(orgID),
+    queryFn: () => request<Dashboard[]>('GET', `${org(orgID)}/dashboards`),
+  })
+
+export const dashboardQuery = (orgID: string, dashboardID: string) =>
+  queryOptions({
+    queryKey: keys.dashboard(orgID, dashboardID),
+    queryFn: () => request<DashboardWithDoc>('GET', dashboard(orgID, dashboardID)),
+  })
+
+export const dashboardVersionsQuery = (orgID: string, dashboardID: string) =>
+  queryOptions({
+    queryKey: keys.dashboardVersions(orgID, dashboardID),
+    queryFn: () => request<DashboardVersion[]>('GET', `${dashboard(orgID, dashboardID)}/versions`),
+  })
+
+// Saved versions never change, so one fetched version stays fresh forever.
+export const dashboardVersionQuery = (orgID: string, dashboardID: string, version: number) =>
+  queryOptions({
+    queryKey: keys.dashboardVersion(orgID, dashboardID, version),
+    queryFn: () => request<DashboardWithDoc>('GET', `${dashboard(orgID, dashboardID)}/versions/${version}`),
+    staleTime: Infinity,
   })
 
 export function displayName(person: { first_name: string | null; last_name: string | null; email?: string }) {
@@ -369,5 +436,43 @@ export function useDisconnectAllDevices(orgID: string) {
 export function useSetKafkaEnabled(orgID: string) {
   return useOrgMutation(orgID, ({ vehicleID, deviceID, enabled }: ConnectionRef & { enabled: boolean }) =>
     request<Connection>(enabled ? 'PUT' : 'DELETE', `${connection(orgID, vehicleID, deviceID)}/kafka`),
+  )
+}
+
+export function useCreateDashboard(orgID: string) {
+  return useOrgMutation(orgID, (input: DashboardVersionInput & { title: string }) =>
+    request<DashboardWithDoc>('POST', `${org(orgID)}/dashboards`, input),
+  )
+}
+
+// Saving over a template returns a new personal copy: compare the returned id
+// with the one saved to know whether to navigate to it.
+export function useSaveDashboard(orgID: string) {
+  return useOrgMutation(
+    orgID,
+    ({ id, baseVersion, ...input }: DashboardVersionInput & { id: string; baseVersion: number }) =>
+      request<DashboardWithDoc>('POST', `${dashboard(orgID, id)}/versions`, { ...input, base_version: baseVersion }),
+  )
+}
+
+export function usePublishDashboard(orgID: string) {
+  return useOrgMutation(orgID, ({ id, templateID }: { id: string; templateID?: string }) =>
+    request<DashboardWithDoc>(
+      'POST',
+      `${dashboard(orgID, id)}/publish`,
+      templateID ? { template_id: templateID } : undefined,
+    ),
+  )
+}
+
+export function useRenameDashboard(orgID: string) {
+  return useOrgMutation(orgID, ({ id, title }: { id: string; title: string }) =>
+    request<DashboardWithDoc>('PATCH', dashboard(orgID, id), { title }),
+  )
+}
+
+export function useSetDashboardArchived(orgID: string) {
+  return useOrgMutation(orgID, ({ id, archived }: { id: string; archived: boolean }) =>
+    request<DashboardWithDoc>('POST', `${dashboard(orgID, id)}/${archived ? 'archive' : 'unarchive'}`),
   )
 }
