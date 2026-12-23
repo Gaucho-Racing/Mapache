@@ -18,6 +18,7 @@ import (
 	"github.com/gaucho-racing/mapache/admin/database"
 	"github.com/gaucho-racing/mapache/admin/service"
 	"github.com/gaucho-racing/mapache/admin/web"
+	"github.com/gaucho-racing/mapache/pkg/buildinfo"
 	"github.com/gaucho-racing/mapache/pkg/dbversion"
 	"github.com/gin-gonic/gin"
 )
@@ -49,7 +50,7 @@ func loadTemplates() {
 	funcs := template.FuncMap{
 		"navItems": func() []navItem { return nav },
 		"base":     func() string { return config.BasePath },
-		"env":      func() string { return config.Env },
+		"build":    currentBuild,
 		"ts":       formatTime,
 		"ago":      ago,
 		"cell":     formatCell,
@@ -293,4 +294,36 @@ func idLink(s string) string {
 		return link("/orgs/" + s)
 	}
 	return ""
+}
+
+const repositoryURL = "https://github.com/Gaucho-Racing/Mapache"
+
+type buildLabel struct {
+	Name        string
+	Version     string
+	CommitShort string
+	CommitURL   string
+	BuiltAt     string
+}
+
+// currentBuild names the environment from how the binary was built: release
+// builds carry a version, other CI builds only a commit, local builds neither.
+func currentBuild() buildLabel {
+	info := buildinfo.Get()
+	label := buildLabel{Name: "MAPACHE DEVELOPMENT"}
+	if info.Commit == "unknown" {
+		return label
+	}
+	label.CommitShort = info.CommitShort
+	label.CommitURL = repositoryURL + "/commit/" + info.Commit
+	if info.BuiltAt != "unknown" {
+		label.BuiltAt = info.BuiltAt
+	}
+	if info.Version != "" {
+		label.Name = "MAPACHE PRODUCTION"
+		label.Version = "v" + info.Version
+	} else {
+		label.Name = "MAPACHE STAGING"
+	}
+	return label
 }

@@ -18,8 +18,9 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG GIT_SHA=unknown
 ARG BUILD_TIME=unknown
+ARG VERSION=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -C admin -trimpath \
-    -ldflags "-X github.com/gaucho-racing/mapache/pkg/buildinfo.Commit=$GIT_SHA -X github.com/gaucho-racing/mapache/pkg/buildinfo.BuiltAt=$BUILD_TIME" \
+    -ldflags "-X github.com/gaucho-racing/mapache/pkg/buildinfo.Commit=$GIT_SHA -X github.com/gaucho-racing/mapache/pkg/buildinfo.BuiltAt=$BUILD_TIME -X github.com/gaucho-racing/mapache/pkg/buildinfo.Version=$VERSION" \
     -o /admin .
 
 FROM alpine:3.22
