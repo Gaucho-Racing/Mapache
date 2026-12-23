@@ -21,7 +21,7 @@ const (
 	Vehicle      Prefix = "veh"
 	Upload       Prefix = "upl"
 	Dashboard    Prefix = "dsh"
-	ViewPreset   Prefix = "vpr"
+	SavedView    Prefix = "svw"
 	ShareLink    Prefix = "shl"
 )
 

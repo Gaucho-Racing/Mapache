@@ -8,25 +8,28 @@ import (
 type DashboardScope string
 
 const (
-	DashboardScopeOrg      DashboardScope = "org"
 	DashboardScopePersonal DashboardScope = "personal"
+	DashboardScopeTemplate DashboardScope = "template"
 )
 
 // Dashboard names no session or vehicle, so one layout opens on any car in
 // its organization. Its content lives in insert-only DashboardVersion rows.
+// Personal dashboards belong to their owner; templates are published to the
+// organization, have no owner and are copied rather than edited by others.
 type Dashboard struct {
-	ID         string         `json:"id" gorm:"primaryKey"`
-	OrgID      string         `json:"org_id"`
-	Scope      DashboardScope `json:"scope"`
-	OwnerID    *string        `json:"owner_id"`
-	Title      string         `json:"title"`
-	ForkedFrom *string        `json:"forked_from"`
-	ArchivedAt *time.Time     `json:"archived_at"`
-	ArchivedBy *string        `json:"archived_by"`
-	CreatedBy  *string        `json:"created_by"`
-	UpdatedBy  *string        `json:"updated_by"`
-	CreatedAt  time.Time      `json:"created_at"`
-	UpdatedAt  time.Time      `json:"updated_at"`
+	ID                string         `json:"id" gorm:"primaryKey"`
+	OrgID             string         `json:"org_id"`
+	Scope             DashboardScope `json:"scope"`
+	OwnerID           *string        `json:"owner_id"`
+	Title             string         `json:"title"`
+	ForkedFrom        *string        `json:"forked_from"`
+	ForkedFromVersion *int           `json:"forked_from_version"`
+	ArchivedAt        *time.Time     `json:"archived_at"`
+	ArchivedBy        *string        `json:"archived_by"`
+	CreatedBy         *string        `json:"created_by"`
+	UpdatedBy         *string        `json:"updated_by"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
 }
 
 func (Dashboard) TableName() string { return "core.dashboards" }
@@ -44,9 +47,9 @@ type DashboardVersion struct {
 
 func (DashboardVersion) TableName() string { return "core.dashboard_versions" }
 
-// ViewPreset is a person's saved view state. Without a dashboard it applies
-// to any dashboard in the organization.
-type ViewPreset struct {
+// SavedView is a person's saved view state: which spans, domain, window and
+// selection. Without a dashboard it applies to any dashboard in the organization.
+type SavedView struct {
 	ID          string          `json:"id" gorm:"primaryKey"`
 	OrgID       string          `json:"org_id"`
 	DashboardID *string         `json:"dashboard_id"`
@@ -57,7 +60,7 @@ type ViewPreset struct {
 	UpdatedAt   time.Time       `json:"updated_at"`
 }
 
-func (ViewPreset) TableName() string { return "core.view_presets" }
+func (SavedView) TableName() string { return "core.saved_views" }
 
 // ShareLink pins a dashboard version and view state frozen to absolute
 // values, so it shows the same thing after newer data arrives.

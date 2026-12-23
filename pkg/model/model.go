@@ -24,7 +24,7 @@ func All() []any {
 		&OrgRateLimit{},
 		&Dashboard{},
 		&DashboardVersion{},
-		&ViewPreset{},
+		&SavedView{},
 		&ShareLink{},
 	}
 }
