@@ -8,8 +8,8 @@ import '../providers.dart';
 import '../telemetry/mqtt_uploader.dart';
 import '../telemetry/recorder.dart';
 import '../telemetry/signal.dart';
+import 'kit.dart';
 import 'theme.dart';
-import 'widgets.dart';
 
 class RecordScreen extends ConsumerStatefulWidget {
   const RecordScreen({super.key, required this.org});
@@ -31,30 +31,23 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final recorder = ref.watch(recorderProvider);
 
     return switch ((phone, vehicles, keys)) {
-      (AsyncError(:final error), _, _) ||
-      (_, AsyncError(:final error), _) ||
-      (_, _, AsyncError(:final error)) => Centered(child: Message(errorMessage(error))),
-      (AsyncData(value: final device), AsyncData(value: final allVehicles), AsyncData(value: final held)) => _build(
-        context,
-        device,
-        allVehicles,
-        held,
-        recorder,
-      ),
+      (AsyncError(:final error), _, _) || (_, AsyncError(:final error), _) || (_, _, AsyncError(:final error)) =>
+        Padding(padding: const EdgeInsets.all(16), child: FormError(errorMessage(error))),
+      (
+        AsyncValue(value: final device, hasValue: true),
+        AsyncValue(value: final allVehicles?),
+        AsyncValue(value: final held?),
+      ) =>
+        _content(device, allVehicles, held, recorder),
       _ => const Loading(),
     };
   }
 
-  Widget _build(
-    BuildContext context,
-    Device? device,
-    List<Vehicle> allVehicles,
-    Set<String> held,
-    RecorderState recorder,
-  ) {
+  Widget _content(Device? device, List<Vehicle> allVehicles, Set<String> held, RecorderState recorder) {
     if (device == null) {
-      return const Centered(
-        child: Message('Register this phone on the This phone tab before recording.', tone: Tone.muted),
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Notice('Register this phone on the This phone tab before recording.'),
       );
     }
     final linked = {for (final c in device.connections) c.vehicleId};
@@ -62,63 +55,80 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final selectedId = recorder.recording
         ? recorder.vehicleId
         : (choices.any((v) => v.id == _vehicleId) ? _vehicleId : choices.firstOrNull?.id);
-    final busy = recorder.starting;
+    final selected = allVehicles.where((v) => v.id == selectedId).firstOrNull;
+    final locked = recorder.recording || recorder.starting;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (device.disabled)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 16),
-            child: Message(
-              'This phone is disabled in this organization, so uploads are refused. Enable it in Mapache on the web.',
-              tone: Tone.warning,
-            ),
+        if (device.disabled) ...[
+          const Notice(
+            'This phone is disabled in this organization, so uploads are refused. Enable it in Mapache on the web.',
+            tone: Tone.warning,
           ),
+          const SizedBox(height: 16),
+        ],
         Panel(
-          title: 'Vehicle',
+          title: 'Session',
+          actions: recorder.recording
+              ? const Tag('Live', variant: BadgeVariant.live, icon: Icons.circle)
+              : const Tag('Idle', variant: BadgeVariant.outline),
           child: choices.isEmpty
-              ? const Message('Link this phone to a vehicle on the This phone tab first.', tone: Tone.muted)
+              ? const Notice('Link this phone to a vehicle on the This phone tab first.')
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedId,
-                      items: [for (final v in choices) DropdownMenuItem(value: v.id, child: Text(v.name))],
-                      onChanged: recorder.recording || busy ? null : (id) => setState(() => _vehicleId = id),
-                      decoration: const InputDecoration(),
+                    LabeledField(
+                      label: 'Vehicle',
+                      child: _VehicleSelect(
+                        selected: selected,
+                        enabled: !locked,
+                        onTap: () => _pickVehicle(choices, selectedId),
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     recorder.recording
-                        ? FilledButton.icon(
-                            style: FilledButton.styleFrom(backgroundColor: Palette.critical),
+                        ? Btn(
+                            label: 'Stop recording',
+                            leading: Icons.stop_rounded,
+                            variant: BtnVariant.destructive,
+                            size: BtnSize.lg,
+                            expand: true,
                             onPressed: () => ref.read(recorderProvider.notifier).stop(),
-                            icon: const Icon(Icons.stop),
-                            label: const Text('Stop'),
                           )
-                        : FilledButton.icon(
-                            onPressed: busy || selectedId == null
+                        : Btn(
+                            label: recorder.starting ? 'Starting…' : 'Start recording',
+                            leading: Icons.fiber_manual_record,
+                            size: BtnSize.lg,
+                            expand: true,
+                            busy: recorder.starting,
+                            onPressed: selectedId == null
                                 ? null
                                 : () => ref
                                       .read(recorderProvider.notifier)
                                       .start(deviceId: device.id, vehicleId: selectedId),
-                            icon: const Icon(Icons.fiber_manual_record),
-                            label: Text(busy ? 'Starting…' : 'Start recording'),
                           ),
+                    if (recorder.error != null) ...[
+                      const SizedBox(height: 12),
+                      FormError(recorder.error!),
+                      if (recorder.needsSettings) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Btn(
+                            label: 'Open Settings',
+                            variant: BtnVariant.outline,
+                            size: BtnSize.sm,
+                            onPressed: Geolocator.openAppSettings,
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
         ),
-        if (recorder.error != null) ...[
-          const SizedBox(height: 16),
-          Message(
-            recorder.error!,
-            action: recorder.needsSettings
-                ? OutlinedButton(onPressed: Geolocator.openAppSettings, child: const Text('Open Settings'))
-                : null,
-          ),
-        ],
         const SizedBox(height: 16),
-        _ReadoutsPanel(latest: recorder.latest),
+        _GpsPanel(latest: recorder.latest),
         const SizedBox(height: 16),
         _UploadPanel(recorder: recorder),
         const SizedBox(height: 16),
@@ -126,10 +136,89 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
       ],
     );
   }
+
+  Future<void> _pickVehicle(List<Vehicle> choices, String? selectedId) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('Vehicle', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+            for (final v in choices)
+              InkWell(
+                onTap: () => Navigator.pop(context, v.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(v.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                            Text(v.slug, style: mono(size: 12, color: Palette.mutedForeground)),
+                          ],
+                        ),
+                      ),
+                      if (v.id == selectedId) const Icon(Icons.check, size: 18, color: Palette.foreground),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) setState(() => _vehicleId = picked);
+  }
 }
 
-class _ReadoutsPanel extends StatelessWidget {
-  const _ReadoutsPanel({required this.latest});
+class _VehicleSelect extends StatelessWidget {
+  const _VehicleSelect({required this.selected, required this.enabled, required this.onTap});
+
+  final Vehicle? selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: enabled ? 1 : 0.6,
+    child: Material(
+      color: Palette.inputFill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.md),
+        side: const BorderSide(color: Palette.borderStrong),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          height: 40,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(child: Text(selected?.name ?? 'Choose a vehicle', style: const TextStyle(fontSize: 15))),
+                if (selected != null) Text(selected!.slug, style: mono(size: 12, color: Palette.mutedForeground)),
+                const SizedBox(width: 8),
+                const Icon(Icons.unfold_more, size: 16, color: Palette.mutedForeground),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _GpsPanel extends StatelessWidget {
+  const _GpsPanel({required this.latest});
 
   final Map<String, Signal> latest;
 
@@ -142,34 +231,29 @@ class _ReadoutsPanel extends StatelessWidget {
     final age = fix == null ? null : DateTime.now().difference(DateTime.fromMicrosecondsSinceEpoch(fix.ts));
     return Panel(
       title: 'GPS',
-      trailing: Text(age == null ? 'no fix' : '${age.inSeconds}s ago', style: mono(size: 12, color: Palette.muted)),
+      meta: age == null ? 'no fix' : 'phone.gps · ${age.inSeconds}s ago',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                speed == null ? '—' : (speed * 3.6).toStringAsFixed(1),
-                style: mono(size: 44, weight: FontWeight.w700),
-              ),
+              Text(speed == null ? '—' : (speed * 3.6).toStringAsFixed(1), style: display(size: 56)),
               const SizedBox(width: 8),
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text('km/h', style: mono(color: Palette.muted)),
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('km/h', style: mono(size: 13, color: Palette.mutedForeground)),
               ),
               const Spacer(),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  speed == null ? '' : '${speed.toStringAsFixed(2)} m/s',
-                  style: mono(size: 12, color: Palette.muted),
+              if (speed != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('${speed.toStringAsFixed(2)} m/s', style: mono(size: 12, color: Palette.mutedForeground)),
                 ),
-              ),
             ],
           ),
-          const SizedBox(height: 12),
-          _Grid(
+          const SizedBox(height: 16),
+          StatGrid(
             cells: [
               ('Latitude', _fmt(GpsSignals.latitude, 6)),
               ('Longitude', _fmt(GpsSignals.longitude, 6)),
@@ -190,36 +274,26 @@ class _UploadPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = switch (recorder.link) {
-      LinkState.connected => const StatusLabel(tone: Tone.good, label: 'Connected', icon: Icons.cloud_done_outlined),
-      LinkState.connecting => const StatusLabel(
-        tone: Tone.warning,
-        label: 'Connecting',
-        icon: Icons.cloud_sync_outlined,
-      ),
-      LinkState.reconnecting => const StatusLabel(
-        tone: Tone.warning,
-        label: 'Reconnecting',
-        icon: Icons.cloud_sync_outlined,
-      ),
-      LinkState.refused => const StatusLabel(tone: Tone.critical, label: 'Refused', icon: Icons.cloud_off_outlined),
-      LinkState.stopped || null => const StatusLabel(tone: Tone.muted, label: 'Idle', icon: Icons.cloud_outlined),
+      LinkState.connected => const StatusLabel(tone: Tone.good, label: 'Connected', icon: Icons.check_circle),
+      LinkState.connecting => const StatusLabel(tone: Tone.warning, label: 'Connecting', icon: Icons.sync),
+      LinkState.reconnecting => const StatusLabel(tone: Tone.warning, label: 'Reconnecting', icon: Icons.sync),
+      LinkState.refused => const StatusLabel(tone: Tone.critical, label: 'Refused', icon: Icons.error),
+      LinkState.stopped || null => const StatusLabel(tone: Tone.muted, label: 'Idle', icon: Icons.circle_outlined),
     };
     return Panel(
       title: 'Upload',
-      trailing: link,
+      actions: link,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Grid(
-            cells: [
-              ('Sent', '${recorder.sent}'),
-              ('Queued', '${recorder.queued}'),
-              if (recorder.dropped > 0) ('Dropped', '${recorder.dropped}'),
-            ],
+          StatGrid(
+            cells: [('Sent', '${recorder.sent}'), ('Queued', '${recorder.queued}'), ('Dropped', '${recorder.dropped}')],
           ),
           if (recorder.linkError != null && recorder.link != LinkState.connected) ...[
             const SizedBox(height: 12),
-            Message(recorder.linkError!, tone: recorder.link == LinkState.refused ? Tone.critical : Tone.warning),
+            recorder.link == LinkState.refused
+                ? FormError(recorder.linkError!)
+                : Notice(recorder.linkError!, tone: Tone.warning),
           ],
         ],
       ),
@@ -237,74 +311,39 @@ class _ReportsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Panel(
-    title: 'Errors from ingest',
-    trailing: Text('${reports.length}', style: mono(size: 12, color: Palette.muted)),
+    title: 'Problems',
+    meta: '${reports.length}',
     child: reports.isEmpty
-        ? Text('None so far.', style: TextStyle(color: Palette.muted, fontSize: 13))
+        ? const Text('Nothing reported by ingest.', style: TextStyle(fontSize: 13, color: Palette.mutedForeground))
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final r in reports)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(_time(r.at.toLocal()), style: mono(size: 12, color: Palette.muted)),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(r.message, style: const TextStyle(fontSize: 13))),
-                        ],
-                      ),
-                      if (r.retryAfter != null)
-                        Text(
-                          'Resending after ${r.retryAfter!.inMilliseconds} ms',
-                          style: mono(size: 12, color: Palette.muted),
-                        ),
-                      for (final e in r.rowErrors.take(3)) Text(e, style: mono(size: 12, color: Palette.muted)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-  );
-}
-
-class _Grid extends StatelessWidget {
-  const _Grid({required this.cells});
-
-  final List<(String, String)> cells;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: Container(
-      color: Palette.border,
-      child: Row(
-        children: [
-          for (final (i, (label, value)) in cells.indexed) ...[
-            if (i > 0) const SizedBox(width: 1),
-            Expanded(
-              child: Container(
-                color: Palette.panelRaised,
-                padding: const EdgeInsets.all(10),
-                child: Column(
+              for (final (i, r) in reports.indexed) ...[
+                if (i > 0) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider()),
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: TextStyle(color: Palette.muted, fontSize: 12)),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(value, style: mono(size: 15)),
+                    Text(_time(r.at.toLocal()), style: mono(size: 12, color: Palette.mutedForeground)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(r.message, style: const TextStyle(fontSize: 13)),
+                          if (r.retryAfter != null)
+                            Text(
+                              'Resending after ${r.retryAfter!.inMilliseconds} ms',
+                              style: mono(size: 12, color: Palette.mutedForeground),
+                            ),
+                          for (final e in r.rowErrors.take(3))
+                            Text(e, style: mono(size: 12, color: Palette.mutedForeground)),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    ),
+              ],
+            ],
+          ),
   );
 }

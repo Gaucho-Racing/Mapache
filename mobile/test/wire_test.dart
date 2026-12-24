@@ -6,6 +6,7 @@ import 'package:mapache_mobile/data/gateway.dart';
 import 'package:mapache_mobile/data/key_store.dart';
 import 'package:mapache_mobile/telemetry/mqtt_uploader.dart';
 import 'package:mapache_mobile/telemetry/signal.dart';
+import 'package:mapache_mobile/ui/phone_screen.dart';
 
 Position position({double speed = 3.5, bool hasSpeed = true, double accuracy = 4, bool hasAccuracy = true}) => Position(
   latitude: 34.414,
@@ -101,5 +102,12 @@ void main() {
       () => AppConfig(environment: 'x', apiBaseUrl: Uri.parse('http://h'), mqttUri: Uri.parse('ws://h')),
       throwsArgumentError,
     );
+  });
+
+  test('the default device name leads with the first name', () {
+    expect(defaultDeviceName('Bharat', 'iPhone 17 Pro'), "Bharat's iPhone 17 Pro");
+    expect(defaultDeviceName('  ', 'Pixel 9'), 'Pixel 9');
+    expect(defaultDeviceName(null, 'Pixel 9'), 'Pixel 9');
+    expect(defaultDeviceName('x' * 95, 'Pixel 9'), 'Pixel 9');
   });
 }

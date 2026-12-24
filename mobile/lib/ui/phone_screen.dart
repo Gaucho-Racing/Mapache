@@ -7,8 +7,8 @@ import '../data/models.dart';
 import '../data/phone_identity.dart';
 import '../providers.dart';
 import '../telemetry/recorder.dart';
+import 'kit.dart';
 import 'theme.dart';
-import 'widgets.dart';
 
 class PhoneScreen extends ConsumerWidget {
   const PhoneScreen({super.key, required this.org});
@@ -28,6 +28,8 @@ class PhoneScreen extends ConsumerWidget {
     final phone = ref.watch(thisPhoneProvider(org.id));
     final permissions = ref.watch(permissionsProvider(org.id));
     return RefreshIndicator(
+      color: Palette.foreground,
+      backgroundColor: Palette.panelRaised,
       onRefresh: () => _refresh(ref),
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -35,21 +37,36 @@ class PhoneScreen extends ConsumerWidget {
           switch ((identity, phone, permissions)) {
             (AsyncError(:final error), _, _) ||
             (_, AsyncError(:final error), _) ||
-            (_, _, AsyncError(:final error)) => Message(
-              errorMessage(error),
-              action: OutlinedButton(onPressed: () => _refresh(ref), child: const Text('Try again')),
-            ),
-            (AsyncData(value: final id), AsyncData(value: final device), AsyncData(value: final perms)) => Column(
+            (_, _, AsyncError(:final error)) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _RegistrationPanel(org: org, identity: id, device: device, permissions: perms),
-                if (device != null) ...[
-                  const SizedBox(height: 16),
-                  _VehiclesPanel(org: org, device: device, permissions: perms),
-                ],
+                FormError(errorMessage(error)),
+                const SizedBox(height: 12),
+                Btn(label: 'Try again', variant: BtnVariant.outline, onPressed: () => _refresh(ref)),
               ],
             ),
-            _ => const Padding(padding: EdgeInsets.only(top: 48), child: Loading()),
+            (
+              AsyncValue(value: final id?),
+              AsyncValue(value: final device, hasValue: true),
+              AsyncValue(value: final perms?),
+            ) =>
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RegistrationPanel(
+                    org: org,
+                    identity: id,
+                    device: device,
+                    permissions: perms,
+                    defaultName: defaultDeviceName(ref.watch(profileProvider).value?.firstName, id.model),
+                  ),
+                  if (device != null) ...[
+                    const SizedBox(height: 16),
+                    _VehiclesPanel(org: org, device: device, permissions: perms),
+                  ],
+                ],
+              ),
+            _ => const Padding(padding: EdgeInsets.only(top: 64), child: Loading()),
           },
         ],
       ),
@@ -63,10 +80,12 @@ class _RegistrationPanel extends ConsumerStatefulWidget {
     required this.identity,
     required this.device,
     required this.permissions,
+    required this.defaultName,
   });
 
   final Organization org;
   final PhoneIdentity identity;
+  final String defaultName;
   final Device? device;
   final Permissions permissions;
 
@@ -75,8 +94,16 @@ class _RegistrationPanel extends ConsumerStatefulWidget {
 }
 
 class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
-  late final _name = TextEditingController(text: widget.identity.model);
+  late final _name = TextEditingController(text: widget.defaultName);
+  bool _edited = false;
   bool _busy = false;
+
+  @override
+  void didUpdateWidget(covariant _RegistrationPanel old) {
+    super.didUpdateWidget(old);
+    if (!_edited && widget.defaultName != old.defaultName) _name.text = widget.defaultName;
+  }
+
   String? _error;
 
   @override
@@ -106,24 +133,40 @@ class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
   @override
   Widget build(BuildContext context) {
     final device = widget.device;
-    final idLine = Text(widget.identity.hardwareId, style: mono(size: 11, color: Palette.muted));
+    final hardware = Text(
+      widget.identity.hardwareId,
+      style: mono(size: 11, color: Palette.subtleForeground),
+      overflow: TextOverflow.ellipsis,
+    );
     if (device != null) {
       return Panel(
         title: 'This phone',
-        trailing: device.disabled
-            ? const StatusLabel(tone: Tone.warning, label: 'Disabled', icon: Icons.block)
-            : const StatusLabel(tone: Tone.good, label: 'Registered', icon: Icons.check_circle),
+        actions: device.disabled
+            ? const Tag('Disabled', variant: BadgeVariant.warning, icon: Icons.block)
+            : const Tag('Registered', variant: BadgeVariant.live, icon: Icons.check),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(device.name, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            idLine,
+            Row(
+              children: [
+                const Icon(Icons.smartphone_outlined, size: 28, color: Palette.mutedForeground),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(device.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      hardware,
+                    ],
+                  ),
+                ),
+              ],
+            ),
             if (device.disabled) ...[
               const SizedBox(height: 12),
-              const Message(
-                'This phone is disabled in this organization, so it cannot upload. '
-                'Someone with Manage devices can enable it on the device page in Mapache on the web.',
+              const Notice(
+                'This phone is disabled in this organization, so it cannot upload. Someone with Manage devices can enable it on its device page in Mapache on the web.',
                 tone: Tone.warning,
               ),
             ],
@@ -131,36 +174,58 @@ class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
         ),
       );
     }
+    final canManage = widget.permissions.canManageDevices;
     return Panel(
       title: 'This phone',
-      trailing: const StatusLabel(tone: Tone.muted, label: 'Not registered', icon: Icons.radio_button_unchecked),
+      actions: const Tag('Not registered', variant: BadgeVariant.outline),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          idLine,
-          const SizedBox(height: 12),
-          if (!widget.permissions.canManageDevices)
-            const Message(
-              'Registering a phone needs the Manage devices permission in this organization. '
-              'Ask an admin to grant it or register the phone for you.',
-              tone: Tone.muted,
+          const Text(
+            'Register this phone as a device in this organization to upload telemetry from it.',
+            style: TextStyle(fontSize: 14, color: Palette.mutedForeground, height: 1.45),
+          ),
+          const SizedBox(height: 4),
+          hardware,
+          const SizedBox(height: 16),
+          if (!canManage)
+            const Notice(
+              'Registering a phone needs the Manage devices permission. Ask an admin in this organization to grant it.',
             )
           else ...[
-            TextField(
-              controller: _name,
-              enabled: !_busy,
-              maxLength: 100,
-              decoration: const InputDecoration(labelText: 'Device name', counterText: ''),
+            LabeledField(
+              label: 'Device name',
+              child: TextField(
+                controller: _name,
+                enabled: !_busy,
+                maxLength: 100,
+                buildCounter: _noCounter,
+                onChanged: (_) => _edited = true,
+              ),
             ),
-            if (_error != null) ...[const SizedBox(height: 12), Message(_error!)],
-            const SizedBox(height: 12),
-            FilledButton(onPressed: _busy ? null : _register, child: const Text('Register')),
+            if (_error != null) ...[const SizedBox(height: 12), FormError(_error!)],
+            const SizedBox(height: 16),
+            Btn(label: 'Register phone', busy: _busy, expand: true, onPressed: _register),
           ],
         ],
       ),
     );
   }
 }
+
+/// "Bharat's iPhone 17 Pro", or just the model without a first name.
+String defaultDeviceName(String? firstName, String model) {
+  final first = firstName?.trim() ?? '';
+  final name = first.isEmpty ? model : "$first's $model";
+  return name.length <= 100 ? name : model;
+}
+
+Widget? _noCounter(
+  BuildContext context, {
+  required int currentLength,
+  required bool isFocused,
+  required int? maxLength,
+}) => null;
 
 class _VehiclesPanel extends ConsumerStatefulWidget {
   const _VehiclesPanel({required this.org, required this.device, required this.permissions});
@@ -207,16 +272,12 @@ class _VehiclesPanelState extends ConsumerState<_VehiclesPanel> {
       builder: (context) => AlertDialog(
         title: Text('Unlink ${v.name}?'),
         content: const Text(
-          'This phone stops uploading for this vehicle and its upload key is revoked. '
-          'Signals already collected are kept. You can link it again later.',
+          'This phone stops uploading for this vehicle and its upload key is revoked. Signals already collected are kept, and you can link it again later.',
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Palette.critical),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Unlink'),
-          ),
+          Btn(label: 'Cancel', variant: BtnVariant.outline, onPressed: () => Navigator.pop(context, false)),
+          Btn(label: 'Unlink', variant: BtnVariant.destructive, onPressed: () => Navigator.pop(context, true)),
         ],
       ),
     );
@@ -235,36 +296,45 @@ class _VehiclesPanelState extends ConsumerState<_VehiclesPanel> {
     final keys = ref.watch(storedKeysProvider(widget.org.id)).value ?? const <String>{};
     final linked = {for (final c in widget.device.connections) c.vehicleId};
     final canManage = widget.permissions.canManageDevices;
+    final idle = _busyVehicle == null;
     return Panel(
       title: 'Vehicles',
+      meta: '${linked.length} linked',
+      padded: false,
       child: switch (vehicles) {
-        AsyncError(:final error) => Message(errorMessage(error)),
-        AsyncData(value: final list) => Column(
+        AsyncError(:final error) => Padding(padding: const EdgeInsets.all(16), child: FormError(errorMessage(error))),
+        AsyncValue(value: final list?) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!canManage)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Message('Linking vehicles needs the Manage devices permission.', tone: Tone.muted),
+            if (!canManage || _error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: _error != null
+                    ? FormError(_error!)
+                    : const Notice('Linking vehicles needs the Manage devices permission.'),
               ),
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Message(_error!)),
             if (list.where((v) => !v.archived || linked.contains(v.id)).isEmpty)
-              const Message('This organization has no vehicles yet. Add one in Mapache on the web.', tone: Tone.muted),
-            for (final v in list.where((v) => !v.archived || linked.contains(v.id)))
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Notice('This organization has no vehicles yet. Add one in Mapache on the web.'),
+              ),
+            for (final (i, v) in list.where((v) => !v.archived || linked.contains(v.id)).indexed) ...[
+              if (i > 0) const Divider(),
               _VehicleRow(
                 vehicle: v,
                 linked: linked.contains(v.id),
                 hasKey: keys.contains(v.id),
                 busy: _busyVehicle == v.id,
-                enabled: canManage && _busyVehicle == null && !widget.device.disabled,
-                canUnlink: canManage && _busyVehicle == null,
+                enabled: canManage && idle && !widget.device.disabled,
+                canUnlink: canManage && idle,
                 onLink: () => _link(v),
                 onUnlink: () => _unlink(v),
                 onReplaceKey: () => _replaceKey(v),
               ),
+            ],
           ],
         ),
-        _ => const Loading(),
+        _ => const Padding(padding: EdgeInsets.all(24), child: Loading()),
       },
     );
   }
@@ -297,50 +367,47 @@ class _VehicleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget status;
     if (!linked) {
-      status = Text('Not linked', style: TextStyle(color: Palette.muted, fontSize: 13));
+      status = Text(vehicle.slug, style: mono(size: 12, color: Palette.mutedForeground));
     } else if (vehicle.archived) {
       status = const StatusLabel(tone: Tone.muted, label: 'Linked · archived', icon: Icons.archive_outlined);
     } else if (hasKey) {
-      status = const StatusLabel(tone: Tone.good, label: 'Linked', icon: Icons.link);
+      status = const StatusLabel(tone: Tone.good, label: 'Linked', icon: Icons.check_circle);
     } else {
-      status = const StatusLabel(tone: Tone.warning, label: 'Key missing on this phone', icon: Icons.key_off_outlined);
+      status = const StatusLabel(tone: Tone.warning, label: 'Upload key missing', icon: Icons.key_off_outlined);
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
+    final Widget trailing;
+    if (busy) {
+      trailing = const SizedBox(width: 32, child: Loading());
+    } else if (!linked) {
+      trailing = Btn(
+        label: 'Link',
+        leading: Icons.link,
+        variant: BtnVariant.outline,
+        size: BtnSize.sm,
+        onPressed: enabled ? onLink : null,
+      );
+    } else {
+      trailing = Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(vehicle.name, style: Theme.of(context).textTheme.bodyLarge),
-                const SizedBox(height: 2),
-                status,
-              ],
+          if (!hasKey && !vehicle.archived) ...[
+            Btn(
+              label: 'Replace key',
+              variant: BtnVariant.outline,
+              size: BtnSize.sm,
+              onPressed: enabled ? onReplaceKey : null,
             ),
+            const SizedBox(width: 8),
+          ],
+          Btn(
+            label: 'Unlink',
+            variant: BtnVariant.destructive,
+            size: BtnSize.sm,
+            onPressed: canUnlink ? onUnlink : null,
           ),
-          if (busy)
-            const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-          else if (!linked)
-            OutlinedButton(onPressed: enabled ? onLink : null, child: const Text('Link'))
-          else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!hasKey && !vehicle.archived)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: OutlinedButton(onPressed: enabled ? onReplaceKey : null, child: const Text('Replace key')),
-                  ),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: Palette.critical),
-                  onPressed: canUnlink ? onUnlink : null,
-                  child: const Text('Unlink'),
-                ),
-              ],
-            ),
         ],
-      ),
-    );
+      );
+    }
+    return SettingRow(title: vehicle.name, description: status, trailing: trailing);
   }
 }

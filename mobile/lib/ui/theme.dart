@@ -1,78 +1,135 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
+/// The web app's dark tokens (`web/src/index.css`).
 abstract final class Palette {
   static const background = Color(0xFF050506);
   static const panel = Color(0xFF0C0D10);
   static const panelRaised = Color(0xFF14161B);
+  static const muted = Color(0xFF181A20);
   static const foreground = Color(0xFFF2F3F5);
-  static const muted = Color(0xFF8D93A0);
+  static const mutedForeground = Color(0xFF8D93A0);
+  static const subtleForeground = Color(0xFF5B616D);
   static const border = Color(0x12FFFFFF);
+  static const borderStrong = Color(0x24FFFFFF);
+  static const inputFill = Color(0x0BFFFFFF);
   static const hud = Color(0xFFFF2BB8);
+  static const grPurple = Color(0xFF8412FC);
+  static const grPink = Color(0xFFE105A3);
   static const good = Color(0xFF0AAC23);
   static const warning = Color(0xFFFBB315);
   static const critical = Color(0xFFDC3C3D);
 }
 
-TextStyle mono({double size = 14, FontWeight weight = FontWeight.w500, Color color = Palette.foreground}) => TextStyle(
-  fontFamily: Platform.isIOS ? 'Menlo' : 'monospace',
+abstract final class Radii {
+  static const md = 8.0;
+  static const lg = 10.0;
+  static const xl = 14.0;
+}
+
+TextStyle mono({double size = 13, FontWeight weight = FontWeight.w400, Color color = Palette.foreground}) => TextStyle(
+  fontFamily: 'GeistMono',
   fontSize: size,
   fontWeight: weight,
   color: color,
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
+TextStyle display({double size = 28, Color color = Palette.foreground}) => TextStyle(
+  fontFamily: 'ChakraPetch',
+  fontSize: size,
+  fontWeight: FontWeight.w700,
+  height: 1,
+  color: color,
+  fontFeatures: const [FontFeature.tabularFigures()],
+);
+
 ThemeData buildTheme() {
   const scheme = ColorScheme.dark(
-    primary: Palette.hud,
-    onPrimary: Colors.white,
-    secondary: Palette.hud,
+    primary: Palette.foreground,
+    onPrimary: Palette.background,
+    secondary: Palette.panelRaised,
+    onSecondary: Palette.foreground,
     surface: Palette.background,
     onSurface: Palette.foreground,
+    onSurfaceVariant: Palette.mutedForeground,
+    surfaceContainerLowest: Palette.background,
     surfaceContainerLow: Palette.panel,
     surfaceContainer: Palette.panel,
     surfaceContainerHigh: Palette.panelRaised,
-    outline: Palette.border,
+    surfaceContainerHighest: Palette.panelRaised,
+    outline: Palette.borderStrong,
     outlineVariant: Palette.border,
     error: Palette.critical,
   );
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
-  return ThemeData(
-    useMaterial3: true,
-    colorScheme: scheme,
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Inter', brightness: Brightness.dark);
+  final inputBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(Radii.md),
+    borderSide: const BorderSide(color: Palette.borderStrong),
+  );
+  return base.copyWith(
     scaffoldBackgroundColor: Palette.background,
-    appBarTheme: const AppBarTheme(backgroundColor: Palette.background, surfaceTintColor: Colors.transparent),
-    cardTheme: CardThemeData(
-      color: Palette.panel,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Palette.border),
-      ),
+    splashFactory: NoSplash.splashFactory,
+    textTheme: base.textTheme.apply(bodyColor: Palette.foreground, displayColor: Palette.foreground),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: Palette.foreground,
+      selectionColor: Color(0x66FF2BB8),
+      selectionHandleColor: Palette.hud,
     ),
-    dividerTheme: const DividerThemeData(color: Palette.border, space: 1),
     inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
       filled: true,
-      fillColor: Palette.panelRaised,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Palette.hud),
+      fillColor: Palette.inputFill,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      hintStyle: const TextStyle(color: Palette.mutedForeground, fontSize: 15),
+      border: inputBorder,
+      enabledBorder: inputBorder,
+      disabledBorder: inputBorder,
+      focusedBorder: inputBorder.copyWith(borderSide: const BorderSide(color: Palette.hud, width: 1.5)),
+    ),
+    dividerTheme: const DividerThemeData(color: Palette.border, space: 1, thickness: 1),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Palette.foreground),
+    popupMenuTheme: PopupMenuThemeData(
+      color: Palette.panelRaised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.lg),
+        side: const BorderSide(color: Palette.border),
+      ),
+      textStyle: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: Palette.foreground),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Palette.panel,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.xl),
+        side: const BorderSide(color: Palette.border),
+      ),
+      titleTextStyle: const TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: Palette.foreground,
+      ),
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 14,
+        color: Palette.mutedForeground,
+        height: 1.45,
       ),
     ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: shape, minimumSize: const Size(0, 48)),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Palette.panel,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: Palette.borderStrong,
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        shape: shape,
-        minimumSize: const Size(0, 44),
-        foregroundColor: Palette.foreground,
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: Palette.panelRaised,
+      contentTextStyle: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: Palette.foreground),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.lg),
         side: const BorderSide(color: Palette.border),
       ),
     ),
-    navigationBarTheme: const NavigationBarThemeData(backgroundColor: Palette.panel, indicatorColor: Color(0x33FF2BB8)),
   );
 }

@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/gateway.dart';
 import '../providers.dart';
+import 'kit.dart';
 import 'theme.dart';
-import 'widgets.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -16,13 +19,22 @@ class SignInScreen extends ConsumerStatefulWidget {
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _register = TapGestureRecognizer();
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _register.onTap = () =>
+        launchUrl(ref.read(configProvider).apiBaseUrl.resolve('/register'), mode: LaunchMode.externalApplication);
+  }
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _register.dispose();
     super.dispose();
   }
 
@@ -38,11 +50,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       await ref.read(sessionProvider).signIn(_email.text.trim(), _password.text);
     } on Exception catch (e) {
-      if (mounted) {
-        setState(
-          () => _error = e is ApiException && e.status == 401 ? 'Incorrect email or password.' : errorMessage(e),
-        );
-      }
+      if (mounted) setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -51,65 +59,72 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(configProvider);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AutofillGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AuthScaffold(
+      child: AutofillGroup(
+        child: AuthForm(
+          title: 'Welcome back',
+          description: 'Sign in to get back on track.',
+          footer: Column(
+            children: [
+              Text.rich(
+                TextSpan(
+                  text: 'New here? ',
                   children: [
-                    Text(
-                      'Mapache',
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Sign in to record telemetry from this phone.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Palette.muted),
-                    ),
-                    const SizedBox(height: 32),
-                    TextField(
-                      controller: _email,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      autofillHints: const [AutofillHints.email],
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Email'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _password,
-                      enabled: !_busy,
-                      obscureText: true,
-                      autofillHints: const [AutofillHints.password],
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(labelText: 'Password'),
-                    ),
-                    if (_error != null) ...[const SizedBox(height: 16), Message(_error!)],
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: _busy
-                          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text('Sign in'),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      '${config.environment} · ${config.apiBaseUrl.host}',
-                      textAlign: TextAlign.center,
-                      style: mono(size: 12, color: Palette.muted),
+                    TextSpan(
+                      text: 'Create an account',
+                      recognizer: _register,
+                      style: const TextStyle(color: Palette.foreground, fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
+                textAlign: TextAlign.center,
+              ),
+              if (kDebugMode) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '${config.environment} · ${config.apiBaseUrl.host}',
+                  style: mono(size: 11, color: Palette.subtleForeground),
+                ),
+              ],
+            ],
+          ),
+          children: [
+            LabeledField(
+              label: 'Email',
+              child: TextField(
+                controller: _email,
+                enabled: !_busy,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(hintText: 'you@team.com'),
               ),
             ),
-          ),
+            const SizedBox(height: 16),
+            LabeledField(
+              label: 'Password',
+              child: TextField(
+                controller: _password,
+                enabled: !_busy,
+                obscureText: true,
+                autofillHints: const [AutofillHints.password],
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+            if (_error != null) ...[const SizedBox(height: 16), FormError(_error!)],
+            const SizedBox(height: 16),
+            Btn(
+              label: _busy ? 'Signing in…' : 'Sign in',
+              trailing: Icons.arrow_forward,
+              variant: BtnVariant.brand,
+              size: BtnSize.lg,
+              expand: true,
+              onPressed: _busy ? null : _submit,
+            ),
+          ],
         ),
       ),
     );

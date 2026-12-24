@@ -17,6 +17,7 @@ dependencies:
   material_ui: ^1.1.0
   mqtt5_client: ^5.6.0
   typed_data: ^1.4.0
+  url_launcher: ^6.3.3
   uuid: ^4.7.0
   wakelock_plus: ^1.8.2
 
@@ -27,3 +28,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/mapache.png
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: GeistMono
+      fonts:
+        - asset: assets/fonts/GeistMono.ttf
+    - family: ChakraPetch
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+          weight: 700
