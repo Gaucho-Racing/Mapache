@@ -12,7 +12,42 @@ env:
   FLUTTER_VERSION: 3.50.4
 
 jobs:
+  # build.yml waits on this workflow for every push, so it always runs and
+  # skips the slow jobs instead of using a paths filter. Main and tags always
+  # run; other branches run when they touch mobile/ since forking from main.
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      mobile: ${{ steps.diff.outputs.mobile }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for mobile changes
+        id: diff
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! base="$(git merge-base origin/main HEAD)"; then
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --quiet "$base" HEAD -- mobile .github/workflows/mobile.yml; then
+            echo "No mobile changes on this branch since $(git rev-parse --short "$base"); skipping."
+            echo "mobile=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
