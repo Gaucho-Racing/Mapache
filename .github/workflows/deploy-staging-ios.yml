@@ -42,8 +42,19 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          last="$(gh api "repos/$REPO/actions/workflows/deploy-staging-ios.yml/runs?branch=main&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // empty')"
+          # A run's head_sha is main's tip when it was queued, not the commit it
+          # deployed, and runs that skipped the upload still succeed; so find the
+          # last run that actually uploaded and read its commit from the run-name.
+          last=""
+          for run in $(gh api "repos/$REPO/actions/workflows/deploy-staging-ios.yml/runs?branch=main&status=success&per_page=30" \
+            --jq '.workflow_runs[].id'); do
+            uploaded="$(gh api "repos/$REPO/actions/runs/$run/jobs" \
+              --jq '[.jobs[].steps[] | select(.name == "Build and upload" and .conclusion == "success")] | length')"
+            if [ "$uploaded" -gt 0 ]; then
+              last="$(gh api "repos/$REPO/actions/runs/$run" --jq '.display_title' | grep -oE '[0-9a-f]{40}' | head -1)"
+              break
+            fi
+          done
           if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" "$HEAD_SHA" -- .; then
             echo "No mobile changes since $last; skipping upload."
             echo "changed=false" >> "$GITHUB_OUTPUT"
