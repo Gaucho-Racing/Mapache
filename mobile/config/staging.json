@@ -1,0 +1,5 @@
+{
+  "MAPACHE_ENV": "staging",
+  "MAPACHE_API_URL": "https://mapache-staging.racing",
+  "MAPACHE_MQTT_URL": "mqtts://mqtt.mapache-staging.racing:8883"
+}

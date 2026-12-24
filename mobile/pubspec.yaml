@@ -1,0 +1,42 @@
+name: mapache_mobile
+description: "Mapache Mobile: record phone telemetry to Mapache."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  device_info_plus: ^13.3.0
+  dio: ^5.11.1
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  geolocator: ^14.0.1
+  material_ui: ^1.1.0
+  mqtt5_client: ^5.6.0
+  path: ^1.9.1
+  sqflite: ^2.4.8
+  typed_data: ^1.4.0
+  url_launcher: ^6.3.3
+  uuid: ^4.7.0
+  wakelock_plus: ^1.8.2
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/mapache.png
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: GeistMono
+      fonts:
+        - asset: assets/fonts/GeistMono.ttf
+    - family: ChakraPetch
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+          weight: 700
