@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Mapache records your GPS position and speed while you record telemetry for a vehicle.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Mapache records your GPS position and speed while you record telemetry for a vehicle.</string>
 	<key>NSLocalNetworkUsageDescription</key>
