@@ -2,10 +2,12 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
 	"github.com/gaucho-racing/mapache/admin/service"
+	"github.com/gaucho-racing/mapache/pkg/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -132,6 +134,11 @@ func RunMigrations(db *service.Database) gin.HandlerFunc {
 			renderError(c, err)
 			return
 		}
+		what := fmt.Sprintf("%s %s from %d", db.Key, action, from)
+		if action == service.MigrateUpTo {
+			what = fmt.Sprintf("%s %s %d from %d", db.Key, action, target, from)
+		}
+		audit(c, model.AdminActionRunMigration, what)
 		status := http.StatusOK
 		if err != nil {
 			status = http.StatusInternalServerError

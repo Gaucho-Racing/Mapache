@@ -43,8 +43,27 @@ var BasePath = os.Getenv("BASE_PATH")
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
 
+// URL is admin's public address (e.g. "https://admin.mapache.racing"), used
+// for the Google redirect URI and to mark cookies Secure.
+var URL = os.Getenv("ADMIN_URL")
+
+var GoogleClientID = os.Getenv("ADMIN_GOOGLE_CLIENT_ID")
+var GoogleClientSecret = os.Getenv("ADMIN_GOOGLE_CLIENT_SECRET")
+
+// BootstrapEmails may always sign in, so admin is reachable before anyone is
+// added to the allowlist or before its migration has run.
+var BootstrapEmails []string
+
+// DevAdminEmail is who every request acts as when sign-in is off in dev.
+const DevAdminEmail = "admin@mapache-development.racing"
+
+// SignInEnabled is false only in dev without Google credentials.
+func SignInEnabled() bool {
+	return GoogleClientID != ""
+}
+
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 9
+const SchemaVersion = 10
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
 const ClickHouseSchemaVersion = 2

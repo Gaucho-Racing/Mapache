@@ -19,9 +19,13 @@
   <header class="topbar">
     <a class="brand" href="{{base}}/"><img src="{{base}}/static/mapache.png" alt="Mapache"><span>Admin</span></a>
     <nav>
-      {{range navItems}}<a href="{{base}}{{.Path}}"{{if eq .Key $.Nav}} class="active"{{end}}>{{.Label}}</a>{{end}}
+      {{if .Admin}}{{range navItems}}<a href="{{base}}{{.Path}}"{{if eq .Key $.Nav}} class="active"{{end}}>{{.Label}}</a>{{end}}{{end}}
     </nav>
     {{with build}}<span class="env"{{if .BuiltAt}} title="Built {{.BuiltAt}}"{{end}}>{{.Name}}{{with .Version}} - {{.}}{{end}}{{if .CommitShort}} - <a href="{{.CommitURL}}" target="_blank" rel="noreferrer">{{.CommitShort}}</a>{{end}}</span>{{end}}
+    {{if and .Admin .SignInEnabled}}<form class="account" method="post" action="{{base}}/auth/sign-out">
+      <span class="muted" title="Signed in as {{.Admin}}">{{.Admin}}</span>
+      <button type="submit" class="small">Sign out</button>
+    </form>{{end}}
     <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>

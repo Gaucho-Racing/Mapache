@@ -36,10 +36,35 @@ func Verify() {
 		DatabaseURL = "postgres://mapache:mapache@localhost:5432/mapache?sslmode=disable"
 		slog.Info("DATABASE_URL is not set, defaulting to local postgres")
 	}
+	verifySignIn()
 	if ClickHouseURL == "" {
 		slog.Info("CLICKHOUSE_URL is not set, ClickHouse pages are disabled")
 	}
 	if ValkeyURL == "" {
 		slog.Info("VALKEY_URL is not set, rate limit usage is hidden")
+	}
+}
+
+func verifySignIn() {
+	for _, email := range strings.Split(os.Getenv("ADMIN_BOOTSTRAP_EMAILS"), ",") {
+		if email = strings.ToLower(strings.TrimSpace(email)); email != "" {
+			BootstrapEmails = append(BootstrapEmails, email)
+		}
+	}
+	URL = strings.TrimSuffix(URL, "/")
+	if GoogleClientID == "" && GoogleClientSecret == "" {
+		if IsProduction() {
+			slog.Error("ADMIN_GOOGLE_CLIENT_ID and ADMIN_GOOGLE_CLIENT_SECRET are required when ENV=PROD")
+			os.Exit(1)
+		}
+		slog.Warn("Google sign-in is not configured, every request acts as " + DevAdminEmail)
+		return
+	}
+	if GoogleClientID == "" || GoogleClientSecret == "" || URL == "" {
+		slog.Error("Google sign-in needs ADMIN_GOOGLE_CLIENT_ID, ADMIN_GOOGLE_CLIENT_SECRET and ADMIN_URL")
+		os.Exit(1)
+	}
+	if len(BootstrapEmails) == 0 {
+		slog.Warn("ADMIN_BOOTSTRAP_EMAILS is not set, only admins in the allowlist can sign in")
 	}
 }
