@@ -36,6 +36,16 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 // Kafka topics.
 var IngestServiceURL = os.Getenv("INGEST_SERVICE_URL")
 
+// NotifyServiceURL, NotifyToken and NotifyEmailSenderID send invite emails
+// through Notify. Without a token, invites still work but are not emailed.
+var NotifyServiceURL = os.Getenv("NOTIFY_SERVICE_URL")
+var NotifyToken = os.Getenv("NOTIFY_TOKEN")
+var NotifyEmailSenderID = os.Getenv("NOTIFY_EMAIL_SENDER_ID")
+
+// WebURL is where people reach the web app, used for links in emails.
+// It defaults to the issuer, which is the web app's host in every deployment.
+var WebURL = os.Getenv("WEB_URL")
+
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
 
@@ -43,7 +53,7 @@ var Issuer = os.Getenv("AUTH_ISSUER")
 var DeviceEmailDomain string
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 7
+const SchemaVersion = 9
 
 func IsProduction() bool {
 	return Env == "PROD"

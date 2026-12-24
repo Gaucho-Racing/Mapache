@@ -32,8 +32,15 @@ services:
       INGEST_CACHE_TTL: 1s
       INGEST_ACTIVITY_FLUSH_INTERVAL: 1s
 
+  # The suite never sends real email, whatever the developer's .env holds.
   auth:
     ports: !reset []
+    environment:
+      NOTIFY_TOKEN: ""
+
+  core:
+    environment:
+      NOTIFY_TOKEN: ""
 
   web:
     build:

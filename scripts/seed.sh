@@ -144,7 +144,7 @@ role_ids() {
 }
 
 # revoke_pending ORG EMAIL revokes any pending invite for the email, so a fresh
-# one (with a token we know) can be issued.
+# one with the seeded roles can be issued.
 revoke_pending() {
   local org=$1 email=$2 id
   api GET "/api/core/orgs/$org/invites" "" "$admin_token"
@@ -173,9 +173,9 @@ ensure_member() {
   revoke_pending "$org" "$email"
   api POST "/api/core/orgs/$org/invites" "$(printf '{"email":"%s","role_ids":%s}' "$email" "$roles")" "$admin_token"
   expect 201 "invite $email"
-  local invite_token
-  invite_token=$(query 'd["token"]')
-  api POST /api/core/invites/accept "{\"token\":\"$invite_token\"}" "$token"
+  local invite_id
+  invite_id=$(query 'd["id"]')
+  api POST "/api/core/invites/$invite_id/accept" "" "$token"
   expect 200 "accept invite as $email"
   echo "  joined $email"
 }
@@ -189,8 +189,25 @@ ensure_invite() {
     return
   fi
   api POST "/api/core/orgs/$org/invites" "$(printf '{"email":"%s","role_ids":%s}' "$email" "$roles")" "$admin_token"
+  # 409 means they already joined, which is fine on a rerun.
+  [[ $status == 409 ]] && return
   expect 201 "invite $email"
   echo "  invited $email"
+}
+
+# ensure_code ORG ROLE_IDS_JSON leaves one open invite code and sets $code.
+ensure_code() {
+  local org=$1 roles=$2
+  api GET "/api/core/orgs/$org/invite-codes" "" "$admin_token"
+  expect 200 "list invite codes"
+  code=$(query 'next((c["code"] for c in d if c["expires_at"] is None and c["max_uses"] is None), "")')
+  if [[ -n $code ]]; then
+    return
+  fi
+  api POST "/api/core/orgs/$org/invite-codes" "{\"role_ids\":$roles}" "$admin_token"
+  expect 201 "create invite code"
+  code=$(query 'd["code"]')
+  echo "  created invite code $code"
 }
 
 for path in /api/auth/ping /api/core/ping; do
@@ -238,6 +255,9 @@ ensure_member "$apex" "$(role_ids "$apex" Member)"
 ensure_user newuser@example.com
 
 ensure_invite "$apex" new.hire@example.com "$(role_ids "$apex" Member)"
+ensure_invite "$dev" newuser@example.com "$(role_ids "$dev" Member)"
+ensure_code "$dev" "$(role_ids "$dev" Member)"
+dev_code=$code
 
 cat <<EOF
 
@@ -251,6 +271,9 @@ Seeded $base_url. Every account's password is "$password".
   jake@example.com     Admin of Apex GP F1
   anirudh@example.com  Member of Apex GP F1
   tien@example.com     Member of Apex GP F1
-  newuser@example.com  No profile and no organizations
+  newuser@example.com  No profile or organizations, pending invite to Mapache Development
   new.hire@example.com Pending invite to Apex GP F1 (no account)
+
+Invite code for Mapache Development (Member): $dev_code
+  $base_url/join#$dev_code
 EOF

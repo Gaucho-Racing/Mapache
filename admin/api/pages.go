@@ -119,6 +119,11 @@ func Org(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	inviteCodes, err := service.ListOrgInviteCodes(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	vehicles, err := service.ListOrgVehicles(ctx, orgID)
 	if err != nil {
 		renderError(c, err)
@@ -135,7 +140,7 @@ func Org(c *gin.Context) {
 		return
 	}
 	render(c, http.StatusOK, "org", gin.H{
-		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites,
+		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites, "InviteCodes": inviteCodes,
 		"Vehicles": vehicles, "Devices": devices, "RateLimits": limits,
 		"Usage": service.GetOrgRateLimitUsage(ctx, orgID, limits),
 	})

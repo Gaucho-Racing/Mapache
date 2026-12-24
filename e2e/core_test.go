@@ -4,8 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 type user struct {
@@ -81,27 +84,45 @@ func permissionsOf(t *testing.T, o org, u user) permissions {
 	return p
 }
 
+// invite sends a direct invite and returns its ID.
 func invite(t *testing.T, o org, inviter user, email string, roleIDs ...string) string {
 	t.Helper()
 	var created struct {
-		Token string `json:"token"`
+		ID        string `json:"id"`
+		EmailSent bool   `json:"email_sent"`
 	}
-	r := call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": email, "role_ids": roleIDs}, inviter.Token).
-		expect(t, http.StatusCreated)
-	r.decode(t, &created)
-	if created.Token == "" {
-		t.Fatal("invite response has no token")
+	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": email, "role_ids": roleIDs}, inviter.Token).
+		expect(t, http.StatusCreated).decode(t, &created)
+	if created.ID == "" {
+		t.Fatal("invite response has no id")
 	}
-	return created.Token
+	return created.ID
 }
 
 // join adds a fresh user to the organization through an invite.
 func join(t *testing.T, o org, inviter user, roleIDs ...string) user {
 	t.Helper()
 	u := newUser(t)
-	token := invite(t, o, inviter, u.Email, roleIDs...)
-	call(t, http.MethodPost, "/api/core/invites/accept", map[string]string{"token": token}, u.Token).expect(t, http.StatusOK)
+	inviteID := invite(t, o, inviter, u.Email, roleIDs...)
+	call(t, http.MethodPost, "/api/core/invites/"+inviteID+"/accept", nil, u.Token).expect(t, http.StatusOK)
 	return u
+}
+
+type receivedInvite struct {
+	ID  string `json:"id"`
+	Org struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"org"`
+	Roles     []struct{ ID string } `json:"roles"`
+	InvitedBy *string               `json:"invited_by"`
+}
+
+func receivedInvites(t *testing.T, u user) []receivedInvite {
+	t.Helper()
+	var invites []receivedInvite
+	call(t, http.MethodGet, "/api/core/invites", nil, u.Token).expect(t, http.StatusOK).decode(t, &invites)
+	return invites
 }
 
 func TestCoreRequiresAccessToken(t *testing.T) {
@@ -194,7 +215,15 @@ func TestInviteAndAccept(t *testing.T) {
 	invitee := newUser(t)
 	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": "Jordan", "last_name": "Chen"}, invitee.Token).
 		expect(t, http.StatusOK)
-	token := invite(t, o, owner, invitee.Email, memberRole.ID)
+	var created struct {
+		ID        string `json:"id"`
+		EmailSent bool   `json:"email_sent"`
+	}
+	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": invitee.Email, "role_ids": []string{memberRole.ID}}, owner.Token).
+		expect(t, http.StatusCreated).decode(t, &created)
+	if created.EmailSent {
+		t.Error("email_sent = true without a Notify token")
+	}
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": invitee.Email}, owner.Token).
 		expect(t, http.StatusConflict)
 
@@ -206,9 +235,23 @@ func TestInviteAndAccept(t *testing.T) {
 		t.Errorf("pending invites = %+v, want one for %s", pending, invitee.Email)
 	}
 
-	call(t, http.MethodPost, "/api/core/invites/accept", map[string]string{"token": token + "x"}, invitee.Token).expect(t, http.StatusBadRequest)
-	call(t, http.MethodPost, "/api/core/invites/accept", map[string]string{"token": token}, invitee.Token).expect(t, http.StatusOK)
-	call(t, http.MethodPost, "/api/core/invites/accept", map[string]string{"token": token}, invitee.Token).expect(t, http.StatusBadRequest)
+	got := receivedInvites(t, invitee)
+	if len(got) != 1 || got[0].ID != created.ID || got[0].Org.ID != o.ID || got[0].Org.Name != o.Name ||
+		len(got[0].Roles) != 1 || got[0].Roles[0].ID != memberRole.ID || got[0].InvitedBy == nil || *got[0].InvitedBy != owner.Email {
+		t.Fatalf("received invites = %+v, want the invite with its org, role and inviter", got)
+	}
+
+	stranger := newUser(t)
+	if got := receivedInvites(t, stranger); len(got) != 0 {
+		t.Errorf("someone else sees %d invite(s), want none", len(got))
+	}
+	call(t, http.MethodPost, "/api/core/invites/"+created.ID+"/accept", nil, stranger.Token).expect(t, http.StatusNotFound)
+
+	call(t, http.MethodPost, "/api/core/invites/"+created.ID+"/accept", nil, invitee.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPost, "/api/core/invites/"+created.ID+"/accept", nil, invitee.Token).expect(t, http.StatusNotFound)
+	if got := receivedInvites(t, invitee); len(got) != 0 {
+		t.Errorf("received invites after accepting = %+v, want none", got)
+	}
 
 	var members []member
 	call(t, http.MethodGet, "/api/core/orgs/"+o.ID+"/members", nil, invitee.Token).expect(t, http.StatusOK).decode(t, &members)
@@ -224,19 +267,116 @@ func TestInviteAndAccept(t *testing.T) {
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": invitee.Email}, owner.Token).expect(t, http.StatusConflict)
 }
 
-func TestRevokedInviteCannotBeAccepted(t *testing.T) {
+func TestDeclinedAndRevokedInvitesCannotBeAccepted(t *testing.T) {
 	owner := newUser(t)
 	o := createOrg(t, owner)
 	invitee := newUser(t)
-	token := invite(t, o, owner, invitee.Email)
 
-	var pending []struct {
-		ID string `json:"id"`
+	declined := invite(t, o, owner, invitee.Email)
+	call(t, http.MethodPost, "/api/core/invites/"+declined+"/decline", nil, invitee.Token).expect(t, http.StatusNoContent)
+	if got := receivedInvites(t, invitee); len(got) != 0 {
+		t.Errorf("received invites after declining = %+v, want none", got)
 	}
-	call(t, http.MethodGet, "/api/core/orgs/"+o.ID+"/invites", nil, owner.Token).expect(t, http.StatusOK).decode(t, &pending)
-	call(t, http.MethodDelete, "/api/core/orgs/"+o.ID+"/invites/"+pending[0].ID, nil, owner.Token).expect(t, http.StatusNoContent)
-	call(t, http.MethodPost, "/api/core/invites/accept", map[string]string{"token": token}, invitee.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPost, "/api/core/invites/"+declined+"/accept", nil, invitee.Token).expect(t, http.StatusNotFound)
+
+	revoked := invite(t, o, owner, invitee.Email)
+	call(t, http.MethodDelete, "/api/core/orgs/"+o.ID+"/invites/"+revoked, nil, owner.Token).expect(t, http.StatusNoContent)
+	call(t, http.MethodPost, "/api/core/invites/"+revoked+"/accept", nil, invitee.Token).expect(t, http.StatusNotFound)
+
+	expired := invite(t, o, owner, invitee.Email)
+	if _, err := db.Exec(`UPDATE core.invites SET expires_at = now() - interval '1 minute' WHERE id = $1`, expired); err != nil {
+		t.Fatal(err)
+	}
+	call(t, http.MethodPost, "/api/core/invites/"+expired+"/accept", nil, invitee.Token).expect(t, http.StatusNotFound)
 	invite(t, o, owner, invitee.Email)
+}
+
+type inviteCode struct {
+	ID      string `json:"id"`
+	Code    string `json:"code"`
+	Uses    int    `json:"uses"`
+	MaxUses *int   `json:"max_uses"`
+}
+
+func createInviteCode(t *testing.T, o org, creator user, body map[string]any) inviteCode {
+	t.Helper()
+	var c inviteCode
+	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invite-codes", body, creator.Token).expect(t, http.StatusCreated).decode(t, &c)
+	return c
+}
+
+func TestInviteCodes(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	roles := rolesOf(t, o, owner)
+	base := "/api/core/orgs/" + o.ID + "/invite-codes"
+
+	call(t, http.MethodPost, base, map[string]any{"role_ids": []string{roles["Owner"].ID}}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPost, base, map[string]any{"expires_at": time.Now().Add(-time.Minute)}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPost, base, map[string]any{"max_uses": 0}, owner.Token).expect(t, http.StatusBadRequest)
+
+	code := createInviteCode(t, o, owner, map[string]any{"role_ids": []string{roles["Member"].ID}, "max_uses": 2})
+	if !regexp.MustCompile(`^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$`).MatchString(code.Code) || code.Uses != 0 {
+		t.Fatalf("invite code = %+v, want a fresh XXXX-XXXX-XXXX code", code)
+	}
+
+	first := newUser(t)
+	typed := strings.ToLower(strings.ReplaceAll(code.Code, "-", ""))
+	var preview struct {
+		Org struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"org"`
+		Roles  []struct{ ID string } `json:"roles"`
+		Member bool                  `json:"member"`
+	}
+	call(t, http.MethodPost, "/api/core/invite-codes/preview", map[string]string{"code": typed}, first.Token).expect(t, http.StatusOK).decode(t, &preview)
+	if preview.Org.ID != o.ID || preview.Org.Name != o.Name || preview.Member || len(preview.Roles) != 1 || preview.Roles[0].ID != roles["Member"].ID {
+		t.Fatalf("preview = %+v, want the org and the Member role", preview)
+	}
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": typed}, first.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": code.Code}, first.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPost, "/api/core/invite-codes/preview", map[string]string{"code": code.Code}, first.Token).expect(t, http.StatusOK).decode(t, &preview)
+	if !preview.Member {
+		t.Error("preview after joining says not a member")
+	}
+	var members []member
+	call(t, http.MethodGet, "/api/core/orgs/"+o.ID+"/members", nil, owner.Token).expect(t, http.StatusOK).decode(t, &members)
+	i := slices.IndexFunc(members, func(m member) bool { return m.EntityID == first.ID })
+	if i < 0 || len(members[i].Roles) != 1 || members[i].Roles[0].ID != roles["Member"].ID {
+		t.Fatalf("members = %+v, want the code's user with the Member role", members)
+	}
+	call(t, http.MethodPost, base, map[string]any{}, first.Token).expect(t, http.StatusForbidden)
+	call(t, http.MethodGet, base, nil, first.Token).expect(t, http.StatusForbidden)
+
+	second := newUser(t)
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": code.Code}, second.Token).expect(t, http.StatusOK)
+	third := newUser(t)
+	call(t, http.MethodPost, "/api/core/invite-codes/preview", map[string]string{"code": code.Code}, third.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": code.Code}, third.Token).expect(t, http.StatusNotFound)
+
+	var codes []inviteCode
+	call(t, http.MethodGet, base, nil, owner.Token).expect(t, http.StatusOK).decode(t, &codes)
+	if len(codes) != 1 || codes[0].Uses != 2 || codes[0].MaxUses == nil || *codes[0].MaxUses != 2 {
+		t.Errorf("invite codes = %+v, want the code used twice of two", codes)
+	}
+
+	revoked := createInviteCode(t, o, owner, map[string]any{})
+	call(t, http.MethodDelete, base+"/"+revoked.ID, nil, owner.Token).expect(t, http.StatusNoContent)
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": revoked.Code}, third.Token).expect(t, http.StatusNotFound)
+
+	expired := createInviteCode(t, o, owner, map[string]any{"expires_at": time.Now().Add(time.Hour)})
+	if _, err := db.Exec(`UPDATE core.invite_codes SET expires_at = now() - interval '1 minute' WHERE id = $1`, expired.ID); err != nil {
+		t.Fatal(err)
+	}
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": expired.Code}, third.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": "not-a-code"}, third.Token).expect(t, http.StatusNotFound)
+
+	open := createInviteCode(t, o, owner, map[string]any{})
+	call(t, http.MethodPost, "/api/core/invite-codes/redeem", map[string]string{"code": open.Code}, third.Token).expect(t, http.StatusOK)
+	if p := permissionsOf(t, o, third); p.Owner || len(p.Permissions) != 0 {
+		t.Errorf("permissions from a code without roles = %+v, want none", p)
+	}
 }
 
 func TestCustomRolesGrantTheUnionOfPermissions(t *testing.T) {

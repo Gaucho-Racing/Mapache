@@ -44,7 +44,7 @@ var BasePath = os.Getenv("BASE_PATH")
 var Issuer = os.Getenv("AUTH_ISSUER")
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 8
+const SchemaVersion = 9
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
 const ClickHouseSchemaVersion = 2

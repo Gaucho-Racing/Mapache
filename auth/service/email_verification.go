@@ -19,6 +19,7 @@ import (
 	"github.com/gaucho-racing/mapache/auth/database"
 	"github.com/gaucho-racing/mapache/pkg/id"
 	"github.com/gaucho-racing/mapache/pkg/model"
+	"github.com/gaucho-racing/mapache/pkg/notify"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -225,7 +226,7 @@ func deliverVerificationCode(ctx context.Context, email, code string) error {
 	}); err != nil {
 		return fmt.Errorf("render verification email: %w", err)
 	}
-	return sendEmail(ctx, outboundEmail{
+	return notifier().Send(ctx, notify.Email{
 		To:       email,
 		Category: "email-verification",
 		Subject:  fmt.Sprintf("%s is your Mapache verification code", code),
@@ -247,4 +248,8 @@ func newVerificationCode() (string, error) {
 func hashVerificationCode(verificationID, code string) []byte {
 	sum := sha256.Sum256([]byte(verificationID + ":" + code))
 	return sum[:]
+}
+
+func notifier() notify.Client {
+	return notify.Client{URL: config.NotifyServiceURL, Token: config.NotifyToken, SenderID: config.NotifyEmailSenderID}
 }

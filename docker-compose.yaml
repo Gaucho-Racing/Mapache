@@ -133,6 +133,9 @@ services:
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
       AUTH_SERVICE_URL: http://auth:8080
       INGEST_SERVICE_URL: http://ingest:8083
+      WEB_URL: http://localhost:10310
+      NOTIFY_TOKEN: ${NOTIFY_TOKEN:-}
+      NOTIFY_EMAIL_SENDER_ID: ${NOTIFY_EMAIL_SENDER_ID:-}
     depends_on:
       postgres:
         condition: service_healthy

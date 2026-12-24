@@ -143,6 +143,7 @@ func ListOrgInvites(ctx context.Context, orgID string) ([]OrgInvite, error) {
 			CASE
 				WHEN i.accepted_at IS NOT NULL THEN 'accepted'
 				WHEN i.revoked_at IS NOT NULL THEN 'revoked'
+				WHEN i.declined_at IS NOT NULL THEN 'declined'
 				WHEN i.expires_at <= now() THEN 'expired'
 				ELSE 'pending'
 			END AS status,
@@ -154,6 +155,40 @@ func ListOrgInvites(ctx context.Context, orgID string) ([]OrgInvite, error) {
 		ORDER BY i.created_at DESC`, orgID).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("list invites of %s: %w", orgID, err)
+	}
+	return rows, nil
+}
+
+type OrgInviteCode struct {
+	ID        string
+	Code      string
+	Roles     string
+	Status    string
+	CreatedBy *string
+	Uses      int
+	MaxUses   *int
+	ExpiresAt *time.Time
+	CreatedAt time.Time
+}
+
+func ListOrgInviteCodes(ctx context.Context, orgID string) ([]OrgInviteCode, error) {
+	var rows []OrgInviteCode
+	err := database.DB.WithContext(ctx).Raw(`
+		SELECT c.id, c.code, c.created_by, c.uses, c.max_uses, c.expires_at, c.created_at,
+			CASE
+				WHEN c.revoked_at IS NOT NULL THEN 'revoked'
+				WHEN c.expires_at <= now() THEN 'expired'
+				WHEN c.uses >= c.max_uses THEN 'used up'
+				ELSE 'active'
+			END AS status,
+			coalesce((SELECT string_agg(r.name, ', ' ORDER BY r.system DESC, r.name)
+				FROM core.invite_code_roles cr JOIN core.roles r ON r.id = cr.role_id
+				WHERE cr.code_id = c.id), '') AS roles
+		FROM core.invite_codes c
+		WHERE c.org_id = ?
+		ORDER BY c.created_at DESC`, orgID).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("list invite codes of %s: %w", orgID, err)
 	}
 	return rows, nil
 }

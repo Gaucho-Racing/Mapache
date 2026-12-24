@@ -12,7 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
-import { Route as InviteRouteImport } from './routes/invite'
+import { Route as InvitesRouteImport } from './routes/invites'
+import { Route as JoinRouteImport } from './routes/join'
 import { Route as AppOrgRouteImport } from './routes/_app/$org'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAppRouteImport } from './routes/_app/app'
@@ -47,9 +48,14 @@ const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const InviteRoute = InviteRouteImport.update({
-  id: '/invite',
-  path: '/invite',
+const InvitesRoute = InvitesRouteImport.update({
+  id: '/invites',
+  path: '/invites',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinRoute = JoinRouteImport.update({
+  id: '/join',
+  path: '/join',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppOrgRoute = AppOrgRouteImport.update({
@@ -155,7 +161,8 @@ const AppOrgVehiclesVehicleRoute = AppOrgVehiclesVehicleRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/invite': typeof InviteRoute
+  '/invites': typeof InvitesRoute
+  '/join': typeof JoinRoute
   '/$org': typeof AppOrgRouteWithChildren
   '/account': typeof AppAccountRoute
   '/app': typeof AppAppRoute
@@ -179,7 +186,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/invite': typeof InviteRoute
+  '/invites': typeof InvitesRoute
+  '/join': typeof JoinRoute
   '/account': typeof AppAccountRoute
   '/app': typeof AppAppRoute
   '/login': typeof AuthLoginRoute
@@ -204,7 +212,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
-  '/invite': typeof InviteRoute
+  '/invites': typeof InvitesRoute
+  '/join': typeof JoinRoute
   '/_app/$org': typeof AppOrgRouteWithChildren
   '/_app/account': typeof AppAccountRoute
   '/_app/app': typeof AppAppRoute
@@ -230,7 +239,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/invite'
+    | '/invites'
+    | '/join'
     | '/$org'
     | '/account'
     | '/app'
@@ -254,7 +264,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/invite'
+    | '/invites'
+    | '/join'
     | '/account'
     | '/app'
     | '/login'
@@ -278,7 +289,8 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/_auth'
-    | '/invite'
+    | '/invites'
+    | '/join'
     | '/_app/$org'
     | '/_app/account'
     | '/_app/app'
@@ -305,7 +317,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
-  InviteRoute: typeof InviteRoute
+  InvitesRoute: typeof InvitesRoute
+  JoinRoute: typeof JoinRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -331,11 +344,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/invite': {
-      id: '/invite'
-      path: '/invite'
-      fullPath: '/invite'
-      preLoaderRoute: typeof InviteRouteImport
+    '/invites': {
+      id: '/invites'
+      path: '/invites'
+      fullPath: '/invites'
+      preLoaderRoute: typeof InvitesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join': {
+      id: '/join'
+      path: '/join'
+      fullPath: '/join'
+      preLoaderRoute: typeof JoinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/$org': {
@@ -560,7 +580,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
-  InviteRoute: InviteRoute,
+  InvitesRoute: InvitesRoute,
+  JoinRoute: JoinRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
