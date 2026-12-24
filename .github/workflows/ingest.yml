@@ -42,14 +42,16 @@ jobs:
   build:
     needs: test
     runs-on: ${{ matrix.runner }}
-    name: Build ${{ matrix.platform }}
+    name: build-${{ matrix.slug }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: linux/amd64
+            slug: linux-amd64
             runner: ubuntu-24.04
           - platform: linux/arm64
+            slug: linux-arm64
             runner: ubuntu-24.04-arm
 
     permissions:
