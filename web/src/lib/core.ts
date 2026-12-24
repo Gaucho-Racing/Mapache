@@ -142,6 +142,7 @@ export type Device = {
   org_id: string
   kind: DeviceKind
   name: string
+  hardware_id: string | null
   disabled_at: string | null
   created_by: string | null
   updated_by: string | null

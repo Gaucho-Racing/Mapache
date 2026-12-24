@@ -21,8 +21,22 @@ var (
 )
 
 type DeviceInput struct {
-	Kind *model.DeviceKind `json:"kind"`
-	Name *string           `json:"name"`
+	Kind       *model.DeviceKind `json:"kind"`
+	Name       *string           `json:"name"`
+	HardwareID *string           `json:"hardware_id"`
+}
+
+// DeviceExistsError reports that the organization already registered this
+// hardware, so a client can adopt the device instead of creating another.
+type DeviceExistsError struct {
+	Device *DeviceView
+}
+
+func (e *DeviceExistsError) Error() string {
+	if e.Device.DisabledAt != nil {
+		return "that hardware is already registered in this organization but its device is disabled"
+	}
+	return "that hardware is already registered in this organization"
 }
 
 type DeviceView struct {
@@ -69,16 +83,34 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 	if in.Name == nil || in.Kind == nil {
 		return nil, invalid("kind and name are required")
 	}
+	var hardwareID *string
 	switch *in.Kind {
 	case model.DeviceKindCustom:
-	case model.DeviceKindMobile, model.DeviceKindTCM:
-		return nil, invalid("%s devices cannot be added yet", *in.Kind)
+		if in.HardwareID != nil {
+			return nil, invalid("hardware_id is only for mobile devices")
+		}
+	case model.DeviceKindMobile:
+		if in.HardwareID == nil {
+			return nil, invalid("hardware_id is required for mobile devices")
+		}
+		cleaned, err := cleanName("hardware_id", *in.HardwareID, 200)
+		if err != nil {
+			return nil, err
+		}
+		hardwareID = &cleaned
+	case model.DeviceKindTCM:
+		return nil, invalid("tcm devices cannot be added yet")
 	default:
 		return nil, invalid("kind must be mobile, tcm or custom")
 	}
 	name, err := cleanName("name", *in.Name, 100)
 	if err != nil {
 		return nil, err
+	}
+	if hardwareID != nil {
+		if err := checkHardwareFree(orgID, *hardwareID); err != nil {
+			return nil, err
+		}
 	}
 	entityID := id.New(id.Entity)
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
@@ -87,7 +119,7 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 			return fmt.Errorf("create device entity: %w", err)
 		}
 		device := model.Device{
-			EntityID: entityID, EntityType: model.EntityTypeDevice, OrgID: orgID, Kind: *in.Kind, Name: name,
+			EntityID: entityID, EntityType: model.EntityTypeDevice, OrgID: orgID, Kind: *in.Kind, Name: name, HardwareID: hardwareID,
 			CreatedBy: &actor.ID, UpdatedBy: &actor.ID,
 		}
 		if err := tx.Create(&device).Error; err != nil {
@@ -98,10 +130,33 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 		}
 		return nil
 	})
+	if errors.Is(err, ErrDeviceTaken) && hardwareID != nil {
+		// A concurrent registration of the same phone loses the race on the
+		// hardware index, not the name.
+		if existsErr := checkHardwareFree(orgID, *hardwareID); existsErr != nil {
+			return nil, existsErr
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	return getDevice(database.DB, orgID, entityID)
+}
+
+func checkHardwareFree(orgID, hardwareID string) error {
+	var existing model.Device
+	err := database.DB.Where("org_id = ? AND hardware_id = ?", orgID, hardwareID).Take(&existing).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("look up hardware id: %w", err)
+	}
+	view, err := getDevice(database.DB, orgID, existing.EntityID)
+	if err != nil {
+		return err
+	}
+	return &DeviceExistsError{Device: view}
 }
 
 func UpdateDevice(actor Actor, orgID, deviceID string, in DeviceInput) (*DeviceView, error) {
@@ -110,6 +165,9 @@ func UpdateDevice(actor Actor, orgID, deviceID string, in DeviceInput) (*DeviceV
 	}
 	if _, err := getDevice(database.DB, orgID, deviceID); err != nil {
 		return nil, err
+	}
+	if in.HardwareID != nil {
+		return nil, invalid("hardware_id cannot be changed")
 	}
 	if in.Name != nil {
 		name, err := cleanName("name", *in.Name, 100)
