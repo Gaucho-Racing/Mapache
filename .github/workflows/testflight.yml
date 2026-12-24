@@ -56,12 +56,12 @@ jobs:
         uses: Gaucho-Racing/vault-pull-secrets@v1
         with:
           secrets: |
-            mapache-mobile.apple_team_id
-            mapache-mobile.asc_key_id
-            mapache-mobile.asc_issuer_id
-            mapache-mobile.asc_key_content
-            mapache-mobile.match_password
-            mapache-mobile.match_git_basic_authorization
+            fastlane.apple_team_id
+            fastlane.asc_key_id
+            fastlane.asc_issuer_id
+            fastlane.asc_key_content
+            fastlane.match_password
+            fastlane.match_git_basic_authorization
 
       - name: Set up Flutter
         if: steps.changes.outputs.changed == 'true'
