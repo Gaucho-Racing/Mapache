@@ -1,0 +1,93 @@
+name: deploy-staging-ios
+run-name: Upload ${{ github.event.workflow_run.head_sha }} to TestFlight
+
+# Runs after mobile's checks pass on main, and only uploads when mobile/
+# changed since the last successful run, so backend-only pushes don't
+# produce identical TestFlight builds.
+on:
+  workflow_run:
+    workflows: [mobile]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-mapache-staging-ios
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  upload:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: macos-26
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Check for mobile changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          last="$(gh api "repos/$REPO/actions/workflows/deploy-staging-ios.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')"
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" "$HEAD_SHA" -- .; then
+            echo "No mobile changes since $last; skipping upload."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pull secrets
+        if: steps.changes.outputs.changed == 'true'
+        uses: Gaucho-Racing/vault-pull-secrets@v1
+        with:
+          secrets: |
+            fastlane.apple_team_id
+            fastlane.asc_key_id
+            fastlane.asc_issuer_id
+            fastlane.asc_key_content
+            fastlane.match_password
+            fastlane.match_git_basic_authorization
+
+      - name: Set up Flutter
+        if: steps.changes.outputs.changed == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Set up Ruby
+        if: steps.changes.outputs.changed == 'true'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: mobile
+
+      - name: Install dependencies
+        if: steps.changes.outputs.changed == 'true'
+        run: flutter pub get
+
+      - name: Build and upload
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: mobile/ios
+        env:
+          GIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          LANG: en_US.UTF-8
+          LC_ALL: en_US.UTF-8
+        run: BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" bundle exec fastlane beta
