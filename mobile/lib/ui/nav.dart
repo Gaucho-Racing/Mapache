@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -190,16 +192,42 @@ class WordmarkFlight {
 /// A screen with the Mapache header. Without a title the header is just the
 /// wordmark; with one, the wordmark shrinks to sit above the title.
 class MapachePage extends StatelessWidget {
-  const MapachePage({super.key, this.title, this.trailing, required this.child});
+  const MapachePage({super.key, this.title, this.trailing, this.maxWidth = Layout.page, required this.child});
 
   final String? title;
   final Widget? trailing;
+  final double maxWidth;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gutter = math.max(0.0, (constraints.maxWidth - maxWidth) / 2);
+          return PageFrame(
+            gutter: gutter,
+            width: constraints.maxWidth - 2 * gutter,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  child: _header(context),
+                ),
+                Expanded(child: child),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _header(BuildContext context) {
     final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
-    final header = title == null
+    return title == null
         ? SizedBox(
             height: 64,
             child: Padding(
@@ -244,19 +272,28 @@ class MapachePage extends StatelessWidget {
               ],
             ),
           );
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            Expanded(child: child),
-          ],
-        ),
-      ),
-    );
   }
+}
+
+/// The content column of the enclosing [MapachePage]: its width, and the
+/// space on each side of it once the screen is wider than the page allows.
+class PageFrame extends InheritedWidget {
+  const PageFrame({super.key, required this.gutter, required this.width, required super.child});
+
+  final double gutter;
+  final double width;
+
+  static PageFrame? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PageFrame>();
+
+  @override
+  bool updateShouldNotify(PageFrame oldWidget) => gutter != oldWidget.gutter || width != oldWidget.width;
+}
+
+/// [base] widened by the page gutter, so a scroll view can span the whole
+/// screen while its content stays in the page column.
+EdgeInsets pagePadding(BuildContext context, EdgeInsets base) {
+  final gutter = PageFrame.maybeOf(context)?.gutter ?? 0;
+  return base.copyWith(left: base.left + gutter, right: base.right + gutter);
 }
 
 class _BackButton extends StatelessWidget {

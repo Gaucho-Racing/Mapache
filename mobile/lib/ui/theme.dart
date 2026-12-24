@@ -20,6 +20,15 @@ abstract final class Palette {
   static const critical = Color(0xFFDC3C3D);
 }
 
+/// Widths in logical pixels that keep pages readable on wide screens, such as
+/// an unfolded iPhone Duo or an iPad.
+abstract final class Layout {
+  static const page = 640.0;
+  static const widePage = 1040.0;
+  static const columns = 840.0;
+  static const tabBar = 440.0;
+}
+
 abstract final class Radii {
   static const md = 8.0;
   static const lg = 10.0;
