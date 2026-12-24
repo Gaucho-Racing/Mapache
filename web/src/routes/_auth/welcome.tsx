@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Mail } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AuthForm } from '@/components/auth/auth-form'
 import { useOnboarding, type Step } from '@/components/auth/onboarding-state'
@@ -124,7 +124,7 @@ function ProfileStep() {
 function TeamStep() {
   useStep('team')
   const { draft, update } = useOnboarding()
-  useOpenJoinForInvites()
+  const pendingInvites = useOpenJoinForInvites()
 
   return (
     <AuthForm
@@ -137,6 +137,22 @@ function TeamStep() {
       }
     >
       <div className="space-y-6">
+        {!draft.joining && pendingInvites > 0 && (
+          <button
+            type="button"
+            onClick={() => update({ joining: true })}
+            className="flex w-full items-center gap-3 rounded-lg border border-hud/40 bg-hud/10 px-3 py-2.5 text-left text-sm transition-colors hover:bg-hud/15"
+          >
+            <Mail className="size-4 shrink-0 text-hud" />
+            <span className="flex-1">
+              You have {pendingInvites} {pendingInvites === 1 ? 'invite' : 'invites'} to join{' '}
+              {pendingInvites === 1 ? 'a team' : 'teams'}.
+            </span>
+            <span className="flex items-center gap-1 font-medium text-hud">
+              View <ArrowRight className="size-3.5" />
+            </span>
+          </button>
+        )}
         <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1 text-sm font-medium">
           {[
             { joining: false, label: 'Create a team' },
@@ -174,6 +190,7 @@ function useOpenJoinForInvites() {
       update({ joining: true })
     }
   }, [pending, update])
+  return pending
 }
 
 function CreateForm() {
