@@ -17,16 +17,25 @@ class HomeShell extends ConsumerStatefulWidget {
   ConsumerState<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends ConsumerState<HomeShell> {
+class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProviderStateMixin {
   final _navigators = List.generate(2, (_) => GlobalKey<NavigatorState>());
+  final _wordmarks = List.generate(2, (_) => WordmarkRegistry());
+  late final _flight = WordmarkFlight(this);
   int _tab = 0;
+
+  @override
+  void dispose() {
+    _flight.dispose();
+    super.dispose();
+  }
 
   void _select(int tab) {
     if (tab == _tab) {
       _navigators[tab].currentState?.popUntil((route) => route.isFirst);
-    } else {
-      setState(() => _tab = tab);
+      return;
     }
+    _flight.fly(context, from: _wordmarks[_tab], to: _wordmarks[tab]);
+    setState(() => _tab = tab);
   }
 
   @override
@@ -50,7 +59,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               onPopWithResult: (_) => _navigators[i].currentState?.maybePop(),
               child: TickerMode(
                 enabled: i == _tab,
-                child: TabNavigator(navigatorKey: _navigators[i], root: root),
+                child: TabNavigator(navigatorKey: _navigators[i], wordmarks: _wordmarks[i], root: root),
               ),
             ),
         ],

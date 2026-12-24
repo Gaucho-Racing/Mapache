@@ -34,7 +34,7 @@ Widget _wordmarkFlight(
   BuildContext fromHeroContext,
   BuildContext toHeroContext,
 ) {
-  _HeroWordmark mark(BuildContext context) => (context.widget as Hero).child as _HeroWordmark;
+  _WordmarkAnchor mark(BuildContext context) => (context.widget as Hero).child as _WordmarkAnchor;
   final from = mark(fromHeroContext);
   final to = mark(toHeroContext);
   final (start, end) = direction == HeroFlightDirection.push ? (from, to) : (to, from);
@@ -54,8 +54,138 @@ Widget _wordmarkFlight(
 Widget _wordmark({required double size, required Color color}) => Hero(
   tag: _wordmarkTag,
   flightShuttleBuilder: _wordmarkFlight,
-  child: _HeroWordmark(size: size, color: color),
+  child: _WordmarkAnchor(size: size, color: color),
 );
+
+/// The wordmarks on screen in one tab, so a tab switch can fly the visible
+/// one into the other tab's, which a route hero cannot do.
+class WordmarkRegistry {
+  final _anchors = <_WordmarkAnchorState>{};
+
+  _WordmarkAnchorState? get _current => _anchors.where((a) => a.mounted && a.isCurrent).lastOrNull;
+}
+
+class _WordmarkScope extends InheritedWidget {
+  const _WordmarkScope({required this.registry, required super.child});
+
+  final WordmarkRegistry registry;
+
+  @override
+  bool updateShouldNotify(_WordmarkScope old) => registry != old.registry;
+}
+
+class _WordmarkAnchor extends StatefulWidget {
+  const _WordmarkAnchor({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  State<_WordmarkAnchor> createState() => _WordmarkAnchorState();
+}
+
+class _WordmarkAnchorState extends State<_WordmarkAnchor> {
+  WordmarkRegistry? _registry;
+  ModalRoute<Object?>? _route;
+  bool _hidden = false;
+
+  bool get isCurrent => _route?.isCurrent ?? true;
+
+  set hidden(bool value) {
+    if (mounted && value != _hidden) setState(() => _hidden = value);
+  }
+
+  Rect? get rect {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    final registry = context.dependOnInheritedWidgetOfExactType<_WordmarkScope>()?.registry;
+    if (registry != _registry) {
+      _registry?._anchors.remove(this);
+      _registry = registry?.._anchors.add(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _registry?._anchors.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: _hidden ? 0 : 1,
+    child: _HeroWordmark(size: widget.size, color: widget.color),
+  );
+}
+
+/// Flies the wordmark from one tab's header to another's in the root overlay.
+class WordmarkFlight {
+  WordmarkFlight(TickerProvider vsync)
+    : _controller = AnimationController(vsync: vsync, duration: const Duration(milliseconds: 320));
+
+  final AnimationController _controller;
+  OverlayEntry? _entry;
+  final _hidden = <_WordmarkAnchorState>[];
+  int _flight = 0;
+
+  void fly(BuildContext context, {required WordmarkRegistry from, required WordmarkRegistry to}) {
+    _finish();
+    final source = from._current;
+    final target = to._current;
+    final begin = source?.rect;
+    final end = target?.rect;
+    if (source == null || target == null || begin == null || end == null) return;
+    final flight = ++_flight;
+    final curve = CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic);
+    final rects = RectTween(begin: begin, end: end);
+    final colors = ColorTween(begin: source.widget.color, end: target.widget.color);
+    _entry = OverlayEntry(
+      builder: (_) => AnimatedBuilder(
+        animation: curve,
+        builder: (_, _) => Positioned.fromRect(
+          rect: rects.evaluate(curve)!,
+          child: IgnorePointer(
+            child: FittedBox(
+              fit: BoxFit.contain,
+              alignment: Alignment.centerLeft,
+              child: _HeroWordmark(size: target.widget.size, color: colors.evaluate(curve)!),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final anchor in [source, target]) {
+      anchor.hidden = true;
+      _hidden.add(anchor);
+    }
+    Overlay.of(context, rootOverlay: true).insert(_entry!);
+    _controller.forward(from: 0).whenCompleteOrCancel(() {
+      if (flight == _flight) _finish();
+    });
+  }
+
+  void _finish() {
+    _controller.stop();
+    _entry?.remove();
+    _entry = null;
+    for (final anchor in _hidden) {
+      anchor.hidden = false;
+    }
+    _hidden.clear();
+  }
+
+  void dispose() {
+    _finish();
+    _controller.dispose();
+  }
+}
 
 /// A screen with the Mapache header. Without a title the header is just the
 /// wordmark; with one, the wordmark shrinks to sit above the title.
@@ -160,9 +290,10 @@ void openPage(BuildContext context, {required String title, required Widget chil
 /// A navigator per tab, with its own hero controller so the wordmark can fly
 /// between the tab's pages.
 class TabNavigator extends StatefulWidget {
-  const TabNavigator({super.key, required this.navigatorKey, required this.root});
+  const TabNavigator({super.key, required this.navigatorKey, required this.wordmarks, required this.root});
 
   final GlobalKey<NavigatorState> navigatorKey;
+  final WordmarkRegistry wordmarks;
   final Widget root;
 
   @override
@@ -179,9 +310,12 @@ class _TabNavigatorState extends State<TabNavigator> {
   }
 
   @override
-  Widget build(BuildContext context) => Navigator(
-    key: widget.navigatorKey,
-    observers: [_heroes],
-    onGenerateRoute: (settings) => MaterialPageRoute<void>(settings: settings, builder: (_) => widget.root),
+  Widget build(BuildContext context) => _WordmarkScope(
+    registry: widget.wordmarks,
+    child: Navigator(
+      key: widget.navigatorKey,
+      observers: [_heroes],
+      onGenerateRoute: (settings) => MaterialPageRoute<void>(settings: settings, builder: (_) => widget.root),
+    ),
   );
 }
