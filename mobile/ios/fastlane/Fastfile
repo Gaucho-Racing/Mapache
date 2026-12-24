@@ -18,7 +18,15 @@ platform :ios do
     profile = ENV.fetch("sigh_#{BUNDLE_ID}_appstore_profile-name")
 
     build_number = latest_testflight_build_number(api_key: api_key, initial_build_number: 0) + 1
-    sh("cd ../.. && flutter build ios --release --config-only --build-number=#{build_number} --dart-define-from-file=config/staging.json")
+    build_defines = {
+      "MAPACHE_GIT_SHA" => ENV.fetch("GIT_SHA", ""),
+      "MAPACHE_BUILD_TIME" => ENV.fetch("BUILD_TIME", ""),
+      "MAPACHE_VERSION" => ENV.fetch("VERSION", "")
+    }.reject { |_, value| value.empty? }.map { |key, value| "--dart-define=#{key}=#{value}" }
+    sh(
+      "cd ../.. && flutter build ios --release --config-only --build-number=#{build_number} " \
+      "--dart-define-from-file=config/staging.json #{build_defines.join(" ")}"
+    )
 
     update_code_signing_settings(
       path: "Runner.xcodeproj",

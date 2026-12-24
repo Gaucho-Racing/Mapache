@@ -87,6 +87,7 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         working-directory: mobile/ios
         env:
+          GIT_SHA: ${{ github.event.workflow_run.head_sha }}
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-        run: bundle exec fastlane beta
+        run: BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" bundle exec fastlane beta

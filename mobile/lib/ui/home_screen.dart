@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../build_info.dart';
 import '../data/gateway.dart';
 import '../data/models.dart';
 import '../providers.dart';
@@ -322,6 +324,18 @@ class SettingsScreen extends ConsumerWidget {
               title: 'Telemetry',
               description: Text('${config.mqttUri}', style: value),
             ),
+            SettingRow(
+              title: BuildInfo.label,
+              description: Text(_builtAtLabel(BuildInfo.builtAt), style: value),
+              trailing: BuildInfo.environment == BuildEnvironment.staging
+                  ? Btn(
+                      label: 'Commit',
+                      variant: BtnVariant.outline,
+                      size: BtnSize.sm,
+                      onPressed: () => launchUrl(BuildInfo.commitUrl, mode: LaunchMode.externalApplication),
+                    )
+                  : null,
+            ),
           ],
         ),
         const SizedBox(height: 32),
@@ -335,4 +349,11 @@ class SettingsScreen extends ConsumerWidget {
       ],
     );
   }
+}
+
+String _builtAtLabel(DateTime? builtAt) {
+  if (builtAt == null) return 'Local build';
+  final t = builtAt.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return 'Built ${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
