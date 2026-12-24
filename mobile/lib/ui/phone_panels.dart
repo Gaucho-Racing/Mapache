@@ -10,72 +10,9 @@ import '../telemetry/recorder.dart';
 import 'kit.dart';
 import 'theme.dart';
 
-class PhoneScreen extends ConsumerWidget {
-  const PhoneScreen({super.key, required this.org});
-
-  final Organization org;
-
-  Future<void> _refresh(WidgetRef ref) async {
-    ref.invalidate(devicesProvider(org.id));
-    ref.invalidate(vehiclesProvider(org.id));
-    ref.invalidate(permissionsProvider(org.id));
-    await ref.read(devicesProvider(org.id).future);
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final identity = ref.watch(phoneIdentityProvider);
-    final phone = ref.watch(thisPhoneProvider(org.id));
-    final permissions = ref.watch(permissionsProvider(org.id));
-    return RefreshIndicator(
-      color: Palette.foreground,
-      backgroundColor: Palette.panelRaised,
-      onRefresh: () => _refresh(ref),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          switch ((identity, phone, permissions)) {
-            (AsyncError(:final error), _, _) ||
-            (_, AsyncError(:final error), _) ||
-            (_, _, AsyncError(:final error)) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FormError(errorMessage(error)),
-                const SizedBox(height: 12),
-                Btn(label: 'Try again', variant: BtnVariant.outline, onPressed: () => _refresh(ref)),
-              ],
-            ),
-            (
-              AsyncValue(value: final id?),
-              AsyncValue(value: final device, hasValue: true),
-              AsyncValue(value: final perms?),
-            ) =>
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _RegistrationPanel(
-                    org: org,
-                    identity: id,
-                    device: device,
-                    permissions: perms,
-                    defaultName: defaultDeviceName(ref.watch(profileProvider).value?.firstName, id.model),
-                  ),
-                  if (device != null) ...[
-                    const SizedBox(height: 16),
-                    _VehiclesPanel(org: org, device: device, permissions: perms),
-                  ],
-                ],
-              ),
-            _ => const Padding(padding: EdgeInsets.only(top: 64), child: Loading()),
-          },
-        ],
-      ),
-    );
-  }
-}
-
-class _RegistrationPanel extends ConsumerStatefulWidget {
-  const _RegistrationPanel({
+class RegistrationPanel extends ConsumerStatefulWidget {
+  const RegistrationPanel({
+    super.key,
     required this.org,
     required this.identity,
     required this.device,
@@ -90,16 +27,16 @@ class _RegistrationPanel extends ConsumerStatefulWidget {
   final Permissions permissions;
 
   @override
-  ConsumerState<_RegistrationPanel> createState() => _RegistrationPanelState();
+  ConsumerState<RegistrationPanel> createState() => _RegistrationPanelState();
 }
 
-class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
+class _RegistrationPanelState extends ConsumerState<RegistrationPanel> {
   late final _name = TextEditingController(text: widget.defaultName);
   bool _edited = false;
   bool _busy = false;
 
   @override
-  void didUpdateWidget(covariant _RegistrationPanel old) {
+  void didUpdateWidget(covariant RegistrationPanel old) {
     super.didUpdateWidget(old);
     if (!_edited && widget.defaultName != old.defaultName) _name.text = widget.defaultName;
   }
@@ -140,43 +77,31 @@ class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
     );
     if (device != null) {
       return Panel(
-        title: 'Registration',
+        title: 'This phone',
         actions: device.disabled
             ? const Tag('Disabled', variant: BadgeVariant.warning, icon: Icons.block)
             : const Tag('Registered', variant: BadgeVariant.live, icon: Icons.check),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            Row(
-              children: [
-                const Icon(Icons.smartphone_outlined, size: 28, color: Palette.mutedForeground),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(device.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      hardware,
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (device.disabled) ...[
-              const SizedBox(height: 12),
-              const Notice(
-                'This phone is disabled in this organization, so it cannot upload. Someone with Manage devices can enable it on its device page in Mapache on the web.',
-                tone: Tone.warning,
+            const Icon(Icons.smartphone_outlined, size: 28, color: Palette.mutedForeground),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(device.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  hardware,
+                ],
               ),
-            ],
+            ),
           ],
         ),
       );
     }
     final canManage = widget.permissions.canManageDevices;
     return Panel(
-      title: 'Registration',
+      title: 'Register this phone',
       actions: const Tag('Not registered', variant: BadgeVariant.outline),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -227,18 +152,18 @@ Widget? _noCounter(
   required int? maxLength,
 }) => null;
 
-class _VehiclesPanel extends ConsumerStatefulWidget {
-  const _VehiclesPanel({required this.org, required this.device, required this.permissions});
+class VehicleLinksPanel extends ConsumerStatefulWidget {
+  const VehicleLinksPanel({super.key, required this.org, required this.device, required this.permissions});
 
   final Organization org;
   final Device device;
   final Permissions permissions;
 
   @override
-  ConsumerState<_VehiclesPanel> createState() => _VehiclesPanelState();
+  ConsumerState<VehicleLinksPanel> createState() => _VehicleLinksPanelState();
 }
 
-class _VehiclesPanelState extends ConsumerState<_VehiclesPanel> {
+class _VehicleLinksPanelState extends ConsumerState<VehicleLinksPanel> {
   String? _busyVehicle;
   String? _error;
 

@@ -6,7 +6,7 @@ import 'package:mapache_mobile/data/gateway.dart';
 import 'package:mapache_mobile/data/key_store.dart';
 import 'package:mapache_mobile/telemetry/mqtt_uploader.dart';
 import 'package:mapache_mobile/telemetry/signal.dart';
-import 'package:mapache_mobile/ui/phone_screen.dart';
+import 'package:mapache_mobile/ui/phone_panels.dart';
 
 Position position({double speed = 3.5, bool hasSpeed = true, double accuracy = 4, bool hasAccuracy = true}) => Position(
   latitude: 34.414,

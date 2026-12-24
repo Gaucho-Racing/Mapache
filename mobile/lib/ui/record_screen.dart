@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/gateway.dart';
 import '../data/models.dart';
+import '../data/phone_identity.dart';
 import '../providers.dart';
 import '../telemetry/mqtt_uploader.dart';
 import '../telemetry/recorder.dart';
 import '../telemetry/signal.dart';
 import 'kit.dart';
+import 'phone_panels.dart';
 import 'theme.dart';
 
 class RecordScreen extends ConsumerStatefulWidget {
@@ -23,33 +25,71 @@ class RecordScreen extends ConsumerStatefulWidget {
 class _RecordScreenState extends ConsumerState<RecordScreen> {
   String? _vehicleId;
 
-  @override
-  Widget build(BuildContext context) {
-    final phone = ref.watch(thisPhoneProvider(widget.org.id));
-    final vehicles = ref.watch(vehiclesProvider(widget.org.id));
-    final keys = ref.watch(storedKeysProvider(widget.org.id));
-    final recorder = ref.watch(recorderProvider);
-
-    return switch ((phone, vehicles, keys)) {
-      (AsyncError(:final error), _, _) || (_, AsyncError(:final error), _) || (_, _, AsyncError(:final error)) =>
-        Padding(padding: const EdgeInsets.all(16), child: FormError(errorMessage(error))),
-      (
-        AsyncValue(value: final device, hasValue: true),
-        AsyncValue(value: final allVehicles?),
-        AsyncValue(value: final held?),
-      ) =>
-        _content(device, allVehicles, held, recorder),
-      _ => const Loading(),
-    };
+  Future<void> _refresh() async {
+    final org = widget.org.id;
+    ref.invalidate(devicesProvider(org));
+    ref.invalidate(vehiclesProvider(org));
+    ref.invalidate(permissionsProvider(org));
+    await ref.read(devicesProvider(org).future);
   }
 
-  Widget _content(Device? device, List<Vehicle> allVehicles, Set<String> held, RecorderState recorder) {
-    if (device == null) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Notice('Register this phone on the Phone tab before recording.'),
-      );
-    }
+  @override
+  Widget build(BuildContext context) {
+    final org = widget.org.id;
+    final identity = ref.watch(phoneIdentityProvider);
+    final phone = ref.watch(thisPhoneProvider(org));
+    final permissions = ref.watch(permissionsProvider(org));
+    final vehicles = ref.watch(vehiclesProvider(org));
+    final keys = ref.watch(storedKeysProvider(org));
+
+    return RefreshIndicator(
+      color: Palette.foreground,
+      backgroundColor: Palette.panelRaised,
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: switch ((identity, phone, permissions, vehicles, keys)) {
+          (AsyncError(:final error), _, _, _, _) ||
+          (_, AsyncError(:final error), _, _, _) ||
+          (_, _, AsyncError(:final error), _, _) ||
+          (_, _, _, AsyncError(:final error), _) ||
+          (_, _, _, _, AsyncError(:final error)) => [
+            FormError(errorMessage(error)),
+            const SizedBox(height: 12),
+            Btn(label: 'Try again', variant: BtnVariant.outline, onPressed: _refresh),
+          ],
+          (
+            AsyncValue(value: final id?),
+            AsyncValue(value: final device, hasValue: true),
+            AsyncValue(value: final perms?),
+            AsyncValue(value: final allVehicles?),
+            AsyncValue(value: final held?),
+          ) =>
+            _content(id, device, perms, allVehicles, held),
+          _ => const [Padding(padding: EdgeInsets.only(top: 64), child: Loading())],
+        },
+      ),
+    );
+  }
+
+  List<Widget> _content(
+    PhoneIdentity identity,
+    Device? device,
+    Permissions permissions,
+    List<Vehicle> allVehicles,
+    Set<String> held,
+  ) {
+    final registration = RegistrationPanel(
+      org: widget.org,
+      identity: identity,
+      device: device,
+      permissions: permissions,
+      defaultName: defaultDeviceName(ref.watch(profileProvider).value?.firstName, identity.model),
+    );
+    if (device == null) return [registration];
+
+    final recorder = ref.watch(recorderProvider);
     final linked = {for (final c in device.connections) c.vehicleId};
     final choices = allVehicles.where((v) => linked.contains(v.id) && held.contains(v.id) && !v.archived).toList();
     final selectedId = recorder.recording
@@ -57,84 +97,91 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
         : (choices.any((v) => v.id == _vehicleId) ? _vehicleId : choices.firstOrNull?.id);
     final selected = allVehicles.where((v) => v.id == selectedId).firstOrNull;
     final locked = recorder.recording || recorder.starting;
+    final links = VehicleLinksPanel(org: widget.org, device: device, permissions: permissions);
+    const gap = SizedBox(height: 16);
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (device.disabled) ...[
-          const Notice(
-            'This phone is disabled in this organization, so uploads are refused. Enable it in Mapache on the web.',
-            tone: Tone.warning,
-          ),
-          const SizedBox(height: 16),
-        ],
-        Panel(
-          title: 'Session',
-          actions: recorder.recording
-              ? const Tag('Live', variant: BadgeVariant.live, icon: Icons.circle)
-              : const Tag('Idle', variant: BadgeVariant.outline),
-          child: choices.isEmpty
-              ? const Notice('Link this phone to a vehicle on the Phone tab first.')
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    LabeledField(
-                      label: 'Vehicle',
-                      child: _VehicleSelect(
-                        selected: selected,
-                        enabled: !locked,
-                        onTap: () => _pickVehicle(choices, selectedId),
-                      ),
+    return [
+      if (device.disabled) ...[
+        const Notice(
+          'This phone is disabled in this organization, so uploads are refused. Someone with Manage devices can enable it in Mapache on the web.',
+          tone: Tone.warning,
+        ),
+        gap,
+      ],
+      Panel(
+        title: 'Session',
+        actions: recorder.recording
+            ? const Tag('Live', variant: BadgeVariant.live, icon: Icons.circle)
+            : const Tag('Idle', variant: BadgeVariant.outline),
+        child: choices.isEmpty
+            ? const Notice('Link this phone to a vehicle below to start recording.')
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LabeledField(
+                    label: 'Vehicle',
+                    child: _VehicleSelect(
+                      selected: selected,
+                      enabled: !locked,
+                      onTap: () => _pickVehicle(choices, selectedId),
                     ),
-                    const SizedBox(height: 16),
-                    recorder.recording
-                        ? Btn(
-                            label: 'Stop recording',
-                            leading: Icons.stop_rounded,
-                            variant: BtnVariant.destructive,
-                            size: BtnSize.lg,
-                            expand: true,
-                            onPressed: () => ref.read(recorderProvider.notifier).stop(),
-                          )
-                        : Btn(
-                            label: recorder.starting ? 'Starting…' : 'Start recording',
-                            leading: Icons.fiber_manual_record,
-                            size: BtnSize.lg,
-                            expand: true,
-                            busy: recorder.starting,
-                            onPressed: selectedId == null
-                                ? null
-                                : () => ref
-                                      .read(recorderProvider.notifier)
-                                      .start(deviceId: device.id, vehicleId: selectedId),
-                          ),
-                    if (recorder.error != null) ...[
-                      const SizedBox(height: 12),
-                      FormError(recorder.error!),
-                      if (recorder.needsSettings) ...[
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Btn(
-                            label: 'Open Settings',
-                            variant: BtnVariant.outline,
-                            size: BtnSize.sm,
-                            onPressed: Geolocator.openAppSettings,
-                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  recorder.recording
+                      ? Btn(
+                          label: 'Stop recording',
+                          leading: Icons.stop_rounded,
+                          variant: BtnVariant.destructive,
+                          size: BtnSize.lg,
+                          expand: true,
+                          onPressed: () => ref.read(recorderProvider.notifier).stop(),
+                        )
+                      : Btn(
+                          label: recorder.starting ? 'Starting…' : 'Start recording',
+                          leading: Icons.fiber_manual_record,
+                          size: BtnSize.lg,
+                          expand: true,
+                          busy: recorder.starting,
+                          onPressed: selectedId == null
+                              ? null
+                              : () => ref
+                                    .read(recorderProvider.notifier)
+                                    .start(deviceId: device.id, vehicleId: selectedId),
                         ),
-                      ],
+                  if (recorder.error != null) ...[
+                    const SizedBox(height: 12),
+                    FormError(recorder.error!),
+                    if (recorder.needsSettings) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Btn(
+                          label: 'Open Settings',
+                          variant: BtnVariant.outline,
+                          size: BtnSize.sm,
+                          onPressed: Geolocator.openAppSettings,
+                        ),
+                      ),
                     ],
                   ],
-                ),
-        ),
-        const SizedBox(height: 16),
+                ],
+              ),
+      ),
+      gap,
+      if (choices.isEmpty) ...[
+        links,
+      ] else ...[
         _GpsPanel(latest: recorder.latest),
-        const SizedBox(height: 16),
+        gap,
         _UploadPanel(recorder: recorder),
-        const SizedBox(height: 16),
+        gap,
         _ReportsPanel(reports: recorder.reports),
+        gap,
+        links,
       ],
-    );
+      gap,
+      registration,
+    ];
   }
 
   Future<void> _pickVehicle(List<Vehicle> choices, String? selectedId) async {
