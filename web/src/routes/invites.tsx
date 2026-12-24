@@ -28,10 +28,14 @@ function Invites() {
   }
 
   return (
-    <AuthCard title="Invites" description="Organizations that invited you to join them on Mapache.">
+    <AuthCard
+      plain
+      title="You're invited"
+      description="Join a team to see its vehicles and telemetry. You can be in more than one."
+    >
       <ReceivedInvites
         empty={
-          <div className="space-y-4 text-center">
+          <div className="space-y-4 rounded-xl border bg-panel p-6 text-center shadow-xs">
             <p className="text-sm text-muted-foreground">
               You have no pending invites. Invites only show up for the email address they were sent to.
             </p>

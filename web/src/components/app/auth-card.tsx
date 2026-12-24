@@ -7,11 +7,13 @@ export function AuthCard({
   description,
   children,
   footer,
+  plain,
 }: {
   title: string
   description?: ReactNode
   children: ReactNode
   footer?: ReactNode
+  plain?: boolean
 }) {
   return (
     <div className="relative flex min-h-svh flex-col">
@@ -32,7 +34,7 @@ export function AuthCard({
             <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
             {description && <p className="text-sm text-muted-foreground">{description}</p>}
           </div>
-          <div className="rounded-xl border bg-panel p-6 shadow-xs">{children}</div>
+          {plain ? children : <div className="rounded-xl border bg-panel p-6 shadow-xs">{children}</div>}
           {footer && <p className="text-center text-sm text-muted-foreground">{footer}</p>}
         </div>
       </main>

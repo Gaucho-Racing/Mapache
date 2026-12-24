@@ -89,7 +89,7 @@ func invite(t *testing.T, o org, inviter user, email string, roleIDs ...string) 
 	t.Helper()
 	var created struct {
 		ID        string `json:"id"`
-		EmailSent *bool  `json:"email_sent"`
+		EmailSent bool   `json:"email_sent"`
 	}
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": email, "role_ids": roleIDs}, inviter.Token).
 		expect(t, http.StatusCreated).decode(t, &created)
@@ -217,12 +217,12 @@ func TestInviteAndAccept(t *testing.T) {
 		expect(t, http.StatusOK)
 	var created struct {
 		ID        string `json:"id"`
-		EmailSent *bool  `json:"email_sent"`
+		EmailSent bool   `json:"email_sent"`
 	}
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": invitee.Email, "role_ids": []string{memberRole.ID}}, owner.Token).
 		expect(t, http.StatusCreated).decode(t, &created)
-	if created.EmailSent == nil {
-		t.Error("invite response is missing email_sent")
+	if created.EmailSent {
+		t.Error("email_sent = true without a Notify token")
 	}
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": invitee.Email}, owner.Token).
 		expect(t, http.StatusConflict)
