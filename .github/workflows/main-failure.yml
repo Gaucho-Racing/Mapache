@@ -1,0 +1,41 @@
+name: main-failure
+run-name: Report failed ${{ github.event.workflow_run.path }} on main
+
+# build aggregates every module workflow, so watching it reports a broken
+# push once instead of once per failing module.
+on:
+  workflow_run:
+    workflows: [build, deploy-staging]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  report:
+    if: contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pull secrets
+        uses: Gaucho-Racing/vault-pull-secrets@v1
+        with:
+          secrets: infrastructure.notify_token
+
+      - name: Report in Discord
+        run: .github/scripts/report-main-failure.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DISCORD_CHANNEL_ID: "1576827770452049981"
+          DISCORD_BOT_ID: dbot_01m4z5704vwbtnmx9d16xv4bz0
+          WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          COMMIT_TITLE: ${{ github.event.workflow_run.head_commit.message }}
+          ACTOR_ID: ${{ github.event.workflow_run.triggering_actor.id }}
+          ACTOR_LOGIN: ${{ github.event.workflow_run.triggering_actor.login }}
