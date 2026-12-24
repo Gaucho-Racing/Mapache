@@ -456,11 +456,11 @@ export function useSaveDashboard(orgID: string) {
 }
 
 export function usePublishDashboard(orgID: string) {
-  return useOrgMutation(orgID, ({ id, templateID }: { id: string; templateID?: string }) =>
+  return useOrgMutation(orgID, ({ id, template }: { id: string; template?: { id: string; replaces: number } }) =>
     request<DashboardWithDoc>(
       'POST',
       `${dashboard(orgID, id)}/publish`,
-      templateID ? { template_id: templateID } : undefined,
+      template ? { template_id: template.id, base_version: template.replaces } : undefined,
     ),
   )
 }
