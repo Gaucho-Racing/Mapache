@@ -20,7 +20,7 @@ env:
 jobs:
   upload:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
-    runs-on: ${{ vars.IOS_RUNNER && fromJSON(vars.IOS_RUNNER) || 'macos-26' }}
+    runs-on: [self-hosted, macOS]
     permissions:
       actions: read
       contents: read
