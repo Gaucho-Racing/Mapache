@@ -9,7 +9,7 @@
     <title>Mapache</title>
     <script>
       try {
-        const FORCED_DARK_PATHS = ['/', '/login', '/register', '/verify-email', '/welcome']
+        const FORCED_DARK_PATHS = ['/', '/login', '/register', '/verify-email', '/welcome', '/privacy', '/terms']
         const theme = localStorage.getItem('mapache-theme') ?? 'dark'
         const dark =
           FORCED_DARK_PATHS.includes(location.pathname) ||
