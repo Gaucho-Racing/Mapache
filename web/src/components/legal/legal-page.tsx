@@ -1,8 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { type BuildEnvironment, buildInfo } from '@/lib/build-info'
 import { useForceDark } from '@/lib/theme'
 
-export const CONTACT_EMAIL = 'team@gauchoracing.com'
+const CONTACT_EMAILS: Record<BuildEnvironment, string> = {
+  development: 'team@mapache-development.racing',
+  staging: 'team@mapache-staging.racing',
+  release: 'team@mapache.racing',
+}
+
+export const CONTACT_EMAIL = CONTACT_EMAILS[buildInfo.environment]
 const YEAR = new Date().getFullYear()
 
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
