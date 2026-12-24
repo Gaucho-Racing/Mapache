@@ -11,6 +11,7 @@ import '../telemetry/mqtt_uploader.dart';
 import '../telemetry/recorder.dart';
 import '../telemetry/signal.dart';
 import 'kit.dart';
+import 'nav.dart';
 import 'phone_panels.dart';
 import 'theme.dart';
 
@@ -24,6 +25,8 @@ class RecordScreen extends ConsumerStatefulWidget {
 }
 
 class _RecordScreenState extends ConsumerState<RecordScreen> {
+  final _registrationKey = GlobalKey();
+  final _linksKey = GlobalKey();
   String? _vehicleId;
 
   Future<void> _refresh() async {
@@ -43,38 +46,67 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final vehicles = ref.watch(vehiclesProvider(org));
     final keys = ref.watch(storedKeysProvider(org));
 
-    return RefreshIndicator(
-      color: Palette.foreground,
-      backgroundColor: Palette.panelRaised,
-      onRefresh: _refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: switch ((identity, phone, permissions, vehicles, keys)) {
-          (AsyncError(:final error), _, _, _, _) ||
-          (_, AsyncError(:final error), _, _, _) ||
-          (_, _, AsyncError(:final error), _, _) ||
-          (_, _, _, AsyncError(:final error), _) ||
-          (_, _, _, _, AsyncError(:final error)) => [
-            FormError(errorMessage(error)),
-            const SizedBox(height: 12),
-            Btn(label: 'Try again', variant: BtnVariant.outline, onPressed: _refresh),
-          ],
-          (
-            AsyncValue(value: final id?),
-            AsyncValue(value: final device, hasValue: true),
-            AsyncValue(value: final perms?),
-            AsyncValue(value: final allVehicles?),
-            AsyncValue(value: final held?),
-          ) =>
-            _content(id, device, perms, allVehicles, held),
-          _ => const [Padding(padding: EdgeInsets.only(top: 64), child: Loading())],
-        },
+    final sections = switch ((identity, phone, permissions, vehicles, keys)) {
+      (AsyncError(:final error), _, _, _, _) ||
+      (_, AsyncError(:final error), _, _, _) ||
+      (_, _, AsyncError(:final error), _, _) ||
+      (_, _, _, AsyncError(:final error), _) ||
+      (_, _, _, _, AsyncError(:final error)) => (
+        main: [
+          FormError(errorMessage(error)),
+          const SizedBox(height: 12),
+          Btn(label: 'Try again', variant: BtnVariant.outline, onPressed: _refresh),
+        ],
+        side: const <Widget>[],
+      ),
+      (
+        AsyncValue(value: final id?),
+        AsyncValue(value: final device, hasValue: true),
+        AsyncValue(value: final perms?),
+        AsyncValue(value: final allVehicles?),
+        AsyncValue(value: final held?),
+      ) =>
+        _content(id, device, perms, allVehicles, held),
+      _ => (main: const [Padding(padding: EdgeInsets.only(top: 64), child: Loading())], side: const <Widget>[]),
+    };
+    final columns = sections.side.isNotEmpty && MediaQuery.sizeOf(context).width >= Layout.columns;
+
+    return MapachePage(
+      title: 'Record',
+      maxWidth: columns ? Layout.widePage : Layout.page,
+      child: Builder(
+        builder: (context) => RefreshIndicator(
+          color: Palette.foreground,
+          backgroundColor: Palette.panelRaised,
+          onRefresh: _refresh,
+          child: ListView(
+            padding: pagePadding(context, const EdgeInsets.fromLTRB(16, 8, 16, 24)),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: _arrange(sections, columns: columns),
+          ),
+        ),
       ),
     );
   }
 
-  List<Widget> _content(
+  /// One column on a phone; side by side on a wide screen, as on an unfolded
+  /// iPhone Duo, with the phone's setup to the right.
+  List<Widget> _arrange(({List<Widget> main, List<Widget> side}) sections, {required bool columns}) {
+    const gap = SizedBox(height: 16);
+    final (:main, :side) = sections;
+    if (!columns) return [...main, if (side.isNotEmpty) gap, ...side];
+    Widget column(List<Widget> children) => Expanded(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [column(main), const SizedBox(width: 16), column(side)],
+      ),
+    ];
+  }
+
+  ({List<Widget> main, List<Widget> side}) _content(
     PhoneIdentity identity,
     Device? device,
     Permissions permissions,
@@ -82,13 +114,14 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     Set<String> held,
   ) {
     final registration = RegistrationPanel(
+      key: _registrationKey,
       org: widget.org,
       identity: identity,
       device: device,
       permissions: permissions,
       defaultName: defaultDeviceName(ref.watch(profileProvider).value?.firstName, identity.model),
     );
-    if (device == null) return [registration];
+    if (device == null) return (main: [registration], side: const []);
 
     final recorder = ref.watch(recorderProvider);
     final linked = {for (final c in device.connections) c.vehicleId};
@@ -98,11 +131,11 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
         : (choices.any((v) => v.id == _vehicleId) ? _vehicleId : choices.firstOrNull?.id);
     final selected = allVehicles.where((v) => v.id == selectedId).firstOrNull;
     final locked = recorder.recording || recorder.starting;
-    final links = VehicleLinksPanel(org: widget.org, device: device, permissions: permissions);
+    final links = VehicleLinksPanel(key: _linksKey, org: widget.org, device: device, permissions: permissions);
     const gap = SizedBox(height: 16);
 
     final backlog = ref.watch(backlogProvider);
-    return [
+    final main = [
       if (!recorder.recording && !recorder.starting && backlog.pending > 0) ...[_BacklogNotice(backlog: backlog), gap],
       if (device.disabled) ...[
         const Notice(
@@ -117,7 +150,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
             ? const Tag('Live', variant: BadgeVariant.live, icon: Icons.circle)
             : const Tag('Idle', variant: BadgeVariant.outline),
         child: choices.isEmpty
-            ? const Notice('Link this phone to a vehicle below to start recording.')
+            ? const Notice('Link this phone to a vehicle to start recording.')
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -170,21 +203,16 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                 ],
               ),
       ),
-      gap,
-      if (choices.isEmpty) ...[
-        links,
-      ] else ...[
+      if (choices.isNotEmpty) ...[
+        gap,
         _GpsPanel(latest: recorder.latest),
         gap,
         _UploadPanel(recorder: recorder),
         gap,
         _ReportsPanel(reports: recorder.reports),
-        gap,
-        links,
       ],
-      gap,
-      registration,
     ];
+    return (main: main, side: [links, gap, registration]);
   }
 
   Future<void> _pickVehicle(List<Vehicle> choices, String? selectedId) async {

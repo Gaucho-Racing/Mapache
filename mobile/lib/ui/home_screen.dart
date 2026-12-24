@@ -25,12 +25,24 @@ bool _hasOtherOrgs(WidgetRef ref) => (ref.watch(organizationsProvider).value?.le
 
 const _listPadding = EdgeInsets.fromLTRB(16, 8, 16, 24);
 
-Widget _refreshable({required Future<void> Function() onRefresh, required List<Widget> children}) => RefreshIndicator(
-  color: Palette.foreground,
-  backgroundColor: Palette.panelRaised,
-  onRefresh: onRefresh,
-  child: ListView(padding: _listPadding, physics: const AlwaysScrollableScrollPhysics(), children: children),
-);
+class _Refreshable extends StatelessWidget {
+  const _Refreshable({required this.onRefresh, required this.children});
+
+  final Future<void> Function() onRefresh;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    color: Palette.foreground,
+    backgroundColor: Palette.panelRaised,
+    onRefresh: onRefresh,
+    child: ListView(
+      padding: pagePadding(context, _listPadding),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: children,
+    ),
+  );
+}
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key, required this.org});
@@ -48,7 +60,7 @@ class HomeScreen extends ConsumerWidget {
     final vehicles = ref.watch(vehiclesProvider(org.id)).value?.where((v) => !v.archived).length;
     final devices = ref.watch(devicesProvider(org.id)).value?.length;
     return MapachePage(
-      child: _refreshable(
+      child: _Refreshable(
         onRefresh: () => _refresh(ref),
         children: [
           const SectionLabel('Organization'),
@@ -182,7 +194,7 @@ class VehiclesScreen extends ConsumerWidget {
       await ref.read(vehiclesProvider(org.id).future);
     }
 
-    return _refreshable(
+    return _Refreshable(
       onRefresh: refresh,
       children: [
         switch (vehicles) {
@@ -237,7 +249,7 @@ class DevicesScreen extends ConsumerWidget {
       await ref.read(devicesProvider(org.id).future);
     }
 
-    return _refreshable(
+    return _Refreshable(
       onRefresh: refresh,
       children: [
         switch (devices) {
@@ -288,7 +300,7 @@ class SettingsScreen extends ConsumerWidget {
     final config = ref.watch(configProvider);
     final value = mono(size: 12, color: Palette.mutedForeground);
     return ListView(
-      padding: _listPadding,
+      padding: pagePadding(context, _listPadding),
       children: [
         const SectionLabel('Account'),
         RowGroup(

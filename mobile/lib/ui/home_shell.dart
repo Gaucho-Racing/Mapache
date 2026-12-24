@@ -44,13 +44,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     final org = widget.org;
     ref.listen(backlogProvider, (_, _) {});
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
-    final roots = [
-      HomeScreen(org: org),
-      MapachePage(
-        title: 'Record',
-        child: RecordScreen(org: org),
-      ),
-    ];
+    final roots = [HomeScreen(org: org), RecordScreen(org: org)];
     return Scaffold(
       body: IndexedStack(
         index: _tab,
@@ -114,43 +108,50 @@ class _TabBar extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Palette.panel,
-            borderRadius: BorderRadius.circular(Radii.xl),
-            border: Border.all(color: Palette.border),
-          ),
-          child: Stack(
-            children: [
-              AnimatedAlign(
-                duration: _motion,
-                curve: Curves.easeOutCubic,
-                alignment: Alignment(items.length == 1 ? 0 : -1 + 2 * index / (items.length - 1), 0),
-                child: FractionallySizedBox(
-                  widthFactor: 1 / items.length,
-                  heightFactor: 1,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Palette.muted,
-                      borderRadius: BorderRadius.circular(Radii.lg),
-                      border: Border.all(color: Palette.borderStrong),
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Layout.tabBar),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Palette.panel,
+                borderRadius: BorderRadius.circular(Radii.xl),
+                border: Border.all(color: Palette.border),
+              ),
+              child: Stack(
+                children: [
+                  AnimatedAlign(
+                    duration: _motion,
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment(items.length == 1 ? 0 : -1 + 2 * index / (items.length - 1), 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / items.length,
+                      heightFactor: 1,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Palette.muted,
+                          borderRadius: BorderRadius.circular(Radii.lg),
+                          border: Border.all(color: Palette.borderStrong),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  Positioned.fill(
+                    child: Row(
+                      children: [
+                        for (final (i, item) in items.indexed)
+                          Expanded(
+                            child: _TabButton(item: item, active: i == index, onTap: () => onSelect(i)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Positioned.fill(
-                child: Row(
-                  children: [
-                    for (final (i, item) in items.indexed)
-                      Expanded(
-                        child: _TabButton(item: item, active: i == index, onTap: () => onSelect(i)),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
