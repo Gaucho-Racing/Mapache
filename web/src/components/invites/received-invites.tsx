@@ -8,11 +8,19 @@ import { Button } from '@/components/ui/button'
 import { rememberOrg } from '@/hooks/use-org'
 import { receivedInvitesQuery, useAcceptInvite, useDeclineInvite, type OrgRef, type ReceivedInvite } from '@/lib/core'
 import { formatRelative } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-export function OrgBadge({ org }: { org: OrgRef }) {
-  if (org.logo_url) return <img src={org.logo_url} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
+export function OrgBadge({ org, className }: { org: OrgRef; className?: string }) {
+  if (org.logo_url) {
+    return <img src={org.logo_url} alt="" className={cn('size-10 shrink-0 rounded-lg object-cover', className)} />
+  }
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-gr-purple to-gr-pink text-base font-semibold text-white">
+    <span
+      className={cn(
+        'flex size-10 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-gr-purple to-gr-pink text-base font-semibold text-white',
+        className,
+      )}
+    >
       {org.name.charAt(0).toUpperCase()}
     </span>
   )
