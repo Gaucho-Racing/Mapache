@@ -140,7 +140,7 @@ class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
     );
     if (device != null) {
       return Panel(
-        title: 'This phone',
+        title: 'Registration',
         actions: device.disabled
             ? const Tag('Disabled', variant: BadgeVariant.warning, icon: Icons.block)
             : const Tag('Registered', variant: BadgeVariant.live, icon: Icons.check),
@@ -176,7 +176,7 @@ class _RegistrationPanelState extends ConsumerState<_RegistrationPanel> {
     }
     final canManage = widget.permissions.canManageDevices;
     return Panel(
-      title: 'This phone',
+      title: 'Registration',
       actions: const Tag('Not registered', variant: BadgeVariant.outline),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

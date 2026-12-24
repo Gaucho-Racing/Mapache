@@ -47,7 +47,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     if (device == null) {
       return const Padding(
         padding: EdgeInsets.all(16),
-        child: Notice('Register this phone on the This phone tab before recording.'),
+        child: Notice('Register this phone on the Phone tab before recording.'),
       );
     }
     final linked = {for (final c in device.connections) c.vehicleId};
@@ -74,7 +74,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
               ? const Tag('Live', variant: BadgeVariant.live, icon: Icons.circle)
               : const Tag('Idle', variant: BadgeVariant.outline),
           child: choices.isEmpty
-              ? const Notice('Link this phone to a vehicle on the This phone tab first.')
+              ? const Notice('Link this phone to a vehicle on the Phone tab first.')
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

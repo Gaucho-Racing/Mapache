@@ -2,8 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
-import '../providers.dart';
 import '../telemetry/recorder.dart';
+import 'home_screen.dart';
+import 'nav.dart';
 import 'phone_screen.dart';
 import 'record_screen.dart';
 import 'theme.dart';
@@ -18,150 +19,156 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> {
+  final _navigators = List.generate(3, (_) => GlobalKey<NavigatorState>());
   int _tab = 0;
 
-  static const _titles = ['This phone', 'Record'];
-
-  Future<void> _signOut() async {
-    await ref.read(recorderProvider.notifier).stop();
-    await ref.read(sessionProvider).signOut();
-  }
-
-  Future<void> _switchOrg() async {
-    await ref.read(recorderProvider.notifier).stop();
-    await ref.read(selectedOrgProvider.notifier).select(null);
+  void _select(int tab) {
+    if (tab == _tab) {
+      _navigators[tab].currentState?.popUntil((route) => route.isFirst);
+    } else {
+      setState(() => _tab = tab);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final multipleOrgs = (ref.watch(organizationsProvider).value?.length ?? 0) > 1;
+    final org = widget.org;
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _PageHeader(
-              org: widget.org.name,
-              title: _titles[_tab],
-              menu: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_horiz, size: 20, color: Palette.mutedForeground),
-                onSelected: (value) => value == 'org' ? _switchOrg() : _signOut(),
-                itemBuilder: (_) => [
-                  if (multipleOrgs) const PopupMenuItem(value: 'org', child: Text('Switch organization')),
-                  const PopupMenuItem(value: 'out', child: Text('Sign out')),
-                ],
-              ),
-            ),
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  PhoneScreen(org: widget.org),
-                  RecordScreen(org: widget.org),
-                ],
-              ),
-            ),
-          ],
-        ),
+    final roots = [
+      HomeScreen(org: org),
+      MapachePage(
+        title: 'Record',
+        child: RecordScreen(org: org),
       ),
-      bottomNavigationBar: _TabBar(index: _tab, recording: recording, onSelect: (i) => setState(() => _tab = i)),
+      MapachePage(
+        title: 'This phone',
+        child: PhoneScreen(org: org),
+      ),
+    ];
+    return Scaffold(
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          for (final (i, root) in roots.indexed)
+            NavigatorPopHandler<Object?>(
+              enabled: i == _tab,
+              onPopWithResult: (_) => _navigators[i].currentState?.maybePop(),
+              child: TickerMode(
+                enabled: i == _tab,
+                child: TabNavigator(navigatorKey: _navigators[i], root: root),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: _TabBar(
+        index: _tab,
+        onSelect: _select,
+        items: [
+          const _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
+          _TabItem(
+            icon: recording ? Icons.fiber_manual_record : Icons.radio_button_unchecked,
+            activeIcon: recording ? Icons.fiber_manual_record : Icons.radio_button_checked,
+            label: recording ? 'Recording' : 'Record',
+            color: recording ? Palette.critical : null,
+          ),
+          const _TabItem(icon: Icons.smartphone_outlined, activeIcon: Icons.smartphone, label: 'Phone'),
+        ],
+      ),
     );
   }
 }
 
-/// The web page header: "Org / Page" over a hairline border.
-class _PageHeader extends StatelessWidget {
-  const _PageHeader({required this.org, required this.title, required this.menu});
+class _TabItem {
+  const _TabItem({required this.icon, required this.activeIcon, required this.label, this.color});
 
-  final String org;
-  final String title;
-  final Widget menu;
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final Color? color;
+}
+
+/// A floating pill: the active tab expands to show its label.
+class _TabBar extends StatelessWidget {
+  const _TabBar({required this.index, required this.items, required this.onSelect});
+
+  final int index;
+  final List<_TabItem> items;
+  final ValueChanged<int> onSelect;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 56,
-    padding: const EdgeInsets.only(left: 16, right: 4),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: Palette.border)),
-    ),
-    child: Row(
-      children: [
-        Image.asset('assets/images/mapache.png', height: 20),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            org,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: Palette.mutedForeground),
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    minimum: const EdgeInsets.only(bottom: 12),
+    child: Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Center(
+        heightFactor: 1,
+        child: Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: Palette.panelRaised,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Palette.borderStrong),
+            boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, item) in items.indexed)
+                _TabButton(item: item, active: i == index, onTap: () => onSelect(i)),
+            ],
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 6),
-          child: Text('/', style: TextStyle(fontSize: 14, color: Palette.subtleForeground)),
-        ),
-        Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-        const Spacer(),
-        menu,
-      ],
+      ),
     ),
   );
 }
 
-class _TabBar extends StatelessWidget {
-  const _TabBar({required this.index, required this.recording, required this.onSelect});
+class _TabButton extends StatelessWidget {
+  const _TabButton({required this.item, required this.active, required this.onTap});
 
-  final int index;
-  final bool recording;
-  final ValueChanged<int> onSelect;
+  final _TabItem item;
+  final bool active;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    Widget item(int i, IconData icon, String label, {Color? iconColor}) {
-      final active = i == index;
-      final color = active ? Palette.hud : Palette.mutedForeground;
-      return Expanded(
-        child: InkWell(
-          onTap: () => onSelect(i),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 22, color: iconColor ?? color),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w500 : FontWeight.w400,
-                    color: active ? Palette.foreground : Palette.mutedForeground,
-                  ),
-                ),
-              ],
-            ),
+    final color = item.color ?? (active ? Palette.hud : Palette.mutedForeground);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: item.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          height: 44,
+          padding: EdgeInsets.symmetric(horizontal: active ? 16 : 18),
+          decoration: BoxDecoration(
+            color: active ? Palette.foreground.withValues(alpha: 0.08) : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
           ),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Palette.panel,
-        border: Border(top: BorderSide(color: Palette.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            item(0, Icons.smartphone_outlined, 'This phone'),
-            item(
-              1,
-              recording ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-              recording ? 'Recording' : 'Record',
-              iconColor: recording ? Palette.critical : null,
-            ),
-          ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(active ? item.activeIcon : item.icon, size: 20, color: color),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: active
+                    ? Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          item.label,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Palette.foreground),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
         ),
       ),
     );

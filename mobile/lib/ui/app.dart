@@ -66,7 +66,7 @@ class AppGate extends ConsumerWidget {
           ],
         ),
       ),
-      (AsyncData(), AsyncData(value: final org?)) => HomeShell(org: org),
+      (AsyncData(), AsyncData(value: final org?)) => HomeShell(key: ValueKey(org.id), org: org),
       (AsyncData(value: final list), AsyncData()) => OrgPickerScreen(orgs: list),
       _ => const Scaffold(backgroundColor: Palette.background, body: Loading()),
     };

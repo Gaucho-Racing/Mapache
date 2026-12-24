@@ -454,3 +454,80 @@ class Loading extends StatelessWidget {
   Widget build(BuildContext context) =>
       const Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)));
 }
+
+/// The web `SidebarGroupLabel`: a small muted heading over a group.
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Palette.mutedForeground),
+    ),
+  );
+}
+
+/// Rows in one bordered panel, split by hairlines.
+class RowGroup extends StatelessWidget {
+  const RowGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: Palette.panel,
+      borderRadius: BorderRadius.circular(Radii.xl),
+      border: Border.all(color: Palette.border),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, child) in children.indexed) ...[if (i > 0) const Divider(height: 1), child],
+      ],
+    ),
+  );
+}
+
+/// A tappable row that opens a page.
+class NavRow extends StatelessWidget {
+  const NavRow({super.key, required this.icon, required this.label, this.detail, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final String? detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: 52,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: Palette.mutedForeground),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+              ),
+              if (detail != null) ...[
+                Text(detail!, style: mono(size: 13, color: Palette.mutedForeground)),
+                const SizedBox(width: 6),
+              ],
+              const Icon(Icons.chevron_right, size: 18, color: Palette.subtleForeground),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
