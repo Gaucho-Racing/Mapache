@@ -118,7 +118,7 @@ jobs:
 
   merge:
     runs-on: ubuntu-latest
-    name: Merge manifests
+    name: merge-manifests
     needs: build
 
     permissions:
