@@ -40,11 +40,12 @@ fi
 content="Mapache **main** is failing: ${failed}
 [\`${short_sha}\`](<${commit_url}>) ${title} · ${who}"
 
-jq -n --arg channel "$DISCORD_CHANNEL_ID" --arg content "$content" '{
+jq -n --arg channel "$DISCORD_CHANNEL_ID" --arg bot "$DISCORD_BOT_ID" --arg content "$content" '{
   channel: "DISCORD",
   category: "ci",
   recipients: { entity_ids: [], group_ids: [], discord_channel_ids: [$channel] },
   discord: {
+    bot_id: $bot,
     content: $content,
     webhook: { username: "GitHub", avatar_url: "https://notify.gauchoracing.com/logo/github.png" }
   }
