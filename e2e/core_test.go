@@ -145,8 +145,6 @@ func TestProfile(t *testing.T) {
 	}
 	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": " ", "last_name": "Rivera"}, u.Token).
 		expect(t, http.StatusBadRequest)
-	call(t, http.MethodPut, "/api/core/users/@me", map[string]any{"first_name": "Alex", "last_name": "Rivera", "avatar_url": "ftp://x"}, u.Token).
-		expect(t, http.StatusBadRequest)
 
 	var profile struct {
 		EntityID string `json:"entity_id"`

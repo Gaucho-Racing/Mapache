@@ -59,4 +59,15 @@ func Verify() {
 	if NotifyToken == "" {
 		slog.Warn("NOTIFY_TOKEN is not set, invites will not be emailed")
 	}
+	DepotServiceURL = strings.TrimSuffix(DepotServiceURL, "/")
+	if DepotServiceURL == "" {
+		DepotServiceURL = "https://depot.gauchoracing.com/api"
+		slog.Info("DEPOT_SERVICE_URL is not set, defaulting to " + DepotServiceURL)
+	}
+	if DepotBucket == "" && !IsProduction() {
+		DepotBucket = "gaucho-racing-development"
+	}
+	if DepotToken == "" || DepotBucket == "" {
+		slog.Warn("DEPOT_TOKEN or DEPOT_BUCKET is not set, image uploads are disabled")
+	}
 }

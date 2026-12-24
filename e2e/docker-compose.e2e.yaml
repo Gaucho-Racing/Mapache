@@ -41,6 +41,7 @@ services:
   core:
     environment:
       NOTIFY_TOKEN: ""
+      DEPOT_TOKEN: ""
 
   web:
     build:

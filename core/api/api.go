@@ -53,6 +53,9 @@ func InitializeRoutes(router *gin.Engine) {
 
 	core.GET("/users/@me", GetMyProfile)
 	core.PUT("/users/@me", SaveMyProfile)
+	core.PUT("/users/@me/avatar", SetMyAvatar)
+	core.DELETE("/users/@me/avatar", RemoveMyAvatar)
+	core.GET("/uploads", GetUploads)
 	core.GET("/users/:entity", GetUser)
 
 	core.GET("/orgs", ListOrgs)
@@ -60,6 +63,8 @@ func InitializeRoutes(router *gin.Engine) {
 	core.GET("/orgs/:org", GetOrg)
 	core.PATCH("/orgs/:org", UpdateOrg)
 	core.DELETE("/orgs/:org", DeleteOrg)
+	core.PUT("/orgs/:org/logo", SetOrgLogo)
+	core.DELETE("/orgs/:org/logo", RemoveOrgLogo)
 	core.GET("/orgs/:org/permissions", MyPermissions)
 
 	core.GET("/orgs/:org/roles", ListRoles)
@@ -158,6 +163,9 @@ func respond(c *gin.Context, status int, data any, err error) {
 		slog.Error("kafka topics", "path", c.FullPath(), "error", err)
 		c.Header("Retry-After", "5")
 		c.JSON(http.StatusServiceUnavailable, gin.H{"message": service.ErrKafkaUnavailable.Error()})
+	case errors.Is(err, service.ErrUploadsUnavailable):
+		slog.Error("image upload", "path", c.FullPath(), "error", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"message": service.ErrUploadsUnavailable.Error()})
 	case errors.Is(err, service.ErrInvalidCode):
 		c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
 	default:

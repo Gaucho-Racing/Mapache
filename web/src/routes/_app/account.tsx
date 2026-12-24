@@ -1,15 +1,16 @@
-import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { Field, FormError } from '@/components/app/form'
+import { ImageUploadButton } from '@/components/app/image-crop-dialog'
 import { PageHeader } from '@/components/app/page-header'
 import { PersonAvatar } from '@/components/app/person-avatar'
 import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { changePassword } from '@/lib/auth'
-import { displayName, meQuery, useSaveProfile, type User } from '@/lib/core'
+import { displayName, meQuery, uploadsQuery, useSaveProfile, useSetAvatar, type User } from '@/lib/core'
 
 export const Route = createFileRoute('/_app/account')({
   component: Account,
@@ -33,8 +34,7 @@ function Profile({ me }: { me: User }) {
   const save = useSaveProfile()
   const [first, setFirst] = useState(me.first_name ?? '')
   const [last, setLast] = useState(me.last_name ?? '')
-  const [avatar, setAvatar] = useState(me.avatar_url ?? '')
-  const dirty = first !== (me.first_name ?? '') || last !== (me.last_name ?? '') || avatar !== (me.avatar_url ?? '')
+  const dirty = first !== (me.first_name ?? '') || last !== (me.last_name ?? '')
 
   return (
     <Panel title="Profile" bodyClassName="pt-1">
@@ -42,18 +42,19 @@ function Profile({ me }: { me: User }) {
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault()
-          save.mutate({ first_name: first, last_name: last, avatar_url: avatar.trim() || null })
+          save.mutate({ first_name: first, last_name: last })
         }}
       >
         <div className="flex items-center gap-4">
           <PersonAvatar
-            person={{ first_name: first, last_name: last, avatar_url: avatar || null, email: me.entity.email }}
+            person={{ first_name: first, last_name: last, avatar_url: me.avatar_url, email: me.entity.email }}
             className="size-14 rounded-xl"
           />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{displayName({ ...me, email: me.entity.email })}</div>
             <div className="truncate text-sm text-muted-foreground">{me.entity.email}</div>
           </div>
+          <AvatarActions me={me} />
         </div>
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="First name">
@@ -61,13 +62,6 @@ function Profile({ me }: { me: User }) {
           </Field>
           <Field label="Last name">
             <Input value={last} onChange={(e) => setLast(e.target.value)} required maxLength={100} />
-          </Field>
-          <Field
-            label="Avatar URL"
-            hint="A link to a square image. Leave empty to show your initials."
-            className="md:col-span-2"
-          >
-            <Input value={avatar} onChange={(e) => setAvatar(e.target.value)} type="url" placeholder="https://" />
           </Field>
         </div>
         <div className="flex items-center justify-end gap-3">
@@ -83,6 +77,39 @@ function Profile({ me }: { me: User }) {
         </div>
       </form>
     </Panel>
+  )
+}
+
+function AvatarActions({ me }: { me: User }) {
+  const { data: uploads } = useQuery(uploadsQuery)
+  const setAvatar = useSetAvatar()
+  if (!uploads?.images) return null
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1.5">
+      <div className="flex items-center gap-2">
+        {me.avatar_url && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={setAvatar.isPending}
+            onClick={() => setAvatar.mutate(null)}
+          >
+            Remove
+          </Button>
+        )}
+        <ImageUploadButton
+          label={me.avatar_url ? 'Change photo' : 'Upload photo'}
+          title="Profile photo"
+          description="Drag to position your photo and zoom to fit the circle."
+          round
+          disabled={setAvatar.isPending}
+          onUpload={(image) => setAvatar.mutateAsync(image)}
+        />
+      </div>
+      <FormError error={setAvatar.error} />
+    </div>
   )
 }
 

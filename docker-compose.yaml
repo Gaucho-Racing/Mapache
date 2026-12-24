@@ -136,6 +136,8 @@ services:
       WEB_URL: http://localhost:10310
       NOTIFY_TOKEN: ${NOTIFY_TOKEN:-}
       NOTIFY_EMAIL_SENDER_ID: ${NOTIFY_EMAIL_SENDER_ID:-}
+      DEPOT_TOKEN: ${DEPOT_TOKEN:-}
+      DEPOT_BUCKET: ${DEPOT_BUCKET:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -111,8 +111,8 @@ export type InviteCodeInput = { role_ids: string[]; expires_at: string | null; m
 
 export type InviteCodePreview = { org: OrgRef; roles: RoleRef[]; member: boolean }
 
-export type ProfileInput = { first_name: string; last_name: string; avatar_url?: string | null }
-export type OrgInput = { name?: string; slug?: string; logo_url?: string | null }
+export type ProfileInput = { first_name: string; last_name: string }
+export type OrgInput = { name?: string; slug?: string }
 export type APIKey = {
   id: string
   expires_at: string | null
@@ -160,6 +160,7 @@ const org = (id: string) => `/core/orgs/${encodeURIComponent(id)}`
 
 export const keys = {
   me: ['me'] as const,
+  uploads: ['uploads'] as const,
   catalog: ['permissions'] as const,
   orgs: ['orgs'] as const,
   org: (id: string) => ['orgs', id] as const,
@@ -177,6 +178,12 @@ export const keys = {
 export const meQuery = queryOptions({
   queryKey: keys.me,
   queryFn: () => request<User>('GET', '/core/users/@me'),
+})
+
+export const uploadsQuery = queryOptions({
+  queryKey: keys.uploads,
+  queryFn: () => request<{ images: boolean }>('GET', '/core/uploads'),
+  staleTime: Infinity,
 })
 
 export const catalogQuery = queryOptions({
@@ -267,6 +274,18 @@ export function useSaveProfile() {
   })
 }
 
+export function useSetAvatar() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (image: Blob | null) =>
+      image ? request<User>('PUT', '/core/users/@me/avatar', image) : request<User>('DELETE', '/core/users/@me/avatar'),
+    onSuccess: (user) => {
+      client.setQueryData(keys.me, user)
+      void client.invalidateQueries({ queryKey: keys.orgs, predicate: (q) => q.queryKey[2] === 'members' })
+    },
+  })
+}
+
 export function useCreateOrg() {
   const client = useQueryClient()
   return useMutation({
@@ -280,6 +299,17 @@ export function useUpdateOrg(orgID: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (input: OrgInput) => request<Organization>('PATCH', org(orgID), input),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.orgs }),
+  })
+}
+
+export function useSetOrgLogo(orgID: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (image: Blob | null) =>
+      image
+        ? request<Organization>('PUT', `${org(orgID)}/logo`, image)
+        : request<Organization>('DELETE', `${org(orgID)}/logo`),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.orgs }),
   })
 }

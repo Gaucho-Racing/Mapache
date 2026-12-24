@@ -3,7 +3,6 @@ package service
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -13,9 +12,8 @@ import (
 )
 
 type ProfileInput struct {
-	FirstName string  `json:"first_name"`
-	LastName  string  `json:"last_name"`
-	AvatarURL *string `json:"avatar_url"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
 }
 
 // UserView is an entity with its profile. Profile fields are null until the
@@ -82,17 +80,12 @@ func SaveProfile(actor Actor, in ProfileInput) (*UserView, error) {
 	if err != nil {
 		return nil, err
 	}
-	avatar, err := cleanURL("avatar_url", in.AvatarURL)
-	if err != nil {
-		return nil, err
-	}
 	err = database.DB.Exec(`
-		INSERT INTO core.users (entity_id, first_name, last_name, avatar_url)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO core.users (entity_id, first_name, last_name)
+		VALUES (?, ?, ?)
 		ON CONFLICT (entity_id) DO UPDATE
-		SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name,
-			avatar_url = EXCLUDED.avatar_url, updated_at = now()`,
-		actor.ID, first, last, avatar).Error
+		SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name, updated_at = now()`,
+		actor.ID, first, last).Error
 	if err != nil {
 		return nil, fmt.Errorf("save profile: %w", err)
 	}
@@ -105,17 +98,4 @@ func cleanName(field, value string, max int) (string, error) {
 		return "", invalid("%s must be between 1 and %d characters", field, max)
 	}
 	return value, nil
-}
-
-// cleanURL treats nil and "" as no URL.
-func cleanURL(field string, value *string) (*string, error) {
-	if value == nil || strings.TrimSpace(*value) == "" {
-		return nil, nil
-	}
-	v := strings.TrimSpace(*value)
-	u, err := url.Parse(v)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(v) > 2048 {
-		return nil, invalid("%s must be an http(s) URL", field)
-	}
-	return &v, nil
 }

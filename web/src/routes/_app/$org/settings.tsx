@@ -1,7 +1,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { Field, FormError } from '@/components/app/form'
+import { ImageUploadButton } from '@/components/app/image-crop-dialog'
+import { OrgMark } from '@/components/app/person-avatar'
 import { SlugHint } from '@/components/app/slug-hint'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
@@ -12,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
-import { useDeleteOrg, useUpdateOrg, type Organization } from '@/lib/core'
+import { uploadsQuery, useDeleteOrg, useSetOrgLogo, useUpdateOrg, type Organization } from '@/lib/core'
 
 export const Route = createFileRoute('/_app/$org/settings')({
   component: Settings,
@@ -92,6 +95,7 @@ function General({ org }: { org: Organization }) {
           )
         }}
       >
+        <OrgLogo org={org} editable={editable} />
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Organization name">
             <Input
@@ -124,6 +128,45 @@ function General({ org }: { org: Organization }) {
         </div>
       </form>
     </Panel>
+  )
+}
+
+function OrgLogo({ org, editable }: { org: Organization; editable: boolean }) {
+  const { data: uploads } = useQuery(uploadsQuery)
+  const setLogo = useSetOrgLogo(org.id)
+  const canUpload = editable && uploads?.images
+
+  return (
+    <div className="flex items-center gap-4">
+      <OrgMark name={org.name} logoURL={org.logo_url} className="size-14 rounded-xl text-base" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">Logo</div>
+        <div className="truncate text-xs text-muted-foreground">Shown in the sidebar and on invites.</div>
+        <FormError error={setLogo.error} className="mt-1" />
+      </div>
+      {canUpload && (
+        <div className="flex shrink-0 items-center gap-2">
+          {org.logo_url && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={setLogo.isPending}
+              onClick={() => setLogo.mutate(null)}
+            >
+              Remove
+            </Button>
+          )}
+          <ImageUploadButton
+            label={org.logo_url ? 'Change logo' : 'Upload logo'}
+            title="Organization logo"
+            description="Drag to position the logo and zoom to fit the square."
+            disabled={setLogo.isPending}
+            onUpload={(image) => setLogo.mutateAsync(image)}
+          />
+        </div>
+      )}
+    </div>
   )
 }
 

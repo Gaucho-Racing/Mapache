@@ -32,9 +32,8 @@ var defaultRoles = []struct {
 }
 
 type OrgInput struct {
-	Name    *string `json:"name"`
-	Slug    *string `json:"slug"`
-	LogoURL *string `json:"logo_url"`
+	Name *string `json:"name"`
+	Slug *string `json:"slug"`
 }
 
 func CreateOrg(actor Actor, in OrgInput) (*model.Organization, error) {
@@ -52,12 +51,7 @@ func CreateOrg(actor Actor, in OrgInput) (*model.Organization, error) {
 	if err != nil {
 		return nil, err
 	}
-	logo, err := cleanURL("logo_url", in.LogoURL)
-	if err != nil {
-		return nil, err
-	}
-
-	org := model.Organization{ID: id.New(id.Organization), Name: name, Slug: slug, LogoURL: logo, CreatedBy: &actor.ID}
+	org := model.Organization{ID: id.New(id.Organization), Name: name, Slug: slug, CreatedBy: &actor.ID}
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&org).Error; err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
@@ -130,13 +124,6 @@ func UpdateOrg(actor Actor, orgID string, in OrgInput) (*model.Organization, err
 			return nil, err
 		}
 		updates["slug"] = slug
-	}
-	if in.LogoURL != nil {
-		logo, err := cleanURL("logo_url", in.LogoURL)
-		if err != nil {
-			return nil, err
-		}
-		updates["logo_url"] = logo
 	}
 	if len(updates) > 0 {
 		updates["updated_at"] = gorm.Expr("now()")

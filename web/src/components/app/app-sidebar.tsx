@@ -201,7 +201,7 @@ function UserMenu() {
             <DropdownMenuLabel className="text-xs text-muted-foreground">Organizations</DropdownMenuLabel>
             {orgs.map((org) => (
               <DropdownMenuItem key={org.id} onSelect={() => switchTo(org.slug)}>
-                <OrgMark name={org.name} />
+                <OrgMark name={org.name} logoURL={org.logo_url} />
                 <span className="flex-1 truncate">{org.name}</span>
                 {org.id === current.id && <Check className="stroke-3" />}
               </DropdownMenuItem>
