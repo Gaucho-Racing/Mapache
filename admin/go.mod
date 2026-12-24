@@ -6,6 +6,7 @@ replace github.com/gaucho-racing/mapache/pkg => ../pkg
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.52.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/fatih/color v1.19.0
 	github.com/gaucho-racing/mapache/migrator v0.0.0
 	github.com/gaucho-racing/mapache/pkg v0.0.0
@@ -13,6 +14,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/pressly/goose/v3 v3.30.0
 	github.com/valkey-io/valkey-go v1.0.81
+	golang.org/x/oauth2 v0.38.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
 )
@@ -30,6 +32,7 @@ require (
 	github.com/gin-contrib/sse v1.1.0 // indirect
 	github.com/go-faster/city v1.0.1 // indirect
 	github.com/go-faster/errors v0.8.0 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect
 	github.com/go-playground/validator/v10 v10.30.1 // indirect

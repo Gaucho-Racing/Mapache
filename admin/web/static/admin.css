@@ -150,6 +150,7 @@ summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 @media (max-width: 640px) {
   .topbar { padding: 0 16px; gap: 12px; }
   .env { display: none; }
+  .account span { display: none; }
   main { padding: 16px; }
   input { min-width: 0; flex: 1; }
 }
@@ -221,3 +222,11 @@ td.limit-cell { width: 1%; }
 .usage-head { font-size: 14px; margin: 20px 0 8px; }
 .override-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
 .override-form input.limit-input { width: 150px; }
+
+.account { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; white-space: nowrap; }
+.sign-in { max-width: 420px; margin: 64px auto; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.sign-in h1 { margin: 0; }
+.sign-in p { margin: 0; }
+.sign-in .verdict { margin: 0; align-self: stretch; }
+a.button { display: inline-block; color: var(--text); font-weight: 500; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; }
+a.button:hover { background: var(--hover); text-decoration: none; }

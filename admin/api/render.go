@@ -36,6 +36,7 @@ var nav = []navItem{
 	{"rate-limits", "Rate limits", "/rate-limits"},
 	{"databases", "Databases", "/databases"},
 	{"tokens", "Tokens", "/tokens"},
+	{"admins", "Admins", "/admins"},
 }
 
 func link(path string) string {
@@ -87,7 +88,11 @@ func dict(pairs ...any) (map[string]any, error) {
 }
 
 func render(c *gin.Context, status int, page string, data gin.H) {
-	data["SchemaBehind"] = schemaBehind(c)
+	data["Admin"] = currentAdmin(c)
+	data["SignInEnabled"] = config.SignInEnabled()
+	if data["Admin"] != "" {
+		data["SchemaBehind"] = schemaBehind(c)
+	}
 	var buf bytes.Buffer
 	if err := pages[page].ExecuteTemplate(&buf, "layout", data); err != nil {
 		slog.Error("failed to render page", "page", page, "error", err)

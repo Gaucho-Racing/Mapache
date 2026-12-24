@@ -1,0 +1,8 @@
+{{define "content"}}
+<div class="sign-in">
+  <h1>Sign in to admin</h1>
+  <p class="muted">Use the Google account an admin added to the allowlist.</p>
+  {{with .Error}}<p class="verdict verdict-bad">{{.}}</p>{{end}}
+  <a class="button" href="{{base}}/auth/google?next={{.Next}}">Continue with Google</a>
+</div>
+{{end}}

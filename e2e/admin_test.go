@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAdminPages(t *testing.T) {
@@ -381,4 +382,78 @@ func TestAdminAddRateLimitOverride(t *testing.T) {
 	if err := db.QueryRow(`SELECT count(*) FROM core.org_rate_limits WHERE org_id = $1`, o.ID).Scan(&n); err != nil || n != 0 {
 		t.Errorf("overrides after reset = %d, %v", n, err)
 	}
+}
+
+const devAdmin = "admin@mapache-development.racing"
+
+func TestAdminAuditsActions(t *testing.T) {
+	e := registerUser(t)
+	postForm(t, "/admin/entities/"+e.ID+"/disable", nil).expect(t, http.StatusSeeOther)
+	postForm(t, "/admin/entities/"+e.ID+"/enable", nil).expect(t, http.StatusSeeOther)
+
+	for _, action := range []string{"entity.disable", "entity.enable"} {
+		var actor string
+		err := db.QueryRow(`SELECT actor FROM admin.audit_events WHERE action = $1 AND target = $2`, action, e.ID).Scan(&actor)
+		if err != nil {
+			t.Fatalf("%s audit event: %v", action, err)
+		}
+		if actor != devAdmin {
+			t.Errorf("%s actor = %q, want %q", action, actor, devAdmin)
+		}
+	}
+
+	r := call(t, http.MethodGet, "/admin/admins?actor="+url.QueryEscape(devAdmin), nil, "").expect(t, http.StatusOK)
+	if !strings.Contains(string(r.Body), e.ID) {
+		t.Error("admin activity does not list the disabled entity")
+	}
+}
+
+func TestAdminManageAdmins(t *testing.T) {
+	email := "Admin-" + strconv.FormatInt(time.Now().UnixNano(), 36) + "@Example.com"
+	lower := strings.ToLower(email)
+
+	postForm(t, "/admin/admins", url.Values{"email": {email}}).expect(t, http.StatusSeeOther)
+	postForm(t, "/admin/admins", url.Values{"email": {email}}).expect(t, http.StatusSeeOther)
+	r := call(t, http.MethodGet, "/admin/admins", nil, "").expect(t, http.StatusOK)
+	if !strings.Contains(string(r.Body), lower) {
+		t.Fatalf("admins page does not list %s", lower)
+	}
+	var addedBy string
+	if err := db.QueryRow(`SELECT added_by FROM admin.admins WHERE email = $1`, lower).Scan(&addedBy); err != nil || addedBy != devAdmin {
+		t.Errorf("added_by = %q (%v), want %q", addedBy, err, devAdmin)
+	}
+
+	postForm(t, "/admin/admins", url.Values{"email": {"not an email"}}).expect(t, http.StatusBadRequest)
+	postForm(t, "/admin/admins/remove", url.Values{"email": {devAdmin}}).expect(t, http.StatusBadRequest)
+
+	postForm(t, "/admin/admins/remove", url.Values{"email": {email}}).expect(t, http.StatusSeeOther)
+	postForm(t, "/admin/admins/remove", url.Values{"email": {email}}).expect(t, http.StatusNotFound)
+
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM admin.audit_events WHERE target = $1 AND action IN ('admin.add', 'admin.remove')`, lower).Scan(&n); err != nil || n != 2 {
+		t.Errorf("admin.add/remove audit events = %d (%v), want 2", n, err)
+	}
+}
+
+func TestAdminRejectsCrossOriginWrites(t *testing.T) {
+	e := registerUser(t)
+	for _, h := range []struct{ name, value string }{
+		{"Sec-Fetch-Site", "cross-site"},
+		{"Origin", "https://evil.example"},
+	} {
+		req, err := http.NewRequest(http.MethodPost, baseURL+"/admin/entities/"+e.ID+"/disable", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(h.name, h.value)
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %s = %d, want 403", h.name, h.value, resp.StatusCode)
+		}
+	}
+	loginAs(t, e.Email, testPassword)
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gaucho-racing/mapache/admin/service"
+	"github.com/gaucho-racing/mapache/pkg/model"
 	"github.com/gaucho-racing/mapache/pkg/ratelimit"
 	"github.com/gin-gonic/gin"
 )
@@ -156,6 +157,11 @@ func setDisabled(c *gin.Context, disabled bool) {
 		renderError(c, err)
 		return
 	}
+	action := model.AdminActionEnableEntity
+	if disabled {
+		action = model.AdminActionDisableEntity
+	}
+	audit(c, action, entityID)
 	c.Redirect(http.StatusSeeOther, link("/entities/"+entityID))
 }
 
@@ -165,6 +171,7 @@ func RevokeAPIKey(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	audit(c, model.AdminActionRevokeAPIKey, c.Param("keyID"))
 	c.Redirect(http.StatusSeeOther, link("/entities/"+entityID))
 }
 
@@ -220,6 +227,7 @@ func saveRateLimit(c *gin.Context, orgID, key string) {
 		renderError(c, err)
 		return
 	}
+	audit(c, model.AdminActionSetRateLimit, fmt.Sprintf("%s %s per_minute=%d burst=%d", orgID, key, v.PerMinute, v.Burst))
 	c.Redirect(http.StatusSeeOther, returnTo(c, "/orgs/"+orgID+"#rate-limits"))
 }
 
@@ -229,6 +237,7 @@ func ResetOrgRateLimit(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	audit(c, model.AdminActionResetRateLimit, orgID+" "+c.Param("key"))
 	c.Redirect(http.StatusSeeOther, returnTo(c, "/orgs/"+orgID+"#rate-limits"))
 }
 
@@ -297,6 +306,7 @@ func RevokeSession(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	audit(c, model.AdminActionRevokeSession, sessionID)
 	c.Redirect(http.StatusSeeOther, returnTo(c, "/sessions/"+sessionID))
 }
 
