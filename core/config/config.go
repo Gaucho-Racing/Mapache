@@ -46,6 +46,12 @@ var NotifyEmailSenderID = os.Getenv("NOTIFY_EMAIL_SENDER_ID")
 // It defaults to the issuer, which is the web app's host in every deployment.
 var WebURL = os.Getenv("WEB_URL")
 
+// Depot stores profile photos and organization logos. Uploads are refused
+// without a token.
+var DepotServiceURL = os.Getenv("DEPOT_SERVICE_URL")
+var DepotToken = os.Getenv("DEPOT_TOKEN")
+var DepotBucket = os.Getenv("DEPOT_BUCKET")
+
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
 

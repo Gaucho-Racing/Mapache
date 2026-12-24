@@ -13,7 +13,10 @@ export function PersonAvatar({ person, className }: { person: Person; className?
   )
 }
 
-export function OrgMark({ name, className }: { name: string; className?: string }) {
+export function OrgMark({ name, logoURL, className }: { name: string; logoURL?: string | null; className?: string }) {
+  if (logoURL) {
+    return <img src={logoURL} alt="" className={cn('size-6 shrink-0 rounded-md border object-cover', className)} />
+  }
   return (
     <span
       className={cn(
