@@ -1,0 +1,4 @@
+git_url("https://github.com/Gaucho-Racing/mapache-certificates.git")
+storage_mode("git")
+type("appstore")
+app_identifier(["com.bk1031.mapache-mobile"])
