@@ -6,6 +6,7 @@ import { lastSeconds, live, sectors, speed, time } from '@/components/dashboard/
 import { LiveDot } from '@/components/dashboard/status'
 import { Readout, ShiftLights } from '@/components/hud/instruments'
 import { TimingBar, TimingValue } from '@/components/hud/timing'
+import { LegalFooter } from '@/components/legal/legal-page'
 import { Button } from '@/components/ui/button'
 import { isSignedIn, subscribe } from '@/lib/session'
 import { useForceDark } from '@/lib/theme'
@@ -15,7 +16,6 @@ export const Route = createFileRoute('/')({
 })
 
 const GITHUB_URL = 'https://github.com/Gaucho-Racing/Mapache'
-const YEAR = new Date().getFullYear()
 
 const features = [
   {
@@ -194,14 +194,7 @@ function Landing() {
         </section>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:px-6">
-          <span>© {YEAR} Gaucho Racing</span>
-          <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="hover:text-foreground">
-            Source on GitHub
-          </a>
-        </div>
-      </footer>
+      <LegalFooter />
     </div>
   )
 }

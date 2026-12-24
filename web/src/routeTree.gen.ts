@@ -14,6 +14,8 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as InvitesRouteImport } from './routes/invites'
 import { Route as JoinRouteImport } from './routes/join'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppOrgRouteImport } from './routes/_app/$org'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAppRouteImport } from './routes/_app/app'
@@ -56,6 +58,16 @@ const InvitesRoute = InvitesRouteImport.update({
 const JoinRoute = JoinRouteImport.update({
   id: '/join',
   path: '/join',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppOrgRoute = AppOrgRouteImport.update({
@@ -163,6 +175,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/invites': typeof InvitesRoute
   '/join': typeof JoinRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/$org': typeof AppOrgRouteWithChildren
   '/account': typeof AppAccountRoute
   '/app': typeof AppAppRoute
@@ -188,6 +202,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/invites': typeof InvitesRoute
   '/join': typeof JoinRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/account': typeof AppAccountRoute
   '/app': typeof AppAppRoute
   '/login': typeof AuthLoginRoute
@@ -214,6 +230,8 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/invites': typeof InvitesRoute
   '/join': typeof JoinRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/_app/$org': typeof AppOrgRouteWithChildren
   '/_app/account': typeof AppAccountRoute
   '/_app/app': typeof AppAppRoute
@@ -241,6 +259,8 @@ export interface FileRouteTypes {
     | '/'
     | '/invites'
     | '/join'
+    | '/privacy'
+    | '/terms'
     | '/$org'
     | '/account'
     | '/app'
@@ -266,6 +286,8 @@ export interface FileRouteTypes {
     | '/'
     | '/invites'
     | '/join'
+    | '/privacy'
+    | '/terms'
     | '/account'
     | '/app'
     | '/login'
@@ -291,6 +313,8 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/invites'
     | '/join'
+    | '/privacy'
+    | '/terms'
     | '/_app/$org'
     | '/_app/account'
     | '/_app/app'
@@ -319,6 +343,8 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRouteWithChildren
   InvitesRoute: typeof InvitesRoute
   JoinRoute: typeof JoinRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -356,6 +382,20 @@ declare module '@tanstack/react-router' {
       path: '/join'
       fullPath: '/join'
       preLoaderRoute: typeof JoinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/$org': {
@@ -582,6 +622,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRouteWithChildren,
   InvitesRoute: InvitesRoute,
   JoinRoute: JoinRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
