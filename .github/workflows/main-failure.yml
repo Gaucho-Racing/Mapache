@@ -5,7 +5,7 @@ run-name: Report failed ${{ github.event.workflow_run.path }} on main
 # push once instead of once per failing module.
 on:
   workflow_run:
-    workflows: [build, deploy-staging, testflight]
+    workflows: [build, deploy-staging, deploy-staging-ios]
     types: [completed]
     branches: [main]
 
