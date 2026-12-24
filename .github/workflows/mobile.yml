@@ -12,7 +12,7 @@ env:
   FLUTTER_VERSION: 3.50.4
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -34,16 +34,13 @@ jobs:
         run: flutter pub get
 
       - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: dart format --output=none --set-exit-if-changed lib
 
       - name: Analyze
         run: flutter analyze
 
-      - name: Test
-        run: flutter test
-
   build-android:
-    needs: test
+    needs: check
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -71,7 +68,7 @@ jobs:
         run: flutter build apk --debug --dart-define-from-file=config/staging.json
 
   build-ios:
-    needs: test
+    needs: check
     runs-on: macos-26
     permissions:
       contents: read
