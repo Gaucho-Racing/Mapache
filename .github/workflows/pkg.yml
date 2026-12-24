@@ -16,7 +16,12 @@ defaults:
     working-directory: pkg
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   test:
+    needs: changes
+    if: needs.changes.outputs.pkg == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code

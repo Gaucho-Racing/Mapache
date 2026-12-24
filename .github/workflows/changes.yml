@@ -1,0 +1,95 @@
+name: changes
+
+# Decides which modules a commit touches, so each workflow can skip its jobs
+# on a branch whose diff against main leaves it alone. Skipped jobs count as
+# passing, so the workflows still run and build.yml and the required checks
+# see every one of them. main, tags and manual runs always build everything.
+
+on:
+  workflow_call:
+    outputs:
+      pkg:
+        value: ${{ jobs.detect.outputs.pkg }}
+      migrator:
+        value: ${{ jobs.detect.outputs.migrator }}
+      auth:
+        value: ${{ jobs.detect.outputs.auth }}
+      core:
+        value: ${{ jobs.detect.outputs.core }}
+      ingest:
+        value: ${{ jobs.detect.outputs.ingest }}
+      admin:
+        value: ${{ jobs.detect.outputs.admin }}
+      web:
+        value: ${{ jobs.detect.outputs.web }}
+      mobile:
+        value: ${{ jobs.detect.outputs.mobile }}
+      e2e:
+        value: ${{ jobs.detect.outputs.e2e }}
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    outputs:
+      pkg: ${{ steps.detect.outputs.pkg }}
+      migrator: ${{ steps.detect.outputs.migrator }}
+      auth: ${{ steps.detect.outputs.auth }}
+      core: ${{ steps.detect.outputs.core }}
+      ingest: ${{ steps.detect.outputs.ingest }}
+      admin: ${{ steps.detect.outputs.admin }}
+      web: ${{ steps.detect.outputs.web }}
+      mobile: ${{ steps.detect.outputs.mobile }}
+      e2e: ${{ steps.detect.outputs.e2e }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed modules
+        id: detect
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          modules=(pkg migrator auth core ingest admin web mobile e2e)
+          declare -A changed
+          for m in "${modules[@]}"; do changed[$m]=false; done
+
+          mark_all() { for m in "${modules[@]}"; do changed[$m]=true; done; }
+          go_modules=(pkg migrator auth core ingest admin e2e)
+
+          if [ "$REF" = "refs/heads/main" ] || [[ "$REF" == refs/tags/* ]] || [ "$EVENT" != "push" ]; then
+            echo "Running everything for $EVENT to $REF"
+            mark_all
+          elif ! base="$(git merge-base HEAD origin/main 2>/dev/null)"; then
+            echo "No merge base with main; running everything"
+            mark_all
+          else
+            files="$(git diff --name-only "$base" HEAD)"
+            echo "Changed since $base:"; echo "${files:-  (nothing)}"
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                .github/workflows/changes.yml) mark_all ;;
+                go.work|go.work.sum) for m in "${go_modules[@]}"; do changed[$m]=true; done ;;
+                pkg/*) for m in pkg migrator auth core ingest admin e2e; do changed[$m]=true; done ;;
+                migrator/*) for m in migrator admin e2e; do changed[$m]=true; done ;;
+                auth/*|core/*|ingest/*|admin/*|web/*) changed[${f%%/*}]=true; changed[e2e]=true ;;
+                mobile/*) changed[mobile]=true ;;
+                e2e/*|scripts/e2e.sh|docker-compose.yaml|kerbecs.yaml|emqx/*|kafka/*) changed[e2e]=true ;;
+                .github/workflows/*.yml)
+                  name="$(basename "$f" .yml)"
+                  if [ -n "${changed[$name]+set}" ]; then changed[$name]=true; fi
+                  ;;
+              esac
+            done <<< "$files"
+          fi
+
+          for m in "${modules[@]}"; do
+            echo "$m=${changed[$m]}" | tee -a "$GITHUB_OUTPUT"
+          done

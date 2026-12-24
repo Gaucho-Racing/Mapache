@@ -12,7 +12,12 @@ env:
   FLUTTER_VERSION: 3.50.4
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   check:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
