@@ -27,6 +27,7 @@ func All() []any {
 		&DeviceVehicle{},
 		&OrgRateLimit{},
 		&Admin{},
+		&AdminProfile{},
 		&AdminAuditEvent{},
 	}
 }

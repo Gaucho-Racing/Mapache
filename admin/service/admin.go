@@ -24,10 +24,18 @@ var (
 )
 
 type Admin struct {
-	Email     string
-	AddedBy   string
-	CreatedAt *time.Time
-	Bootstrap bool
+	Email          string
+	AddedBy        string
+	CreatedAt      *time.Time
+	Bootstrap      bool
+	FirstName      string
+	LastName       string
+	PictureURL     *string
+	LastSignedInAt *time.Time
+}
+
+func (a Admin) Name() string {
+	return strings.TrimSpace(a.FirstName + " " + a.LastName)
 }
 
 func isBootstrap(email string) bool {
@@ -53,17 +61,48 @@ func ListAdmins(ctx context.Context) ([]Admin, error) {
 	if err := database.DB.WithContext(ctx).Order("created_at").Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("list admins: %w", err)
 	}
+	var profiles []model.AdminProfile
+	if err := database.DB.WithContext(ctx).Find(&profiles).Error; err != nil {
+		return nil, fmt.Errorf("list admin profiles: %w", err)
+	}
+	byEmail := make(map[string]model.AdminProfile, len(profiles))
+	for _, p := range profiles {
+		byEmail[strings.ToLower(p.Email)] = p
+	}
+	withProfile := func(a Admin) Admin {
+		if p, ok := byEmail[a.Email]; ok {
+			a.FirstName, a.LastName, a.PictureURL, a.LastSignedInAt = p.FirstName, p.LastName, p.PictureURL, &p.LastSignedInAt
+		}
+		return a
+	}
 	admins := make([]Admin, 0, len(config.BootstrapEmails)+len(rows))
 	for _, email := range config.BootstrapEmails {
-		admins = append(admins, Admin{Email: email, Bootstrap: true})
+		admins = append(admins, withProfile(Admin{Email: email, Bootstrap: true}))
 	}
 	for _, r := range rows {
-		if isBootstrap(strings.ToLower(r.Email)) {
+		email := strings.ToLower(r.Email)
+		if isBootstrap(email) {
 			continue
 		}
-		admins = append(admins, Admin{Email: r.Email, AddedBy: r.AddedBy, CreatedAt: &r.CreatedAt})
+		admins = append(admins, withProfile(Admin{Email: email, AddedBy: r.AddedBy, CreatedAt: &r.CreatedAt}))
 	}
 	return admins, nil
+}
+
+// RecordProfile saves what Google reported at sign-in. A failed write is
+// logged rather than returned, so it never blocks signing in.
+func RecordProfile(ctx context.Context, email, firstName, lastName, pictureURL string) {
+	profile := model.AdminProfile{Email: strings.ToLower(email), FirstName: firstName, LastName: lastName, LastSignedInAt: time.Now()}
+	if pictureURL != "" {
+		profile.PictureURL = &pictureURL
+	}
+	err := database.DB.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "email"}},
+		DoUpdates: clause.AssignmentColumns([]string{"first_name", "last_name", "picture_url", "last_signed_in_at"}),
+	}).Create(&profile).Error
+	if err != nil {
+		slog.Error("failed to record admin profile", "email", email, "error", err)
+	}
 }
 
 // AddAdmin returns the normalized email and whether it was newly added.

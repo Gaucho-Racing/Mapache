@@ -32,6 +32,7 @@ const (
 	sessionTTL        = 12 * time.Hour
 	flowTTL           = 10 * time.Minute
 	adminKey          = "admin"
+	adminNameKey      = "adminName"
 	sessionKeyPurpose = "mapache-admin-session"
 )
 
@@ -66,7 +67,7 @@ func googleProvider(ctx context.Context) (*google, error) {
 			ClientSecret: config.GoogleClientSecret,
 			Endpoint:     provider.Endpoint(),
 			RedirectURL:  config.URL + "/auth/callback",
-			Scopes:       []string{oidc.ScopeOpenID, "email"},
+			Scopes:       []string{oidc.ScopeOpenID, "email", oidc.ScopeProfile},
 		},
 		verifier: provider.Verifier(&oidc.Config{ClientID: config.GoogleClientID}),
 	}
@@ -120,6 +121,7 @@ func verify(raw string, v any) error {
 
 type sessionClaims struct {
 	Email     string `json:"email"`
+	Name      string `json:"name,omitempty"`
 	ExpiresAt int64  `json:"exp"`
 }
 
@@ -189,6 +191,7 @@ func RequireAdmin(c *gin.Context) {
 		return
 	}
 	c.Set(adminKey, s.Email)
+	c.Set(adminNameKey, s.Name)
 	c.Next()
 }
 
@@ -214,7 +217,7 @@ func SignIn(c *gin.Context) {
 		c.Redirect(http.StatusSeeOther, link("/"))
 		return
 	}
-	render(c, http.StatusOK, "sign_in", gin.H{"Title": "Sign in", "Next": safeNext(c.Query("next"))})
+	render(c, http.StatusOK, "sign_in", gin.H{"Title": "Sign in", "Bare": true, "Next": safeNext(c.Query("next"))})
 }
 
 func StartGoogleSignIn(c *gin.Context) {
@@ -248,6 +251,9 @@ func StartGoogleSignIn(c *gin.Context) {
 type googleClaims struct {
 	Email         string `json:"email"`
 	EmailVerified bool   `json:"email_verified"`
+	GivenName     string `json:"given_name"`
+	FamilyName    string `json:"family_name"`
+	Picture       string `json:"picture"`
 }
 
 func GoogleCallback(c *gin.Context) {
@@ -257,7 +263,7 @@ func GoogleCallback(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	fail := func(status int, message string) {
-		render(c, status, "sign_in", gin.H{"Title": "Sign in", "Next": "/", "Error": message})
+		render(c, status, "sign_in", gin.H{"Title": "Sign in", "Bare": true, "Next": "/", "Error": message})
 	}
 
 	var flow flowClaims
@@ -311,7 +317,9 @@ func GoogleCallback(c *gin.Context) {
 		return
 	}
 
-	value, err := sign(sessionClaims{Email: email, ExpiresAt: time.Now().Add(sessionTTL).Unix()})
+	service.RecordProfile(ctx, email, claims.GivenName, claims.FamilyName, claims.Picture)
+	name := strings.TrimSpace(claims.GivenName + " " + claims.FamilyName)
+	value, err := sign(sessionClaims{Email: email, Name: name, ExpiresAt: time.Now().Add(sessionTTL).Unix()})
 	if err != nil {
 		renderError(c, err)
 		return

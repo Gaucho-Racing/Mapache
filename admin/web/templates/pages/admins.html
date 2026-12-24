@@ -9,13 +9,17 @@
 
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Email</th><th>Added by</th><th>Added</th><th></th></tr></thead>
+  <thead><tr><th>Admin</th><th>Added by</th><th>Added</th><th>Last signed in</th><th></th></tr></thead>
   <tbody>
   {{range .Admins}}
     <tr>
-      <td>{{.Email}}{{if eq .Email $.Admin}} <span class="muted">(you)</span>{{end}}</td>
+      <td><div class="person">
+        {{with .PictureURL}}<img class="avatar" src="{{.}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar avatar-initial">{{printf "%.1s" (or .Name .Email)}}</span>{{end}}
+        <div>{{with .Name}}<div>{{.}}</div>{{end}}<div{{if .Name}} class="muted"{{end}}>{{.Email}}{{if eq .Email $.Admin}} <span class="muted">(you)</span>{{end}}</div></div>
+      </div></td>
       <td>{{if .Bootstrap}}<span class="badge">config</span>{{else}}{{.AddedBy}}{{end}}</td>
       <td>{{with .CreatedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .LastSignedInAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
       <td>{{if and (not .Bootstrap) (ne .Email $.Admin)}}
         <form method="post" action="{{base}}/admins/remove">
           <input type="hidden" name="email" value="{{.Email}}">
