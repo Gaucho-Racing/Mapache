@@ -8,12 +8,16 @@ class AppConfig {
     }
   }
 
-  // Values come from --dart-define-from-file=config/<env>.json; on a real
-  // phone, local dev needs the dev machine's LAN IP instead of localhost.
+  // Defaults to staging; --dart-define-from-file=config/local.json targets a
+  // local stack, which on a real phone needs the dev machine's LAN IP.
   factory AppConfig.fromEnvironment() => AppConfig(
-    environment: const String.fromEnvironment('MAPACHE_ENV', defaultValue: 'local'),
-    apiBaseUrl: Uri.parse(const String.fromEnvironment('MAPACHE_API_URL', defaultValue: 'http://localhost:10310')),
-    mqttUri: Uri.parse(const String.fromEnvironment('MAPACHE_MQTT_URL', defaultValue: 'mqtt://localhost:1883')),
+    environment: const String.fromEnvironment('MAPACHE_ENV', defaultValue: 'staging'),
+    apiBaseUrl: Uri.parse(
+      const String.fromEnvironment('MAPACHE_API_URL', defaultValue: 'https://mapache-staging.racing'),
+    ),
+    mqttUri: Uri.parse(
+      const String.fromEnvironment('MAPACHE_MQTT_URL', defaultValue: 'mqtts://mqtt.mapache-staging.racing:8883'),
+    ),
   );
 
   final String environment;
