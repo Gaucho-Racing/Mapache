@@ -18,6 +18,7 @@ const (
 	EmailVerification Prefix = "emv"
 	Organization      Prefix = "org"
 	Invite            Prefix = "inv"
+	InviteCode        Prefix = "icd"
 	Role              Prefix = "rol"
 	Vehicle           Prefix = "veh"
 	Upload            Prefix = "upl"

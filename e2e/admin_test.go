@@ -217,6 +217,7 @@ func TestAdminOrganizationPages(t *testing.T) {
 	colleague := join(t, o, owner, rolesOf(t, o, owner)["Admin"].ID)
 	pendingEmail := newEmail()
 	invite(t, o, owner, pendingEmail)
+	code := createInviteCode(t, o, owner, map[string]any{"role_ids": []string{rolesOf(t, o, owner)["Member"].ID}, "max_uses": 5})
 	car := createVehicle(t, o, owner, "GR26", "gr26")
 
 	pages := []struct {
@@ -225,7 +226,7 @@ func TestAdminOrganizationPages(t *testing.T) {
 	}{
 		{"/admin/", []string{"Organizations"}},
 		{"/admin/orgs?q=" + o.Slug, []string{o.ID, "E2E Racing", owner.Email}},
-		{"/admin/orgs/" + o.ID, []string{o.Slug, owner.Email, colleague.Email, "Priya Shah", "members.invite", "all permissions", pendingEmail, "pending", "accepted", car.ID}},
+		{"/admin/orgs/" + o.ID, []string{o.Slug, owner.Email, colleague.Email, "Priya Shah", "members.invite", "all permissions", pendingEmail, "pending", "accepted", code.Code, "0 / 5", car.ID}},
 		{"/admin/entities/" + owner.ID, []string{"Priya Shah", o.ID, "Owner"}},
 		{"/admin/entities/" + colleague.ID, []string{"No profile saved yet", "Admin"}},
 		{"/admin/entities?q=Priya", []string{owner.ID}},

@@ -5,6 +5,7 @@ import { Field, FormError } from '@/components/app/form'
 import { SlugHint } from '@/components/app/slug-hint'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
+import { InviteCodesPanel } from '@/components/settings/invite-codes-panel'
 import { MembersPanel } from '@/components/settings/members-panel'
 import { RolesPanel } from '@/components/settings/roles-panel'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ export const Route = createFileRoute('/_app/$org/settings')({
 const sections = [
   { id: 'general', label: 'General' },
   { id: 'members', label: 'Members' },
+  { id: 'invite-codes', label: 'Invite codes' },
   { id: 'roles', label: 'Roles' },
   { id: 'danger', label: 'Danger zone' },
 ]
@@ -27,7 +29,9 @@ const sections = [
 function Settings() {
   const org = useOrg()
   const access = useAccess(org.id)
-  const visible = sections.filter((s) => s.id !== 'danger' || access.can('org.delete'))
+  const visible = sections.filter(
+    (s) => (s.id !== 'danger' || access.can('org.delete')) && (s.id !== 'invite-codes' || access.can('members.invite')),
+  )
 
   return (
     <>
@@ -52,6 +56,7 @@ function Settings() {
         <div key={org.id} className="min-w-0 space-y-6">
           <General org={org} />
           <MembersPanel org={org} />
+          <InviteCodesPanel org={org} />
           <RolesPanel org={org} />
           <DangerZone org={org} />
         </div>

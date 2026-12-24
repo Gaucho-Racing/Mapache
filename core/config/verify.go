@@ -29,6 +29,10 @@ func Verify() {
 		os.Exit(1)
 	}
 	DeviceEmailDomain = "devices." + issuer.Hostname()
+	WebURL = strings.TrimSuffix(WebURL, "/")
+	if WebURL == "" {
+		WebURL = strings.TrimSuffix(Issuer, "/")
+	}
 	if Port == "" {
 		Port = "8082"
 		slog.Info("PORT is not set, defaulting to " + Port)
@@ -46,5 +50,13 @@ func Verify() {
 	if IngestServiceURL == "" {
 		IngestServiceURL = "http://localhost:8083"
 		slog.Info("INGEST_SERVICE_URL is not set, defaulting to " + IngestServiceURL)
+	}
+	NotifyServiceURL = strings.TrimSuffix(NotifyServiceURL, "/")
+	if NotifyServiceURL == "" {
+		NotifyServiceURL = "https://notify.gauchoracing.com/api"
+		slog.Info("NOTIFY_SERVICE_URL is not set, defaulting to " + NotifyServiceURL)
+	}
+	if NotifyToken == "" {
+		slog.Warn("NOTIFY_TOKEN is not set, invites will not be emailed")
 	}
 }

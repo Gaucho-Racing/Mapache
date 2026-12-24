@@ -95,7 +95,15 @@ func InitializeRoutes(router *gin.Engine) {
 	core.GET("/orgs/:org/invites", ListInvites)
 	core.POST("/orgs/:org/invites", CreateInvite)
 	core.DELETE("/orgs/:org/invites/:invite", RevokeInvite)
-	core.POST("/invites/accept", AcceptInvite)
+	core.GET("/orgs/:org/invite-codes", ListInviteCodes)
+	core.POST("/orgs/:org/invite-codes", CreateInviteCode)
+	core.DELETE("/orgs/:org/invite-codes/:code", RevokeInviteCode)
+
+	core.GET("/invites", ListReceivedInvites)
+	core.POST("/invites/:invite/accept", AcceptInvite)
+	core.POST("/invites/:invite/decline", DeclineInvite)
+	core.POST("/invite-codes/preview", PreviewInviteCode)
+	core.POST("/invite-codes/redeem", RedeemInviteCode)
 }
 
 // RequireAuth verifies the bearer access token against auth's JWKS.
@@ -147,8 +155,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 		slog.Error("kafka topics", "path", c.FullPath(), "error", err)
 		c.Header("Retry-After", "5")
 		c.JSON(http.StatusServiceUnavailable, gin.H{"message": service.ErrKafkaUnavailable.Error()})
-	case errors.Is(err, service.ErrInvalidToken):
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+	case errors.Is(err, service.ErrInvalidCode):
+		c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
 	default:
 		slog.Error("request failed", "path", c.FullPath(), "error", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "internal server error"})

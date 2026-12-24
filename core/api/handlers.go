@@ -143,7 +143,7 @@ func CreateInvite(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
-	invite, err := service.CreateInvite(actor(c), c.Param("org"), in)
+	invite, err := service.CreateInvite(c.Request.Context(), actor(c), c.Param("org"), in)
 	if err == nil {
 		c.Header("Cache-Control", "no-store")
 	}
@@ -154,14 +154,57 @@ func RevokeInvite(c *gin.Context) {
 	respond(c, http.StatusNoContent, nil, service.RevokeInvite(actor(c), c.Param("org"), c.Param("invite")))
 }
 
+func ListReceivedInvites(c *gin.Context) {
+	invites, err := service.ListReceivedInvites(actor(c))
+	respond(c, http.StatusOK, invites, err)
+}
+
 func AcceptInvite(c *gin.Context) {
-	var in struct {
-		Token string `json:"token" binding:"required"`
-	}
+	org, err := service.AcceptInvite(actor(c), c.Param("invite"))
+	respond(c, http.StatusOK, org, err)
+}
+
+func DeclineInvite(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.DeclineInvite(actor(c), c.Param("invite")))
+}
+
+func ListInviteCodes(c *gin.Context) {
+	codes, err := service.ListInviteCodes(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, codes, err)
+}
+
+func CreateInviteCode(c *gin.Context) {
+	var in service.InviteCodeInput
 	if !bind(c, &in) {
 		return
 	}
-	org, err := service.AcceptInvite(actor(c), in.Token)
+	code, err := service.CreateInviteCode(actor(c), c.Param("org"), in)
+	respond(c, http.StatusCreated, code, err)
+}
+
+func RevokeInviteCode(c *gin.Context) {
+	respond(c, http.StatusNoContent, nil, service.RevokeInviteCode(actor(c), c.Param("org"), c.Param("code")))
+}
+
+type inviteCodeBody struct {
+	Code string `json:"code" binding:"required"`
+}
+
+func PreviewInviteCode(c *gin.Context) {
+	var in inviteCodeBody
+	if !bind(c, &in) {
+		return
+	}
+	preview, err := service.PreviewInviteCode(actor(c), in.Code)
+	respond(c, http.StatusOK, preview, err)
+}
+
+func RedeemInviteCode(c *gin.Context) {
+	var in inviteCodeBody
+	if !bind(c, &in) {
+		return
+	}
+	org, err := service.RedeemInviteCode(actor(c), in.Code)
 	respond(c, http.StatusOK, org, err)
 }
 

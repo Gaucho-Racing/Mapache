@@ -1,7 +1,8 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { Check, Copy, Ellipsis, UserPlus } from 'lucide-react'
+import { Ellipsis, UserPlus } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { FormError } from '@/components/app/form'
 import { PersonAvatar } from '@/components/app/person-avatar'
 import { Panel } from '@/components/hud/panel'
@@ -9,21 +10,12 @@ import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { RolePicker } from '@/components/settings/role-picker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess } from '@/hooks/use-org'
 import {
   displayName,
-  inviteLink,
   invitesQuery,
   meQuery,
   membersQuery,
@@ -39,7 +31,6 @@ import {
   type Role,
 } from '@/lib/core'
 import { formatDate, formatRelative } from '@/lib/format'
-import { useWhileOpen } from '@/hooks/use-while-open'
 
 export function MembersPanel({ org }: { org: Organization }) {
   const { data: me } = useSuspenseQuery(meQuery)
@@ -53,7 +44,6 @@ export function MembersPanel({ org }: { org: Organization }) {
   const removeMember = useRemoveMember(org.id)
   const revokeInvite = useRevokeInvite(org.id)
   const [removing, setRemoving] = useState<Member | null>(null)
-  const [created, setCreated] = useState<CreatedInvite | null>(null)
   const navigate = useNavigate()
 
   const roleList = roles.data ?? []
@@ -69,7 +59,7 @@ export function MembersPanel({ org }: { org: Organization }) {
       className="scroll-mt-20"
       bodyClassName="px-0 pb-0"
     >
-      {canInvite && <InviteForm org={org} roles={roleList} canGrant={access.canGrant} onCreated={setCreated} />}
+      {canInvite && <InviteForm org={org} roles={roleList} canGrant={access.canGrant} onCreated={announceInvite} />}
       <FormError error={members.error ?? setRoles.error ?? revokeInvite.error} className="px-4 pb-3" />
       <Table>
         <TableHeader>
@@ -186,9 +176,18 @@ export function MembersPanel({ org }: { org: Organization }) {
           if (leaving) await navigate({ to: '/app' })
         }}
       />
-      <InviteLinkDialog invite={created} onClose={() => setCreated(null)} />
     </Panel>
   )
+}
+
+function announceInvite(invite: CreatedInvite) {
+  if (invite.email_sent) {
+    toast(`Invite sent to ${invite.email}`, { description: 'It expires in 7 days.' })
+  } else {
+    toast(`Invited ${invite.email}`, {
+      description: "We couldn't email them, but they'll see the invite when they sign in with that address.",
+    })
+  }
 }
 
 function InviteForm({
@@ -242,48 +241,5 @@ function InviteForm({
       </div>
       <FormError error={create.error} />
     </form>
-  )
-}
-
-function InviteLinkDialog({ invite: current, onClose }: { invite: CreatedInvite | null; onClose: () => void }) {
-  const invite = useWhileOpen(current !== null, current)
-  const [copied, setCopied] = useState(false)
-  const link = invite ? inviteLink(invite.token) : ''
-
-  return (
-    <Dialog
-      open={current !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          setCopied(false)
-          onClose()
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Invite created</DialogTitle>
-          <DialogDescription>
-            Send this link to {invite?.email}. It works once, expires in 7 days, and won't be shown again.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex gap-2">
-          <Input readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-          <Button
-            variant="outline"
-            onClick={async () => {
-              await navigator.clipboard.writeText(link)
-              setCopied(true)
-            }}
-          >
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-        </div>
-        <DialogFooter>
-          <Button onClick={onClose}>Done</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

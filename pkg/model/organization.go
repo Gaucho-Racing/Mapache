@@ -57,18 +57,18 @@ type MembershipRole struct {
 
 func (MembershipRole) TableName() string { return "core.membership_roles" }
 
-// Invite is accepted by presenting its secret token. Only a SHA-256 hash of
-// the token is stored.
+// Invite is sent to an email address and accepted by the user whose verified
+// email matches it.
 type Invite struct {
 	ID         string     `json:"id" gorm:"primaryKey"`
 	OrgID      string     `json:"org_id"`
 	Email      string     `json:"email"`
-	TokenHash  []byte     `json:"-"`
 	InvitedBy  *string    `json:"invited_by"`
 	ExpiresAt  time.Time  `json:"expires_at"`
 	AcceptedAt *time.Time `json:"accepted_at"`
 	AcceptedBy *string    `json:"accepted_by"`
 	RevokedAt  *time.Time `json:"revoked_at"`
+	DeclinedAt *time.Time `json:"declined_at"`
 	CreatedAt  time.Time  `json:"created_at"`
 }
 
@@ -81,3 +81,34 @@ type InviteRole struct {
 }
 
 func (InviteRole) TableName() string { return "core.invite_roles" }
+
+// InviteCode lets anyone who has it join the organization with its roles.
+type InviteCode struct {
+	ID        string     `json:"id" gorm:"primaryKey"`
+	OrgID     string     `json:"org_id"`
+	Code      string     `json:"code"`
+	CreatedBy *string    `json:"created_by"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	MaxUses   *int       `json:"max_uses"`
+	Uses      int        `json:"uses"`
+	RevokedAt *time.Time `json:"revoked_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+func (InviteCode) TableName() string { return "core.invite_codes" }
+
+type InviteCodeRole struct {
+	OrgID  string `json:"org_id"`
+	CodeID string `json:"code_id" gorm:"primaryKey"`
+	RoleID string `json:"role_id" gorm:"primaryKey"`
+}
+
+func (InviteCodeRole) TableName() string { return "core.invite_code_roles" }
+
+type InviteCodeRedemption struct {
+	CodeID     string    `json:"code_id" gorm:"primaryKey"`
+	EntityID   string    `json:"entity_id" gorm:"primaryKey"`
+	RedeemedAt time.Time `json:"redeemed_at"`
+}
+
+func (InviteCodeRedemption) TableName() string { return "core.invite_code_redemptions" }

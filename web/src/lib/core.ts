@@ -82,7 +82,34 @@ export type Invite = {
   roles: RoleRef[]
 }
 
-export type CreatedInvite = Invite & { token: string }
+export type CreatedInvite = Invite & { email_sent: boolean }
+
+export type OrgRef = { id: string; slug: string; name: string; logo_url: string | null }
+
+export type ReceivedInvite = {
+  id: string
+  org: OrgRef
+  roles: RoleRef[]
+  invited_by: string | null
+  expires_at: string
+  created_at: string
+}
+
+export type InviteCode = {
+  id: string
+  org_id: string
+  code: string
+  created_by: string | null
+  expires_at: string | null
+  max_uses: number | null
+  uses: number
+  created_at: string
+  roles: RoleRef[]
+}
+
+export type InviteCodeInput = { role_ids: string[]; expires_at: string | null; max_uses: number | null }
+
+export type InviteCodePreview = { org: OrgRef; roles: RoleRef[]; member: boolean }
 
 export type ProfileInput = { first_name: string; last_name: string; avatar_url?: string | null }
 export type OrgInput = { name?: string; slug?: string; logo_url?: string | null }
@@ -139,6 +166,8 @@ export const keys = {
   roles: (id: string) => ['orgs', id, 'roles'] as const,
   members: (id: string) => ['orgs', id, 'members'] as const,
   invites: (id: string) => ['orgs', id, 'invites'] as const,
+  inviteCodes: (id: string) => ['orgs', id, 'invite-codes'] as const,
+  receivedInvites: ['invites'] as const,
   vehicles: (id: string) => ['orgs', id, 'vehicles'] as const,
   devices: (id: string) => ['orgs', id, 'devices'] as const,
   vehicleDevices: (id: string, vehicleID: string) => ['orgs', id, 'vehicles', vehicleID, 'devices'] as const,
@@ -172,6 +201,24 @@ export const membersQuery = (orgID: string) =>
 export const invitesQuery = (orgID: string) =>
   queryOptions({ queryKey: keys.invites(orgID), queryFn: () => request<Invite[]>('GET', `${org(orgID)}/invites`) })
 
+export const inviteCodesQuery = (orgID: string) =>
+  queryOptions({
+    queryKey: keys.inviteCodes(orgID),
+    queryFn: () => request<InviteCode[]>('GET', `${org(orgID)}/invite-codes`),
+  })
+
+export const receivedInvitesQuery = queryOptions({
+  queryKey: keys.receivedInvites,
+  queryFn: () => request<ReceivedInvite[]>('GET', '/core/invites'),
+})
+
+export const inviteCodePreviewQuery = (code: string) =>
+  queryOptions({
+    queryKey: ['invite-code', code] as const,
+    queryFn: () => request<InviteCodePreview>('POST', '/core/invite-codes/preview', { code }),
+    retry: false,
+  })
+
 export const vehiclesQuery = (orgID: string) =>
   queryOptions({ queryKey: keys.vehicles(orgID), queryFn: () => request<Vehicle[]>('GET', `${org(orgID)}/vehicles`) })
 
@@ -204,8 +251,8 @@ export function roleSummary(roles: RoleRef[]) {
   return roles.length ? roles.map((r) => r.name).join(', ') : 'No roles'
 }
 
-export function inviteLink(token: string) {
-  return `${window.location.origin}/invite#${token}`
+export function inviteCodeLink(code: string) {
+  return `${window.location.origin}/join#${code}`
 }
 
 export function useSaveProfile() {
@@ -293,12 +340,42 @@ export function useRevokeInvite(orgID: string) {
   return useOrgMutation(orgID, (inviteID: string) => request<void>('DELETE', `${org(orgID)}/invites/${inviteID}`))
 }
 
-export function useAcceptInvite() {
+function useJoinMutation<T>(mutationFn: (input: T) => Promise<Organization>) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (token: string) => request<Organization>('POST', '/core/invites/accept', { token }),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.orgs }),
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.orgs }),
+        client.invalidateQueries({ queryKey: keys.receivedInvites }),
+      ]),
   })
+}
+
+export function useAcceptInvite() {
+  return useJoinMutation((inviteID: string) => request<Organization>('POST', `/core/invites/${inviteID}/accept`))
+}
+
+export function useDeclineInvite() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (inviteID: string) => request<void>('POST', `/core/invites/${inviteID}/decline`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.receivedInvites }),
+  })
+}
+
+export function useRedeemInviteCode() {
+  return useJoinMutation((code: string) => request<Organization>('POST', '/core/invite-codes/redeem', { code }))
+}
+
+export function useCreateInviteCode(orgID: string) {
+  return useOrgMutation(orgID, (input: InviteCodeInput) =>
+    request<InviteCode>('POST', `${org(orgID)}/invite-codes`, input),
+  )
+}
+
+export function useRevokeInviteCode(orgID: string) {
+  return useOrgMutation(orgID, (codeID: string) => request<void>('DELETE', `${org(orgID)}/invite-codes/${codeID}`))
 }
 
 export function useCreateVehicle(orgID: string) {

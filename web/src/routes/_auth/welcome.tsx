@@ -1,17 +1,19 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Ticket } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { AuthForm } from '@/components/auth/auth-form'
 import { useOnboarding, type Step } from '@/components/auth/onboarding-state'
 import { brandButton } from '@/components/auth/styles'
+import { InviteCodeForm } from '@/components/invites/invite-code-form'
+import { ReceivedInvites } from '@/components/invites/received-invites'
 import { Field, FormError } from '@/components/app/form'
 import { SlugHint } from '@/components/app/slug-hint'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { rememberOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
-import { meQuery, orgsQuery, useCreateOrg, useSaveProfile, type User } from '@/lib/core'
+import { meQuery, orgsQuery, receivedInvitesQuery, useCreateOrg, useSaveProfile, type User } from '@/lib/core'
 import { redirectSearch, safeRedirect } from '@/lib/redirect'
 import { SessionExpiredError, emailVerified, isSignedIn } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -38,7 +40,7 @@ function Welcome() {
   const { data: me } = useSuspenseQuery(meQuery)
   const { data: orgs } = useSuspenseQuery(orgsQuery)
   const target = safeRedirect(search.redirect)
-  const joiningByInvite = target.startsWith('/invite')
+  const joiningByInvite = target.startsWith('/invites') || target.startsWith('/join')
 
   useFillDraft(me)
 
@@ -122,6 +124,7 @@ function ProfileStep() {
 function TeamStep() {
   useStep('team')
   const { draft, update } = useOnboarding()
+  useOpenJoinForInvites()
 
   return (
     <AuthForm
@@ -154,10 +157,23 @@ function TeamStep() {
             </button>
           ))}
         </div>
-        {draft.joining ? <JoinPlaceholder /> : <CreateForm />}
+        {draft.joining ? <JoinForm /> : <CreateForm />}
       </div>
     </AuthForm>
   )
+}
+
+function useOpenJoinForInvites() {
+  const { update } = useOnboarding()
+  const invites = useQuery(receivedInvitesQuery)
+  const opened = useRef(false)
+  const pending = invites.data?.length ?? 0
+  useEffect(() => {
+    if (pending > 0 && !opened.current) {
+      opened.current = true
+      update({ joining: true })
+    }
+  }, [pending, update])
 }
 
 function CreateForm() {
@@ -209,17 +225,22 @@ function CreateForm() {
   )
 }
 
-function JoinPlaceholder() {
+function JoinForm() {
+  const navigate = useNavigate()
+  const [code, setCode] = useState('')
+
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center">
-      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Ticket className="size-5" />
-      </span>
-      <div className="space-y-1">
-        <p className="font-medium">Invite codes are coming soon</p>
-        <p className="text-sm text-muted-foreground">
-          For now, open the invite link a teammate sent you to join their team.
-        </p>
+    <div className="space-y-6">
+      <ReceivedInvites />
+      <div className="space-y-2">
+        <p className="text-sm text-muted-foreground">Have an invite code? Enter it to join that team.</p>
+        <InviteCodeForm
+          value={code}
+          onChange={setCode}
+          onSubmit={(value) => void navigate({ to: '/join', hash: value })}
+          submitLabel="Use invite code"
+          buttonClassName={brandButton}
+        />
       </div>
     </div>
   )

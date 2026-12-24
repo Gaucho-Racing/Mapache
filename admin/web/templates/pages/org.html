@@ -169,4 +169,28 @@
 {{else}}
 <p class="empty">No invites.</p>
 {{end}}
+
+<h2>Invite codes <span class="muted">{{len .InviteCodes}}</span></h2>
+{{if .InviteCodes}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Code</th><th>Status</th><th>Roles</th><th>Uses</th><th>Created by</th><th>Expires</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .InviteCodes}}
+    <tr>
+      <td class="mono">{{.Code}}</td>
+      <td><span class="badge badge-{{if eq .Status "active"}}active{{else}}revoked{{end}}">{{.Status}}</span></td>
+      <td>{{template "roleNames" .Roles}}</td>
+      <td>{{.Uses}}{{with .MaxUses}} / {{.}}{{end}}</td>
+      <td>{{with .CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .ExpiresAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No invite codes.</p>
+{{end}}
 {{end}}

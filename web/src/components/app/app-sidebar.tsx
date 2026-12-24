@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
@@ -11,6 +11,7 @@ import {
   Flag,
   Gauge,
   LogOut,
+  Mail,
   Plus,
   Search,
   Settings,
@@ -43,7 +44,7 @@ import { useVehicle } from '@/hooks/use-vehicle'
 import { useOrg, useOrgs } from '@/hooks/use-org'
 import { logout } from '@/lib/auth'
 import { buildInfo } from '@/lib/build-info'
-import { displayName, meQuery } from '@/lib/core'
+import { displayName, meQuery, receivedInvitesQuery } from '@/lib/core'
 
 type VehicleRoute =
   | '/$org/$vehicle/dashboard'
@@ -163,6 +164,7 @@ function UserMenu() {
   const current = useOrg()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
+  const pendingInvites = useQuery(receivedInvitesQuery).data?.length ?? 0
   const inOrg = useParams({ strict: false, select: (p) => p.org !== undefined })
 
   const switchTo = (slug: string) =>
@@ -181,7 +183,13 @@ function UserMenu() {
                 <span className="truncate font-medium">{displayName({ ...me, email: me.entity.email })}</span>
                 <span className="truncate text-xs text-muted-foreground">{current.name}</span>
               </div>
-              <ChevronsUpDown className="ml-auto" />
+              {pendingInvites > 0 && (
+                <span
+                  className="ml-auto size-2 shrink-0 rounded-full bg-hud"
+                  aria-label={`${pendingInvites} pending invites`}
+                />
+              )}
+              <ChevronsUpDown className={pendingInvites > 0 ? undefined : 'ml-auto'} />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-64" side="top" align="start">
@@ -205,6 +213,17 @@ function UserMenu() {
               Create organization
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            {pendingInvites > 0 && (
+              <DropdownMenuItem asChild>
+                <Link to="/invites">
+                  <Mail />
+                  <span className="flex-1">Invites</span>
+                  <span className="rounded-full bg-hud px-1.5 font-mono text-[11px] leading-4 text-white tabular-nums">
+                    {pendingInvites}
+                  </span>
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild>
               <Link to="/account">
                 <UserRound />
