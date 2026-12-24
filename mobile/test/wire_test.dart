@@ -29,11 +29,52 @@ void main() {
     expect(signals.map((s) => s.name), [
       'phone.gps.latitude',
       'phone.gps.longitude',
-      'phone.gps.speed',
       'phone.gps.accuracy',
+      'phone.gps.speed',
+      'phone.gps.mocked',
     ]);
     expect(signals.map((s) => s.ts).toSet(), {DateTime.utc(2026, 12, 24, 12).microsecondsSinceEpoch + 250});
     expect(signals.first.toJson(), {'name': 'phone.gps.latitude', 'ts': signals.first.ts, 'value': 34.414});
+  });
+
+  test('every measured value is sent, with course from heading', () {
+    final full = Position(
+      latitude: 34.414,
+      longitude: -119.8489,
+      timestamp: DateTime.utc(2026, 12, 24),
+      accuracy: 4,
+      hasAccuracy: true,
+      altitude: 12.5,
+      hasAltitude: true,
+      altitudeAccuracy: 3,
+      hasAltitudeAccuracy: true,
+      heading: 271,
+      hasHeading: true,
+      headingAccuracy: 5,
+      hasHeadingAccuracy: true,
+      speed: 20,
+      hasSpeed: true,
+      speedAccuracy: 0.4,
+      hasSpeedAccuracy: true,
+      floor: 2,
+      isMocked: true,
+    );
+    expect(
+      {for (final s in GpsSignals.fromPosition(full)) s.name: s.value},
+      {
+        'phone.gps.latitude': 34.414,
+        'phone.gps.longitude': -119.8489,
+        'phone.gps.accuracy': 4,
+        'phone.gps.altitude': 12.5,
+        'phone.gps.altitude_accuracy': 3,
+        'phone.gps.speed': 20,
+        'phone.gps.speed_accuracy': 0.4,
+        'phone.gps.course': 271,
+        'phone.gps.course_accuracy': 5,
+        'phone.gps.floor': 2,
+        'phone.gps.mocked': 1,
+      },
+    );
   });
 
   test('unknown speed and accuracy are left out', () {
