@@ -91,4 +91,5 @@ jobs:
           wait_for_workflow "ingest" "ingest.yml"
           wait_for_workflow "admin" "admin.yml"
           wait_for_workflow "web" "web.yml"
+          wait_for_workflow "mobile" "mobile.yml"
           wait_for_workflow "e2e" "e2e.yml"

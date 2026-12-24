@@ -1,0 +1,5 @@
+{
+  "MAPACHE_ENV": "local",
+  "MAPACHE_API_URL": "http://localhost:10310",
+  "MAPACHE_MQTT_URL": "mqtt://localhost:1883"
+}
