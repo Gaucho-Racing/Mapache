@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -31,6 +32,7 @@ type device struct {
 	OrgID       string       `json:"org_id"`
 	Kind        string       `json:"kind"`
 	Name        string       `json:"name"`
+	HardwareID  *string      `json:"hardware_id"`
 	DisabledAt  *time.Time   `json:"disabled_at"`
 	CreatedBy   *string      `json:"created_by"`
 	UpdatedBy   *string      `json:"updated_by"`
@@ -54,6 +56,14 @@ func createDevice(t *testing.T, o org, u user, name string) device {
 	t.Helper()
 	var d device
 	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "custom", "name": name}, u.Token).expect(t, http.StatusCreated).decode(t, &d)
+	return d
+}
+
+func createMobileDevice(t *testing.T, o org, u user, name, hardwareID string) device {
+	t.Helper()
+	var d device
+	body := map[string]string{"kind": "mobile", "name": name, "hardware_id": hardwareID}
+	call(t, http.MethodPost, devicesPath(o), body, u.Token).expect(t, http.StatusCreated).decode(t, &d)
 	return d
 }
 
@@ -297,4 +307,111 @@ func TestDisconnectAllDevices(t *testing.T) {
 	call(t, http.MethodPost, vehiclesPath(o)+"/"+gr25.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
 	call(t, http.MethodDelete, vehiclesPath(o)+"/"+gr25.ID+"/devices", nil, owner.Token).expect(t, http.StatusOK)
 	exchange(t, tcm25.APIKey).expect(t, http.StatusUnauthorized)
+}
+
+func TestMobileDeviceRegistration(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	member := join(t, o, owner, rolesOf(t, o, owner)["Member"].ID)
+
+	phone := createMobileDevice(t, o, owner, "Pit phone", "ios:AAAA-1111")
+	if phone.Kind != "mobile" || phone.HardwareID == nil || *phone.HardwareID != "ios:AAAA-1111" || len(phone.Connections) != 0 {
+		t.Errorf("created phone = %+v", phone)
+	}
+
+	var listed []device
+	call(t, http.MethodGet, devicesPath(o), nil, member.Token).expect(t, http.StatusOK).decode(t, &listed)
+	if len(listed) != 1 || listed[0].ID != phone.ID || listed[0].HardwareID == nil || *listed[0].HardwareID != "ios:AAAA-1111" {
+		t.Errorf("listed devices = %+v", listed)
+	}
+
+	logger := createDevice(t, o, owner, "Logger")
+	if logger.HardwareID != nil {
+		t.Errorf("custom device hardware_id = %q, want null", *logger.HardwareID)
+	}
+
+	for name, body := range map[string]map[string]string{
+		"mobile without hardware_id":     {"kind": "mobile", "name": "No id"},
+		"mobile with blank hardware":     {"kind": "mobile", "name": "Blank", "hardware_id": "  "},
+		"mobile with oversized hardware": {"kind": "mobile", "name": "Long", "hardware_id": strings.Repeat("x", 201)},
+		"custom with hardware_id":        {"kind": "custom", "name": "Laptop", "hardware_id": "android:abc"},
+		"tcm":                            {"kind": "tcm", "name": "TCM 27"},
+		"tcm with hardware_id":           {"kind": "tcm", "name": "TCM 28", "hardware_id": "tcm-1"},
+	} {
+		if r := call(t, http.MethodPost, devicesPath(o), body, owner.Token); r.Status != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400; body: %s", name, r.Status, r.Body)
+		}
+	}
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "mobile", "name": "Member phone", "hardware_id": "ios:MEMBER"}, member.Token).
+		expect(t, http.StatusForbidden)
+	call(t, http.MethodPatch, devicesPath(o)+"/"+phone.ID, map[string]string{"hardware_id": "ios:OTHER"}, owner.Token).
+		expect(t, http.StatusBadRequest)
+
+	var taken struct {
+		Message string  `json:"message"`
+		Device  *device `json:"device"`
+	}
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "mobile", "name": "Second try", "hardware_id": "ios:AAAA-1111"}, owner.Token).
+		expect(t, http.StatusConflict).decode(t, &taken)
+	if taken.Device == nil || taken.Device.ID != phone.ID || taken.Device.Name != "Pit phone" {
+		t.Errorf("duplicate hardware conflict carried device %+v, want %s", taken.Device, phone.ID)
+	}
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "mobile", "name": "Pit phone", "hardware_id": "ios:AAAA-1111"}, owner.Token).
+		expect(t, http.StatusConflict)
+
+	call(t, http.MethodPost, devicesPath(o)+"/"+phone.ID+"/disable", nil, owner.Token).expect(t, http.StatusOK)
+	taken.Device = nil
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "mobile", "name": "After disable", "hardware_id": "ios:AAAA-1111"}, owner.Token).
+		expect(t, http.StatusConflict).decode(t, &taken)
+	if taken.Device == nil || taken.Device.ID != phone.ID || taken.Device.DisabledAt == nil {
+		t.Errorf("disabled duplicate conflict carried device %+v, want the disabled %s", taken.Device, phone.ID)
+	}
+	call(t, http.MethodPost, devicesPath(o)+"/"+phone.ID+"/enable", nil, owner.Token).expect(t, http.StatusOK)
+
+	var nameClash struct {
+		Device *device `json:"device"`
+	}
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "mobile", "name": "pit phone", "hardware_id": "ios:BBBB-2222"}, owner.Token).
+		expect(t, http.StatusConflict).decode(t, &nameClash)
+	if nameClash.Device != nil {
+		t.Errorf("name conflict carried device %+v, want none", nameClash.Device)
+	}
+
+	otherOwner := newUser(t)
+	otherOrg := createOrg(t, otherOwner)
+	elsewhere := createMobileDevice(t, otherOrg, otherOwner, "Pit phone", "ios:AAAA-1111")
+	if elsewhere.ID == phone.ID {
+		t.Errorf("the same hardware in another organization reused device %s", phone.ID)
+	}
+}
+
+func TestMobileDeviceUploadsOverMQTTWithItsKey(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	v := createVehicle(t, o, owner, "GR26", "gr26")
+	phone := createMobileDevice(t, o, owner, "Pit phone", "android:8f3a2b1c")
+	c := connect(t, o, v, phone, owner)
+	if c.Connection.DeviceKind != "mobile" {
+		t.Errorf("connection device kind = %q, want mobile", c.Connection.DeviceKind)
+	}
+
+	client := connectMQTT(t, c.APIKey)
+	ts := sessionStart.UnixMicro()
+	gps := []sig{
+		{Name: "phone.gps.latitude", TS: ts, Value: 34.4140},
+		{Name: "phone.gps.longitude", TS: ts, Value: -119.8489},
+		{Name: "phone.gps.speed", TS: ts, Value: 3.2},
+		{Name: "phone.gps.accuracy", TS: ts, Value: 4.5},
+	}
+	if _, err := client.publishSignals(t, keyIDOf(c.APIKey), gps, ""); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if n := storedSignals(t, v, len(gps)); n != len(gps) {
+		t.Fatalf("stored = %d, want %d", n, len(gps))
+	}
+	rows := queryClickHouse(t, fmt.Sprintf(
+		"SELECT DISTINCT org_id, device_id, uploader_id FROM signal WHERE vehicle_id = '%s'", v.ID))
+	if len(rows) != 1 || rows[0]["org_id"] != o.ID || rows[0]["device_id"] != phone.ID || rows[0]["uploader_id"] != phone.ID {
+		t.Errorf("attribution = %v, want org %s and device %s", rows, o.ID, phone.ID)
+	}
 }

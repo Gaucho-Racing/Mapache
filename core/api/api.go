@@ -134,6 +134,7 @@ func actor(c *gin.Context) service.Actor {
 
 func respond(c *gin.Context, status int, data any, err error) {
 	var invalid *service.ValidationError
+	var exists *service.DeviceExistsError
 	switch {
 	case err == nil:
 		if data == nil {
@@ -143,6 +144,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(status, data)
 	case errors.As(err, &invalid):
 		c.JSON(http.StatusBadRequest, gin.H{"message": invalid.Message})
+	case errors.As(err, &exists):
+		c.JSON(http.StatusConflict, gin.H{"message": exists.Error(), "device": exists.Device})
 	case errors.Is(err, service.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrUsersOnly), errors.Is(err, service.ErrSystemRole):

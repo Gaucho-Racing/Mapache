@@ -20,7 +20,7 @@ import { deviceKinds } from '@/lib/device-kinds'
 import { cn } from '@/lib/utils'
 import { useWhileOpen } from '@/hooks/use-while-open'
 
-const comingSoon: DeviceKind[] = ['mobile', 'tcm']
+const comingSoon: DeviceKind[] = ['tcm']
 
 type Step = 'pick' | 'custom'
 
@@ -110,20 +110,25 @@ function AddDevice({
         {(Object.keys(deviceKinds) as DeviceKind[]).map((kind) => {
           const { label, description } = deviceKinds[kind]
           const soon = comingSoon.includes(kind)
+          const fromApp = kind === 'mobile'
           return (
             <button
               key={kind}
               type="button"
               onClick={() => {
-                if (soon) toast(`${label} is coming soon`, { description: 'Add a custom device for now.' })
+                if (fromApp)
+                  toast('Register phones from Mapache Mobile', {
+                    description: 'Sign in on the phone and tap Register.',
+                  })
+                else if (soon) toast(`${label} is coming soon`, { description: 'Add a custom device for now.' })
                 else setStep('custom')
               }}
               className="group relative flex flex-col items-start gap-3 rounded-xl border bg-panel p-4 text-left transition-colors outline-none hover:border-foreground/20 hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-hud"
             >
               <DeviceKindIcon kind={kind} className="size-10 group-hover:text-foreground" />
-              {soon && (
+              {(soon || fromApp) && (
                 <Badge variant="outline" className="absolute top-4 right-4">
-                  Coming soon
+                  {fromApp ? 'In the app' : 'Coming soon'}
                 </Badge>
               )}
               <div className="space-y-1">

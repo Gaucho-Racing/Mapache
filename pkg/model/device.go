@@ -20,10 +20,12 @@ type Device struct {
 	OrgID      string     `json:"org_id"`
 	Kind       DeviceKind `json:"kind"`
 	Name       string     `json:"name"`
-	CreatedBy  *string    `json:"created_by"`
-	UpdatedBy  *string    `json:"updated_by"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	// HardwareID is set only on mobile devices and is unique per organization.
+	HardwareID *string   `json:"hardware_id"`
+	CreatedBy  *string   `json:"created_by"`
+	UpdatedBy  *string   `json:"updated_by"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func (Device) TableName() string { return "core.devices" }
