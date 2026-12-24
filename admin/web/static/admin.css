@@ -224,9 +224,20 @@ td.limit-cell { width: 1%; }
 .override-form input.limit-input { width: 150px; }
 
 .account { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; white-space: nowrap; }
-.sign-in { max-width: 420px; margin: 64px auto; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.sign-in h1 { margin: 0; }
-.sign-in p { margin: 0; }
-.sign-in .verdict { margin: 0; align-self: stretch; }
-a.button { display: inline-block; color: var(--text); font-weight: 500; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; }
-a.button:hover { background: var(--hover); text-decoration: none; }
+
+.auth { position: relative; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; }
+.auth-theme { position: absolute; top: 16px; right: 16px; }
+.auth-card { width: 100%; max-width: 380px; padding: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06); }
+.auth-brand { margin-bottom: 24px; }
+.auth-brand img { height: 28px; }
+.auth-brand span { font-size: 28px; }
+.auth-card h1 { margin: 0 0 4px; font-size: 20px; }
+.auth-card p { margin: 0; }
+.auth-error { margin-top: 16px !important; padding: 10px 12px; border-radius: 8px; background: var(--red-bg); color: var(--red); font-size: 13px; }
+.google-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 24px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-weight: 500; }
+.google-button:hover { background: var(--hover); text-decoration: none; }
+.google-button svg { width: 18px; height: 18px; }
+.auth-footer { margin: 0; }
+.person { display: flex; align-items: center; gap: 10px; }
+.avatar { width: 28px; height: 28px; flex-shrink: 0; border-radius: 999px; background: var(--gray-bg); object-fit: cover; }
+.avatar-initial { display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); }

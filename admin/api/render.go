@@ -39,6 +39,19 @@ var nav = []navItem{
 	{"admins", "Admins", "/admins"},
 }
 
+var assetVersion = func() string {
+	if info := buildinfo.Get(); info.Commit != "unknown" {
+		return info.CommitShort
+	}
+	return strconv.FormatInt(time.Now().Unix(), 36)
+}()
+
+// asset versions static URLs per build, since the CDN in front of admin
+// caches them for hours.
+func asset(name string) string {
+	return config.BasePath + "/static/" + name + "?v=" + assetVersion
+}
+
 func link(path string) string {
 	return config.BasePath + path
 }
@@ -51,6 +64,7 @@ func loadTemplates() {
 	funcs := template.FuncMap{
 		"navItems": func() []navItem { return nav },
 		"base":     func() string { return config.BasePath },
+		"asset":    asset,
 		"build":    currentBuild,
 		"ts":       formatTime,
 		"ago":      ago,
@@ -89,6 +103,7 @@ func dict(pairs ...any) (map[string]any, error) {
 
 func render(c *gin.Context, status int, page string, data gin.H) {
 	data["Admin"] = currentAdmin(c)
+	data["AdminName"] = c.GetString(adminNameKey)
 	data["SignInEnabled"] = config.SignInEnabled()
 	if data["Admin"] != "" {
 		data["SchemaBehind"] = schemaBehind(c)

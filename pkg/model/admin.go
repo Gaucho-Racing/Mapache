@@ -10,6 +10,18 @@ type Admin struct {
 
 func (Admin) TableName() string { return "admin.admins" }
 
+// AdminProfile is what Google reported about an admin at their last sign-in.
+type AdminProfile struct {
+	Email          string    `json:"email" gorm:"primaryKey"`
+	FirstName      string    `json:"first_name"`
+	LastName       string    `json:"last_name"`
+	PictureURL     *string   `json:"picture_url" gorm:"column:picture_url"`
+	LastSignedInAt time.Time `json:"last_signed_in_at"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+func (AdminProfile) TableName() string { return "admin.admin_profiles" }
+
 type AdminAction string
 
 const (

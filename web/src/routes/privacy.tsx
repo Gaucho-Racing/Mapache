@@ -7,7 +7,7 @@ export const Route = createFileRoute('/privacy')({
 
 function Privacy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 23, 2026">
+    <LegalPage title="Privacy Policy" updated="December 24, 2026">
       <p>
         Mapache is the telemetry and data platform built and run by Gaucho Racing, UC Santa Barbara&apos;s Formula SAE
         team. This policy explains what information Mapache collects, how we use it, and the choices you have. It covers
@@ -35,8 +35,9 @@ function Privacy() {
           </li>
           <li>
             <strong className="text-foreground">Staff sign-in:</strong> Gaucho Racing members who operate Mapache sign
-            in to our internal admin tools with Google. For them we receive only their Google account&apos;s email
-            address, which we use to check that they are allowed in and to record what they do.
+            in to our internal admin tools with Google. For them we receive their Google account&apos;s email address,
+            name and profile photo, which we use to check that they are allowed in, show who they are and record what
+            they do.
           </li>
         </LegalList>
       </LegalSection>

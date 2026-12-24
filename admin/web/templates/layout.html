@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} · Mapache Admin</title>
-  <link rel="icon" href="{{base}}/static/favicon.png">
-  <link rel="stylesheet" href="{{base}}/static/admin.css">
+  <link rel="icon" href="{{asset "favicon.png"}}">
+  <link rel="stylesheet" href="{{asset "admin.css"}}">
   <script>
     (function () {
       var theme = 'dark'
@@ -16,14 +16,17 @@
   </script>
 </head>
 <body>
+  {{if .Bare}}
+  {{template "content" .}}
+  {{else}}
   <header class="topbar">
-    <a class="brand" href="{{base}}/"><img src="{{base}}/static/mapache.png" alt="Mapache"><span>Admin</span></a>
+    <a class="brand" href="{{base}}/"><img src="{{asset "mapache.png"}}" alt="Mapache"><span>Admin</span></a>
     <nav>
       {{if .Admin}}{{range navItems}}<a href="{{base}}{{.Path}}"{{if eq .Key $.Nav}} class="active"{{end}}>{{.Label}}</a>{{end}}{{end}}
     </nav>
     {{with build}}<span class="env"{{if .BuiltAt}} title="Built {{.BuiltAt}}"{{end}}>{{.Name}}{{with .Version}} - {{.}}{{end}}{{if .CommitShort}} - <a href="{{.CommitURL}}" target="_blank" rel="noreferrer">{{.CommitShort}}</a>{{end}}</span>{{end}}
     {{if and .Admin .SignInEnabled}}<form class="account" method="post" action="{{base}}/auth/sign-out">
-      <span class="muted" title="Signed in as {{.Admin}}">{{.Admin}}</span>
+      <span class="muted" title="Signed in as {{.Admin}}">{{or .AdminName .Admin}}</span>
       <button type="submit" class="small">Sign out</button>
     </form>{{end}}
     <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
@@ -37,8 +40,10 @@
     {{end}}
     {{template "content" .}}
   </main>
+  {{end}}
   <script>
-    document.getElementById('theme-toggle').addEventListener('click', function () {
+    var toggle = document.getElementById('theme-toggle')
+    if (toggle) toggle.addEventListener('click', function () {
       var dark = document.documentElement.classList.toggle('dark')
       try { localStorage.setItem('mapache-admin-theme', dark ? 'dark' : 'light') } catch (e) {}
     })
