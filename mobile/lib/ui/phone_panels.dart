@@ -6,6 +6,7 @@ import '../data/gateway.dart';
 import '../data/models.dart';
 import '../data/phone_identity.dart';
 import '../providers.dart';
+import '../telemetry/backlog.dart';
 import '../telemetry/recorder.dart';
 import 'kit.dart';
 import 'theme.dart';
@@ -184,20 +185,26 @@ class _VehicleLinksPanelState extends ConsumerState<VehicleLinksPanel> {
   Future<void> _link(Vehicle v) => _run(v.id, () async {
     final connected = await ref.read(apiProvider).connect(widget.org.id, v.id, widget.device.id);
     await ref.read(keyStoreProvider).save(widget.device.id, v.id, connected.apiKey);
+    ref.read(backlogProvider.notifier).resume();
   });
 
   Future<void> _replaceKey(Vehicle v) => _run(v.id, () async {
     final connected = await ref.read(apiProvider).replaceKey(widget.org.id, v.id, widget.device.id);
     await ref.read(keyStoreProvider).save(widget.device.id, v.id, connected.apiKey);
+    ref.read(backlogProvider.notifier).resume();
   });
 
   Future<void> _unlink(Vehicle v) async {
+    final scope = (deviceId: widget.device.id, vehicleId: v.id);
+    final unsent = await ref.read(outboxProvider).count(scope);
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Unlink ${v.name}?'),
-        content: const Text(
-          'This phone stops uploading for this vehicle and its upload key is revoked. Signals already collected are kept, and you can link it again later.',
+        content: Text(
+          'This phone stops uploading for this vehicle and its upload key is revoked. Signals already uploaded are kept, and you can link it again later.'
+          '${unsent > 0 ? ' The $unsent readings saved on this phone that have not uploaded yet will be deleted.' : ''}',
         ),
         actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
         actions: [
@@ -212,6 +219,7 @@ class _VehicleLinksPanelState extends ConsumerState<VehicleLinksPanel> {
     await _run(v.id, () async {
       await ref.read(apiProvider).disconnect(widget.org.id, v.id, widget.device.id);
       await ref.read(keyStoreProvider).delete(widget.device.id, v.id);
+      await ref.read(outboxProvider).deleteScope(scope);
     });
   }
 

@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../providers.dart';
+import 'backlog.dart';
 import 'mqtt_uploader.dart';
 import 'signal.dart';
 import 'upload_queue.dart';
@@ -73,11 +74,15 @@ class Recorder extends Notifier<RecorderState> {
     try {
       final apiKey = await ref.read(keyStoreProvider).read(deviceId, vehicleId);
       if (apiKey == null) {
-        throw CannotRecord('This phone has no upload key for that vehicle. Replace it on the This phone tab.');
+        throw CannotRecord('This phone has no upload key for that vehicle. Replace its key below.');
       }
       await _ensureLocation();
 
-      final queue = UploadQueue();
+      await ref.read(backlogProvider.notifier).pause();
+      final queue = UploadQueue(outbox: ref.read(outboxProvider), scope: (deviceId: deviceId, vehicleId: vehicleId))
+        ..onChange = _publish
+        ..onError = (e) => state = _snapshot(error: 'Could not save readings: $e');
+      await queue.open();
       final uploader = MqttUploader(
         config: ref.read(configProvider),
         apiKey: apiKey,
@@ -95,7 +100,7 @@ class Recorder extends Notifier<RecorderState> {
       _gps = Geolocator.getPositionStream(locationSettings: _locationSettings()).listen(
         (position) {
           final signals = GpsSignals.fromPosition(position);
-          queue.add(signals);
+          unawaited(queue.add(signals));
           _latest = {..._latest, for (final s in signals) s.name: s};
           _publish();
         },
@@ -112,6 +117,7 @@ class Recorder extends Notifier<RecorderState> {
       await _teardown();
       state = RecorderState(error: 'Could not start recording: $e');
     }
+    if (!state.recording) ref.read(backlogProvider.notifier).resume();
   }
 
   Future<void> stop() async {
@@ -119,9 +125,11 @@ class Recorder extends Notifier<RecorderState> {
     await _gps?.cancel();
     _gps = null;
     await _uploader?.stop();
+    await _queue?.close();
     final last = _snapshot(recording: false);
     await _teardown();
     state = last;
+    ref.read(backlogProvider.notifier).resume();
   }
 
   Future<void> _teardown() async {

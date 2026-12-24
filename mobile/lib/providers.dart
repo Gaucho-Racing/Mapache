@@ -10,6 +10,7 @@ import 'data/models.dart';
 import 'data/phone_identity.dart';
 import 'data/secure_store.dart';
 import 'data/session.dart';
+import 'telemetry/outbox.dart';
 
 final configProvider = Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
 
@@ -19,6 +20,9 @@ final gatewayProvider = Provider<Gateway>((ref) => Gateway(ref.watch(configProvi
 
 /// Overridden in main with a session that has already loaded its tokens.
 final sessionProvider = Provider<SessionManager>((ref) => throw UnimplementedError('sessionProvider'));
+
+/// Overridden in main with the opened outbox.
+final outboxProvider = Provider<Outbox>((ref) => throw UnimplementedError('outboxProvider'));
 
 final apiProvider = Provider<MapacheApi>((ref) => MapacheApi(ref.watch(gatewayProvider), ref.watch(sessionProvider)));
 

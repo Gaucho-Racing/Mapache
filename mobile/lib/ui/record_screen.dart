@@ -6,6 +6,7 @@ import '../data/gateway.dart';
 import '../data/models.dart';
 import '../data/phone_identity.dart';
 import '../providers.dart';
+import '../telemetry/backlog.dart';
 import '../telemetry/mqtt_uploader.dart';
 import '../telemetry/recorder.dart';
 import '../telemetry/signal.dart';
@@ -100,7 +101,9 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final links = VehicleLinksPanel(org: widget.org, device: device, permissions: permissions);
     const gap = SizedBox(height: 16);
 
+    final backlog = ref.watch(backlogProvider);
     return [
+      if (!recorder.recording && !recorder.starting && backlog.pending > 0) ...[_BacklogNotice(backlog: backlog), gap],
       if (device.disabled) ...[
         const Notice(
           'This phone is disabled in this organization, so uploads are refused. Someone with Manage devices can enable it in Mapache on the web.',
@@ -208,6 +211,30 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
 
 /// Selected like the web sidebar's active item: a raised fill, a HUD bar on
 /// the leading edge, and a HUD check.
+class _BacklogNotice extends StatelessWidget {
+  const _BacklogNotice({required this.backlog});
+
+  final BacklogState backlog;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = '${backlog.pending} ${backlog.pending == 1 ? 'reading' : 'readings'}';
+    return switch (backlog.link) {
+      LinkState.connected => Notice('Uploading $count saved on this phone.', icon: Icons.cloud_upload_outlined),
+      LinkState.refused => Notice(
+        '$count saved on this phone could not upload: ${backlog.error ?? 'the broker refused the key'}.',
+        tone: Tone.critical,
+      ),
+      _ when backlog.uploading => Notice(
+        '$count saved on this phone. They upload automatically once the connection is back.',
+        tone: Tone.warning,
+        icon: Icons.cloud_off_outlined,
+      ),
+      _ => Notice('$count saved on this phone are waiting to upload.', icon: Icons.cloud_queue),
+    };
+  }
+}
+
 class _VehicleOption extends StatelessWidget {
   const _VehicleOption({required this.vehicle, required this.selected});
 

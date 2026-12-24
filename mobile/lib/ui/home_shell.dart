@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../telemetry/backlog.dart';
 import '../telemetry/recorder.dart';
 import 'home_screen.dart';
 import 'nav.dart';
@@ -41,6 +42,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final org = widget.org;
+    ref.listen(backlogProvider, (_, _) {});
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
     final roots = [
       HomeScreen(org: org),

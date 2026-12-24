@@ -154,7 +154,7 @@ class MqttUploader {
           reason == MqttConnectReasonCode.notAuthorized ||
           reason == MqttConnectReasonCode.clientIdentifierNotValid ||
           reason == MqttConnectReasonCode.banned) {
-        lastError = 'The broker refused this upload key. Replace the key on the This phone tab.';
+        lastError = 'The broker refused this upload key. Replace the key on the Record tab.';
         _teardown();
         _setState(LinkState.refused);
         return;
