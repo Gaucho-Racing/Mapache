@@ -193,36 +193,92 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text('Vehicle', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ),
-            for (final v in choices)
-              InkWell(
-                onTap: () => Navigator.pop(context, v.id),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(v.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                            Text(v.slug, style: mono(size: 12, color: Palette.mutedForeground)),
-                          ],
-                        ),
-                      ),
-                      if (v.id == selectedId) const Icon(Icons.check, size: 18, color: Palette.foreground),
-                    ],
-                  ),
-                ),
-              ),
+            for (final v in choices) _VehicleOption(vehicle: v, selected: v.id == selectedId),
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
     if (picked != null) setState(() => _vehicleId = picked);
+  }
+}
+
+/// Selected like the web sidebar's active item: a raised fill, a HUD bar on
+/// the leading edge, and a HUD check.
+class _VehicleOption extends StatelessWidget {
+  const _VehicleOption({required this.vehicle, required this.selected});
+
+  final Vehicle vehicle;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(Radii.lg);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Material(
+        color: selected ? Palette.hud.withValues(alpha: 0.08) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: selected ? Palette.hud.withValues(alpha: 0.45) : Colors.transparent),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.pop(context, vehicle.id),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 3,
+                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: selected ? Palette.hud : Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                vehicle.name,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                                  color: selected ? Palette.foreground : Palette.mutedForeground,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                vehicle.slug,
+                                style: mono(
+                                  size: 12,
+                                  color: selected ? Palette.mutedForeground : Palette.subtleForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (selected) const Icon(Icons.check_circle, size: 20, color: Palette.hud),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
