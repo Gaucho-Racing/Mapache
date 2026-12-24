@@ -23,7 +23,7 @@
       <td>{{if and (not .Bootstrap) (ne .Email $.Admin)}}
         <form method="post" action="{{base}}/admins/remove">
           <input type="hidden" name="email" value="{{.Email}}">
-          <button type="submit" class="small danger">Remove</button>
+          <button type="submit" class="small danger" onclick="return confirm('Remove {{.Email}} from admins? They lose access to admin on their next request.')">Remove</button>
         </form>{{end}}</td>
     </tr>
   {{end}}
