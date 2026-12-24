@@ -37,7 +37,7 @@ else
   who="**${ACTOR_LOGIN}**"
 fi
 
-content="Mapache **main** is failing: ${failed}
+content="🚨 Mapache **main** is failing: ${failed}
 [\`${short_sha}\`](<${commit_url}>) ${title} · ${who}"
 
 jq -n --arg channel "$DISCORD_CHANNEL_ID" --arg bot "$DISCORD_BOT_ID" --arg content "$content" '{
