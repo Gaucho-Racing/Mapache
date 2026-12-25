@@ -9,6 +9,8 @@ type ScrubberProps = {
   buffered: TimeRange[]
   // Downloaded ahead of the buffer but not handed to the player yet.
   downloaded?: TimeRange[]
+  // Segments still arriving, filled in as far as they have got.
+  downloading?: { range: TimeRange; fraction: number }[]
   // Video times where recorded footage is missing just before, drawn as ticks.
   gaps: number[]
   label: (t: number) => { video: string; real: string | null }
@@ -17,7 +19,16 @@ type ScrubberProps = {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
-export function Scrubber({ duration, time, buffered, downloaded = [], gaps, label, onSeek }: ScrubberProps) {
+export function Scrubber({
+  duration,
+  time,
+  buffered,
+  downloaded = [],
+  downloading = [],
+  gaps,
+  label,
+  onSeek,
+}: ScrubberProps) {
   const track = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -80,6 +91,13 @@ export function Scrubber({ duration, time, buffered, downloaded = [], gaps, labe
             key={`d${start}`}
             className="absolute inset-y-0 bg-white/25"
             style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }}
+          />
+        ))}
+        {downloading.map(({ range: [start, end], fraction }) => (
+          <div
+            key={`p${start}`}
+            className="absolute inset-y-0 bg-white/25"
+            style={{ left: pct(start), width: `calc((${pct(end)} - ${pct(start)}) * ${fraction})` }}
           />
         ))}
         {buffered.map(([start, end]) => (

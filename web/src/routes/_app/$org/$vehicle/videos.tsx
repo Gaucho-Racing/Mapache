@@ -1,7 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import Hls, { type Fragment } from 'hls.js'
-import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
+import {
+  CircleCheck,
+  LoaderCircle,
+  Maximize,
+  Minimize,
+  OctagonAlert,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { LiveDot } from '@/components/dashboard/status'
@@ -15,7 +25,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
 import { playlistUrl, videosQuery, type Video } from '@/lib/media'
-import { prefetchingLoader, SegmentPrefetcher, type PrefetchStatus } from '@/lib/segment-prefetch'
+import { prefetchingLoader, SegmentPrefetcher, type Download, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -155,6 +165,11 @@ function formatMegabytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(0)} MB`
 }
 
+function formatSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function bufferedRanges(media: HTMLVideoElement): TimeRange[] {
   return Array.from({ length: media.buffered.length }, (_, i) => [media.buffered.start(i), media.buffered.end(i)])
 }
@@ -166,7 +181,7 @@ const prefetchOptions = { ahead: 180, maxBytes: 400 * 1024 * 1024, parallel: 3 }
 function Player({ orgId, video }: { orgId: string; video: Video }) {
   const media = useRef<HTMLVideoElement>(null)
   const prefetcher = useRef<SegmentPrefetcher | null>(null)
-  const [prefetched, setPrefetched] = useState<PrefetchStatus>({ ranges: [], bytes: 0 })
+  const [prefetched, setPrefetched] = useState<PrefetchStatus>({ ranges: [], bytes: 0, downloads: [] })
   const frame = useRef<HTMLDivElement>(null)
   const [fragments, setFragments] = useState<Fragment[]>([])
   const [time, setTime] = useState(0)
@@ -295,6 +310,11 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
               time={time}
               buffered={buffered}
               downloaded={prefetched.ranges}
+              downloading={prefetched.downloads.flatMap((d) =>
+                d.state === 'downloading' && d.span && d.total
+                  ? [{ range: d.span, fraction: d.received / d.total }]
+                  : [],
+              )}
               gaps={gapsIn(fragments)}
               label={label}
               onSeek={seek}
@@ -372,7 +392,86 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
           />
         </div>
       </Panel>
+      <DownloadsPanel downloads={prefetched.downloads} />
     </>
+  )
+}
+
+function DownloadState({ state }: { state: Download['state'] }) {
+  const {
+    icon: Icon,
+    label,
+    className,
+  } = {
+    downloading: { icon: LoaderCircle, label: 'Downloading', className: 'animate-spin text-muted-foreground' },
+    done: { icon: CircleCheck, label: 'Done', className: 'text-status-good' },
+    failed: { icon: OctagonAlert, label: 'Failed', className: 'text-status-critical' },
+  }[state]
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+      <Icon className={cn('size-3.5 shrink-0', className)} />
+      {label}
+    </span>
+  )
+}
+
+function DownloadsPanel({ downloads }: { downloads: Download[] }) {
+  const active = downloads.filter((d) => d.state === 'downloading').length
+  return (
+    <Panel title="Downloads" meta={`${active} in progress`} bodyClassName="px-0">
+      {downloads.length === 0 ? (
+        <p className="px-4 text-sm text-muted-foreground">Nothing downloading. Footage ahead is already loaded.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-4">Segment</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="w-1/3">Progress</TableHead>
+              <TableHead className="text-right">First byte</TableHead>
+              <TableHead className="pr-4 text-right">Speed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {downloads.map((d) => {
+              const fraction = d.total ? Math.min(1, d.received / d.total) : d.state === 'done' ? 1 : 0
+              return (
+                <TableRow key={d.key}>
+                  <TableCell className="pl-4 font-mono text-xs tabular-nums">
+                    {d.seq == null ? 'init' : `#${d.seq}`}
+                    {d.span && (
+                      <span className="ml-2 text-muted-foreground">
+                        {formatClock(d.span[0])}–{formatClock(d.span[1])}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <DownloadState state={d.state} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-hud" style={{ width: `${fraction * 100}%` }} />
+                      </div>
+                      <span className="w-28 text-right font-mono text-xs text-muted-foreground tabular-nums">
+                        {formatSize(d.received)}
+                        {d.total ? ` / ${formatSize(d.total)}` : ''}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs tabular-nums">
+                    {d.firstByteMs == null ? '—' : `${Math.round(d.firstByteMs)} ms`}
+                  </TableCell>
+                  <TableCell className="pr-4 text-right font-mono text-xs tabular-nums">
+                    {d.speed == null ? '—' : `${((d.speed * 8) / 1e6).toFixed(1)} Mbps`}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </Panel>
   )
 }
 
