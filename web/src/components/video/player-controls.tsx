@@ -7,6 +7,8 @@ type ScrubberProps = {
   duration: number
   time: number
   buffered: TimeRange[]
+  // Downloaded ahead of the buffer but not handed to the player yet.
+  downloaded?: TimeRange[]
   // Video times where recorded footage is missing just before, drawn as ticks.
   gaps: number[]
   label: (t: number) => { video: string; real: string | null }
@@ -15,7 +17,7 @@ type ScrubberProps = {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
-export function Scrubber({ duration, time, buffered, gaps, label, onSeek }: ScrubberProps) {
+export function Scrubber({ duration, time, buffered, downloaded = [], gaps, label, onSeek }: ScrubberProps) {
   const track = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -72,11 +74,18 @@ export function Scrubber({ duration, time, buffered, gaps, label, onSeek }: Scru
       onKeyDown={key}
       className="group relative flex h-6 cursor-pointer touch-none items-center outline-none"
     >
-      <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-[height] group-hover:h-1.5 group-focus-visible:h-1.5">
+      <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/15 transition-[height] group-hover:h-1.5 group-focus-visible:h-1.5">
+        {downloaded.map(([start, end]) => (
+          <div
+            key={`d${start}`}
+            className="absolute inset-y-0 bg-white/25"
+            style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }}
+          />
+        ))}
         {buffered.map(([start, end]) => (
           <div
             key={start}
-            className="absolute inset-y-0 bg-white/30"
+            className="absolute inset-y-0 bg-white/40"
             style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }}
           />
         ))}
