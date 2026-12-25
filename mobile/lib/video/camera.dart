@@ -5,16 +5,45 @@ import 'package:flutter/services.dart';
 enum CameraAccess { authorized, notDetermined, denied, restricted }
 
 class CameraFormat {
-  const CameraFormat({required this.width, required this.height, required this.frameRates});
+  const CameraFormat({required this.camera, required this.width, required this.height, required this.frameRates});
 
-  factory CameraFormat.fromMap(Map<Object?, Object?> m) =>
-      CameraFormat(width: m['width']! as int, height: m['height']! as int, frameRates: (m['fps']! as List).cast<int>());
+  factory CameraFormat.fromMap(Map<Object?, Object?> m) => CameraFormat(
+    camera: m['camera']! as String,
+    width: m['width']! as int,
+    height: m['height']! as int,
+    frameRates: (m['fps']! as List).cast<int>(),
+  );
 
+  /// Which back camera records it: `ultraWide`, `wide` or `telephoto`.
+  final String camera;
   final int width;
   final int height;
   final List<int> frameRates;
 
   String get label => '$width×$height';
+
+  String get aspect {
+    const known = {'16:9': 16 / 9, '4:3': 4 / 3, '17:9': 17 / 9, '3:2': 3 / 2, '1:1': 1.0, '2:1': 2.0};
+    final ratio = width / height;
+    for (final MapEntry(:key, :value) in known.entries) {
+      if ((ratio - value).abs() < 0.02) return key;
+    }
+    return '${ratio.toStringAsFixed(2)}:1';
+  }
+}
+
+/// How the camera app names each back camera.
+String lensLabel(String camera) => switch (camera) {
+  'ultraWide' => '0.5× ultra wide',
+  'wide' => '1× wide',
+  'telephoto' => 'Telephoto',
+  _ => camera,
+};
+
+/// The back cameras the formats come from, widest first.
+List<String> lensesOf(List<CameraFormat> formats) {
+  const order = ['ultraWide', 'wide', 'telephoto'];
+  return {for (final f in formats) f.camera}.toList()..sort((a, b) => order.indexOf(a).compareTo(order.indexOf(b)));
 }
 
 class CameraCapabilities {
@@ -117,8 +146,19 @@ class VideoCamera {
   Future<bool> requestAccess({bool microphone = false}) async =>
       await _methods.invokeMethod<bool>('requestAccess', {'media': microphone ? 'audio' : 'video'}) ?? false;
 
-  Future<void> configure({required int width, required int height, required int fps, required bool audio}) =>
-      _methods.invokeMethod<void>('configure', {'width': width, 'height': height, 'fps': fps, 'audio': audio});
+  Future<void> configure({
+    required String camera,
+    required int width,
+    required int height,
+    required int fps,
+    required bool audio,
+  }) => _methods.invokeMethod<void>('configure', {
+    'camera': camera,
+    'width': width,
+    'height': height,
+    'fps': fps,
+    'audio': audio,
+  });
 
   Future<void> release() => _methods.invokeMethod<void>('release');
 

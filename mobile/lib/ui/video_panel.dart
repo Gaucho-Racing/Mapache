@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,43 +12,25 @@ import 'nav.dart';
 import 'segments_screen.dart';
 import 'theme.dart';
 
-/// Turns video on for the next recording, previews the back camera and picks
-/// its format from what the camera offers.
+/// Turns video on for the next recording and picks its format from what the
+/// camera offers. Shows [preview] when given; in landscape the record screen
+/// shows it full screen instead.
 class VideoPanel extends ConsumerStatefulWidget {
-  const VideoPanel({super.key});
+  const VideoPanel({super.key, this.preview});
+
+  final Widget? preview;
 
   @override
   ConsumerState<VideoPanel> createState() => _VideoPanelState();
 }
 
 class _VideoPanelState extends ConsumerState<VideoPanel> {
-  VideoSettings? _configured;
-  bool _locked = false;
-  String? _cameraError;
-  late final VideoCamera _camera = ref.read(cameraProvider);
+  late final VideoCamera _camera;
 
   @override
-  void dispose() {
-    if (!_locked) _camera.release();
-    super.dispose();
-  }
-
-  Future<void> _preview(VideoSettings settings) async {
-    if (_configured == settings) return;
-    _configured = settings;
-    try {
-      // The preview never holds the microphone; recording attaches it.
-      await _camera.configure(width: settings.width, height: settings.height, fps: settings.fps, audio: false);
-      if (mounted && _cameraError != null) setState(() => _cameraError = null);
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _cameraError = e.message ?? e.code);
-    }
-  }
-
-  void _stopPreview() {
-    if (_configured == null) return;
-    _configured = null;
-    _camera.release();
+  void initState() {
+    super.initState();
+    _camera = ref.read(cameraProvider);
   }
 
   Future<void> _save(VideoSettings settings) => ref.read(videoSettingsProvider.notifier).save(settings);
@@ -61,26 +42,37 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
 
   Future<T?> _pick<T>(String title, List<(T, String)> options, T selected) => showModalBottomSheet<T>(
     context: context,
+    isScrollControlled: true,
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          ),
-          for (final (value, label) in options)
-            ListTile(
-              title: Text(
-                label,
-                style: mono(size: 14, color: value == selected ? Palette.foreground : Palette.mutedForeground),
-              ),
-              trailing: value == selected ? const Icon(Icons.check_circle, size: 20, color: Palette.hud) : null,
-              onTap: () => Navigator.pop(context, value),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ),
-          const SizedBox(height: 8),
-        ],
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final (value, label) in options)
+                    ListTile(
+                      title: Text(
+                        label,
+                        style: mono(size: 14, color: value == selected ? Palette.foreground : Palette.mutedForeground),
+                      ),
+                      trailing: value == selected ? const Icon(Icons.check_circle, size: 20, color: Palette.hud) : null,
+                      onTap: () => Navigator.pop(context, value),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     ),
   );
@@ -88,7 +80,7 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
   @override
   Widget build(BuildContext context) {
     final recorder = ref.watch(recorderProvider);
-    final locked = _locked = recorder.recording || recorder.starting;
+    final locked = recorder.recording || recorder.starting;
     final settings = ref.watch(videoSettingsProvider).value;
     final enabled = settings?.enabled ?? false;
     final capabilities = enabled ? ref.watch(cameraCapabilitiesProvider) : null;
@@ -96,17 +88,13 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
     return Panel(
       title: 'Video',
       meta: enabled && capabilities?.value != null && settings != null
-          ? '${capabilities!.value!.codec} · ${settings.height}p${settings.fps}${settings.audio ? ' · audio' : ''}'
+          ? '${capabilities!.value!.codec} · ${settings.height}p${settings.fps}'
+                '${settings.camera == 'ultraWide' ? ' · 0.5×' : ''}${settings.audio ? ' · audio' : ''}'
           : null,
       actions: Switch.adaptive(
         value: enabled,
         activeTrackColor: Palette.hud,
-        onChanged: settings == null || locked
-            ? null
-            : (on) {
-                if (!on) _stopPreview();
-                _save(settings.copyWith(enabled: on));
-              },
+        onChanged: settings == null || locked ? null : (on) => _save(settings.copyWith(enabled: on)),
       ),
       child: !enabled || settings == null
           ? const Text(
@@ -148,41 +136,54 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
     if (settings != saved) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _save(settings));
     }
-    if (!locked) WidgetsBinding.instance.addPostFrameCallback((_) => _preview(settings));
-    final format = caps.formats.firstWhere((f) => f.width == settings.width && f.height == settings.height);
+    final lenses = lensesOf(caps.formats);
+    final onLens = caps.formats.where((f) => f.camera == settings.camera).toList();
+    final format = onLens.firstWhere((f) => f.width == settings.width && f.height == settings.height);
     final uploads = ref.watch(videoUploadsProvider);
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 320),
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: portrait ? format.height / format.width : format.width / format.height,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.lg),
-                child: const ColoredBox(
-                  color: Colors.black,
-                  child: UiKitView(viewType: VideoCamera.previewViewType),
-                ),
+        if (widget.preview != null) ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 320),
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: portrait ? format.height / format.width : format.width / format.height,
+                child: ClipRRect(borderRadius: BorderRadius.circular(Radii.lg), child: widget.preview),
               ),
             ),
           ),
-        ),
-        if (_cameraError != null) ...[const SizedBox(height: 12), FormError(_cameraError!)],
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
+        ],
+        if (lenses.length > 1) ...[
+          LabeledField(
+            label: 'Camera',
+            child: _Select(
+              value: lensLabel(settings.camera),
+              enabled: !locked,
+              onTap: () async {
+                final picked = await _pick('Camera', [for (final l in lenses) (l, lensLabel(l))], settings.camera);
+                if (picked == null || picked == settings.camera) return;
+                await _save(settings.copyWith(camera: picked).fitTo(caps.formats));
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Row(
           children: [
             Expanded(
               child: LabeledField(
                 label: 'Resolution',
                 child: _Select(
-                  value: format.label,
+                  value: '${format.label} · ${format.aspect}',
                   enabled: !locked,
                   onTap: () async {
-                    final picked = await _pick('Resolution', [for (final f in caps.formats) (f, f.label)], format);
+                    final picked = await _pick('Resolution', [
+                      for (final f in onLens) (f, '${f.label} · ${f.aspect} · up to ${f.frameRates.last} fps'),
+                    ], format);
                     if (picked == null) return;
                     await _save(
                       settings.copyWith(
