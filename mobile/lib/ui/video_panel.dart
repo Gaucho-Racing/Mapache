@@ -236,6 +236,28 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Stabilization', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  Text(
+                    'Smooth out shake. Crops the edges slightly.',
+                    style: TextStyle(fontSize: 13, color: Palette.mutedForeground),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: settings.stabilize,
+              activeTrackColor: Palette.hud,
+              onChanged: locked ? null : (on) => _save(settings.copyWith(stabilize: on)),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
         StatGrid(
           cells: [

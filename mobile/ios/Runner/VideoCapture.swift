@@ -50,7 +50,8 @@ final class VideoCapturePlugin: NSObject, FlutterStreamHandler {
       }
       let audio = args["audio"] as? Bool ?? false
       let lens = args["camera"] as? String ?? Camera.defaultLens
-      camera.configure(lens: lens, width: width, height: height, fps: fps, audio: audio) { error in
+      let stabilize = args["stabilize"] as? Bool ?? true
+      camera.configure(lens: lens, width: width, height: height, fps: fps, audio: audio, stabilize: stabilize) { error in
         DispatchQueue.main.async { result(error.map { FlutterError(code: "configure", message: $0, details: nil) }) }
       }
     case "release":
@@ -180,7 +181,9 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
       || subtype == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
   }
 
-  func configure(lens: String, width: Int, height: Int, fps: Int, audio: Bool, done: @escaping (String?) -> Void) {
+  func configure(
+    lens: String, width: Int, height: Int, fps: Int, audio: Bool, stabilize: Bool, done: @escaping (String?) -> Void
+  ) {
     sessionQueue.async { [self] in
       guard !recording else { return done("Stop recording before changing the camera format.") }
       guard let device = Self.device(lens) else { return done("This phone does not have that camera.") }
@@ -195,6 +198,9 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
       let error = attach(device, format: format, fps: fps) ?? attachMicrophone(audio)
       session.commitConfiguration()
       if let error { return done(error) }
+      if let connection = output.connection(with: .video), connection.isVideoStabilizationSupported {
+        connection.preferredVideoStabilizationMode = stabilize ? Self.stabilization(for: format) : .off
+      }
       sampleQueue.async {
         self.fps = fps
         self.withAudio = audio
@@ -238,6 +244,11 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
       return error.localizedDescription
     }
     return nil
+  }
+
+  private static func stabilization(for format: AVCaptureDevice.Format) -> AVCaptureVideoStabilizationMode {
+    let modes: [AVCaptureVideoStabilizationMode] = [.cinematicExtended, .cinematic, .standard]
+    return modes.first { format.isVideoStabilizationModeSupported($0) } ?? .off
   }
 
   private func attachMicrophone(_ on: Bool) -> String? {

@@ -152,12 +152,14 @@ class VideoCamera {
     required int height,
     required int fps,
     required bool audio,
+    required bool stabilize,
   }) => _methods.invokeMethod<void>('configure', {
     'camera': camera,
     'width': width,
     'height': height,
     'fps': fps,
     'audio': audio,
+    'stabilize': stabilize,
   });
 
   Future<void> release() => _methods.invokeMethod<void>('release');

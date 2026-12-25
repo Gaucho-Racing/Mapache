@@ -10,6 +10,7 @@ class VideoSettings {
     this.enabled = false,
     this.audio = false,
     this.camera = 'wide',
+    this.stabilize = true,
     this.width = 1920,
     this.height = 1080,
     this.fps = 30,
@@ -19,6 +20,7 @@ class VideoSettings {
     enabled: json['enabled'] as bool? ?? false,
     audio: json['audio'] as bool? ?? false,
     camera: json['camera'] as String? ?? 'wide',
+    stabilize: json['stabilize'] as bool? ?? true,
     width: json['width'] as int? ?? 1920,
     height: json['height'] as int? ?? 1080,
     fps: json['fps'] as int? ?? 30,
@@ -29,6 +31,8 @@ class VideoSettings {
 
   /// Which back camera records: `ultraWide`, `wide` or `telephoto`.
   final String camera;
+
+  final bool stabilize;
   final int width;
   final int height;
   final int fps;
@@ -39,31 +43,41 @@ class VideoSettings {
       other.enabled == enabled &&
       other.audio == audio &&
       other.camera == camera &&
+      other.stabilize == stabilize &&
       other.width == width &&
       other.height == height &&
       other.fps == fps;
 
   @override
-  int get hashCode => Object.hash(enabled, audio, camera, width, height, fps);
+  int get hashCode => Object.hash(enabled, audio, camera, stabilize, width, height, fps);
 
   Map<String, dynamic> toJson() => {
     'enabled': enabled,
     'audio': audio,
     'camera': camera,
+    'stabilize': stabilize,
     'width': width,
     'height': height,
     'fps': fps,
   };
 
-  VideoSettings copyWith({bool? enabled, bool? audio, String? camera, int? width, int? height, int? fps}) =>
-      VideoSettings(
-        enabled: enabled ?? this.enabled,
-        audio: audio ?? this.audio,
-        camera: camera ?? this.camera,
-        width: width ?? this.width,
-        height: height ?? this.height,
-        fps: fps ?? this.fps,
-      );
+  VideoSettings copyWith({
+    bool? enabled,
+    bool? audio,
+    String? camera,
+    bool? stabilize,
+    int? width,
+    int? height,
+    int? fps,
+  }) => VideoSettings(
+    enabled: enabled ?? this.enabled,
+    audio: audio ?? this.audio,
+    camera: camera ?? this.camera,
+    stabilize: stabilize ?? this.stabilize,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    fps: fps ?? this.fps,
+  );
 
   /// The saved choice if the camera still offers it; otherwise the closest
   /// format it has, keeping the lens if possible and preferring 1080p at 30 fps.

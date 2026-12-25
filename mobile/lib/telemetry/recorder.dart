@@ -255,6 +255,7 @@ class Recorder extends Notifier<RecorderState> {
         height: settings.height,
         fps: settings.fps,
         audio: settings.audio,
+        stabilize: settings.stabilize,
       );
       await camera.start(dir);
     } on PlatformException catch (e) {

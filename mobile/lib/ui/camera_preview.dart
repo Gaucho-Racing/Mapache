@@ -51,6 +51,7 @@ class _CameraPreviewState extends ConsumerState<CameraPreview> {
         height: settings.height,
         fps: settings.fps,
         audio: false,
+        stabilize: settings.stabilize,
       );
       if (mounted && _error != null) setState(() => _error = null);
     } on PlatformException catch (e) {
