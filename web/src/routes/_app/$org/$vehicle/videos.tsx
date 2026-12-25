@@ -42,10 +42,20 @@ function Videos() {
   const videos = useQuery(videosQuery(org.id, vehicle.id))
   const list = videos.data ?? []
   const selected = list.find((v) => v.id === selectedId) ?? list[0]
+  const recording = list.some((v) => v.recording)
 
   return (
     <>
-      <PageHeader title="Videos" scope="vehicle" />
+      <PageHeader title="Videos" scope="vehicle">
+        {recording && (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/$org/$vehicle/live" params={{ org: org.slug, vehicle: vehicle.slug }}>
+              <LiveDot className="size-1.5" />
+              Watch live
+            </Link>
+          </Button>
+        )}
+      </PageHeader>
       <div className="grid gap-4 p-4 md:p-6 xl:grid-cols-12">
         <div className="space-y-4 xl:col-span-8">
           {selected ? (
