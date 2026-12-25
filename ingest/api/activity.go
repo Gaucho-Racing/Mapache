@@ -93,7 +93,7 @@ func requireMember(c *gin.Context) bool {
 		fail(c, http.StatusUnauthorized, "an access token is required")
 		return false
 	}
-	err := resolver.RequireMember(c.Request.Context(), strings.TrimSpace(bearer), c.Param("org"))
+	_, err := resolver.RequireMember(c.Request.Context(), strings.TrimSpace(bearer), c.Param("org"))
 	switch {
 	case err == nil:
 		return true

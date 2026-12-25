@@ -47,7 +47,10 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/media/videos/:video/segments/:seq/complete", CompleteSegmentUpload)
 	router.POST("/media/videos/:video/finish", FinishVideo)
 
+	router.POST("/media/live/publish", PublishLive)
+
 	router.GET("/media/orgs/:org/vehicles/:vehicle/videos", ListVideos)
+	router.POST("/media/orgs/:org/vehicles/:vehicle/live/watch", WatchLive)
 	router.GET("/media/orgs/:org/videos/:video", GetVideo)
 	router.GET("/media/orgs/:org/videos/:video/playlist.m3u8", GetPlaylist)
 }
