@@ -111,8 +111,26 @@ func FinishVideo(c *gin.Context) {
 	respond(c, http.StatusOK, video, err)
 }
 
+func PublishLive(c *gin.Context) {
+	up, ok := requireDevice(c)
+	if !ok {
+		return
+	}
+	token, err := service.PublishToken(up)
+	respond(c, http.StatusOK, token, err)
+}
+
+func WatchLive(c *gin.Context) {
+	entityID, ok := requireMember(c)
+	if !ok {
+		return
+	}
+	token, err := service.WatchToken(entityID, c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, token, err)
+}
+
 func ListVideos(c *gin.Context) {
-	if !requireMember(c) {
+	if _, ok := requireMember(c); !ok {
 		return
 	}
 	var before *time.Time
@@ -130,7 +148,7 @@ func ListVideos(c *gin.Context) {
 }
 
 func GetVideo(c *gin.Context) {
-	if !requireMember(c) {
+	if _, ok := requireMember(c); !ok {
 		return
 	}
 	video, err := service.GetVideo(c.Param("org"), c.Param("video"))
@@ -138,7 +156,7 @@ func GetVideo(c *gin.Context) {
 }
 
 func GetPlaylist(c *gin.Context) {
-	if !requireMember(c) {
+	if _, ok := requireMember(c); !ok {
 		return
 	}
 	playlist, err := service.Playlist(c.Request.Context(), store, c.Param("org"), c.Param("video"))
@@ -191,16 +209,16 @@ func requireDevice(c *gin.Context) (*credential.Uploader, bool) {
 	return nil, false
 }
 
-func requireMember(c *gin.Context) bool {
+func requireMember(c *gin.Context) (string, bool) {
 	token, ok := bearer(c)
 	if !ok {
 		fail(c, http.StatusUnauthorized, "an access token is required")
-		return false
+		return "", false
 	}
-	err := resolver.RequireMember(c.Request.Context(), token, c.Param("org"))
+	entityID, err := resolver.RequireMember(c.Request.Context(), token, c.Param("org"))
 	switch {
 	case err == nil:
-		return true
+		return entityID, true
 	case errors.Is(err, credential.ErrInvalidCredential):
 		fail(c, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, credential.ErrMembersOnly):
@@ -212,7 +230,7 @@ func requireMember(c *gin.Context) bool {
 	default:
 		unavailable(c, "check membership", err)
 	}
-	return false
+	return "", false
 }
 
 func respond(c *gin.Context, status int, data any, err error) {
@@ -227,6 +245,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 		fail(c, http.StatusConflict, conflict.Message)
 	case errors.Is(err, service.ErrVideoNotFound), errors.Is(err, service.ErrSegmentNotFound):
 		fail(c, http.StatusNotFound, err.Error())
+	case errors.Is(err, service.ErrLiveDisabled):
+		fail(c, http.StatusNotImplemented, err.Error())
 	default:
 		unavailable(c, "media request", err)
 	}

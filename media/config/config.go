@@ -54,6 +54,17 @@ var S3PublicEndpoint = os.Getenv("MEDIA_S3_PUBLIC_ENDPOINT")
 var S3AccessKeyID = os.Getenv("MEDIA_S3_ACCESS_KEY_ID")
 var S3SecretAccessKey = os.Getenv("MEDIA_S3_SECRET_ACCESS_KEY")
 
+// LiveKit carries real-time video. LiveKitURL is the address clients connect
+// to; media only signs their tokens and never talks to LiveKit itself. Live
+// video is off when all three are empty.
+var LiveKitURL = os.Getenv("LIVEKIT_URL")
+var LiveKitAPIKey = os.Getenv("LIVEKIT_API_KEY")
+var LiveKitAPISecret = os.Getenv("LIVEKIT_API_SECRET")
+
+func LiveEnabled() bool {
+	return LiveKitURL != ""
+}
+
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 13
 
@@ -68,6 +79,8 @@ const (
 	MaxSegmentDuration = time.Minute
 	MaxSegmentSeq      = 1_000_000
 	MaxVideosPerPage   = 100
+
+	LiveTokenTTL = time.Hour
 )
 
 func IsProduction() bool {

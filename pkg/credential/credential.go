@@ -148,28 +148,28 @@ func (r *Resolver) ResolveKeyID(ctx context.Context, keyID string) (*Uploader, e
 }
 
 // RequireMember checks that an access token belongs to a member of the
-// organization. Only successful checks are cached, so removing a member
-// takes effect within one TTL.
-func (r *Resolver) RequireMember(ctx context.Context, bearer, orgID string) error {
+// organization and returns the member's entity ID. Only successful checks
+// are cached, so removing a member takes effect within one TTL.
+func (r *Resolver) RequireMember(ctx context.Context, bearer, orgID string) (string, error) {
 	if strings.HasPrefix(bearer, "mpk_") {
-		return ErrMembersOnly
+		return "", ErrMembersOnly
 	}
 	claims, err := r.verifier.Verify(ctx, bearer)
 	if errors.Is(err, authtoken.ErrEmailUnverified) {
-		return err
+		return "", err
 	}
 	if err != nil {
-		return ErrInvalidCredential
+		return "", ErrInvalidCredential
 	}
 	if claims.EntityType == model.EntityTypeDevice {
-		return ErrMembersOnly
+		return "", ErrMembersOnly
 	}
 	cacheKey := orgID + "/" + claims.Subject
 	r.mu.Lock()
 	expires, ok := r.members[cacheKey]
 	r.mu.Unlock()
 	if ok && time.Now().Before(expires) {
-		return nil
+		return claims.Subject, nil
 	}
 
 	var access json.RawMessage
@@ -177,16 +177,16 @@ func (r *Resolver) RequireMember(ctx context.Context, bearer, orgID string) erro
 	status, err := r.do(ctx, http.MethodGet, target, nil, &access)
 	switch {
 	case err != nil:
-		return err
+		return "", err
 	case status == http.StatusNotFound:
-		return ErrNotMember
+		return "", ErrNotMember
 	case status != http.StatusOK:
-		return fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
+		return "", fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
 	}
 	r.mu.Lock()
 	r.members[cacheKey] = time.Now().Add(r.ttl)
 	r.mu.Unlock()
-	return nil
+	return claims.Subject, nil
 }
 
 func (r *Resolver) verifyToken(ctx context.Context, raw string) (*Identity, error) {

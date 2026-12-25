@@ -101,6 +101,26 @@ services:
     volumes:
       - seaweeddata:/data
 
+  # Real-time video. Media only signs tokens for it, so the e2e suite runs
+  # without it. To publish from a phone on the LAN, set LIVEKIT_NODE_IP and
+  # LIVEKIT_PUBLIC_URL to this machine's LAN address in .env.
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    environment:
+      NODE_IP: ${LIVEKIT_NODE_IP:-127.0.0.1}
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+        keys:
+          mapache-local: mapache-local-livekit-secret-0123456789
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+
   # Migrations are never applied automatically. Run them by hand:
   #   docker compose run --rm migrator status
   #   docker compose run --rm migrator up
@@ -198,6 +218,9 @@ services:
       MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:8333
       MEDIA_S3_ACCESS_KEY_ID: mapache
       MEDIA_S3_SECRET_ACCESS_KEY: mapache-local-secret
+      LIVEKIT_URL: ${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: mapache-local
+      LIVEKIT_API_SECRET: mapache-local-livekit-secret-0123456789
     depends_on:
       postgres:
         condition: service_healthy

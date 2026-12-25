@@ -53,6 +53,24 @@ func Verify() {
 		os.Exit(1)
 	}
 
+	LiveKitURL = strings.TrimSuffix(LiveKitURL, "/")
+	set := 0
+	for _, v := range []string{LiveKitURL, LiveKitAPIKey, LiveKitAPISecret} {
+		if v != "" {
+			set++
+		}
+	}
+	switch {
+	case set == 0:
+		slog.Info("LIVEKIT_URL is not set, live video is off")
+	case set != 3:
+		slog.Error("LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set together")
+		os.Exit(1)
+	case len(LiveKitAPISecret) < 32:
+		slog.Error("LIVEKIT_API_SECRET must be at least 32 characters")
+		os.Exit(1)
+	}
+
 	if v := os.Getenv("MEDIA_CACHE_TTL"); v != "" {
 		ttl, err := time.ParseDuration(v)
 		if err != nil || ttl <= 0 {

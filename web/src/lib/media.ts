@@ -30,3 +30,14 @@ export const videosQuery = (orgId: string, vehicleId: string) =>
 // Served through the gateway untouched, so players fetch it directly with a bearer token.
 export const playlistUrl = (orgId: string, videoId: string) =>
   `/api${orgPath(orgId)}/videos/${encodeURIComponent(videoId)}/playlist.m3u8`
+
+export type LiveToken = {
+  url: string
+  room: string
+  identity: string
+  token: string
+  expires_at: string
+}
+
+export const watchLive = (orgId: string, vehicleId: string) =>
+  request<LiveToken>('POST', `${orgPath(orgId)}/vehicles/${encodeURIComponent(vehicleId)}/live/watch`)

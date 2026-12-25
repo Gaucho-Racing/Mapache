@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Pause, Play, RadioTower } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { LiveCamera } from '@/components/app/live-camera'
 import { PageHeader } from '@/components/app/page-header'
 import { NodeHealthLabel } from '@/components/app/vehicle-status'
 import { formatClock } from '@/components/charts/scale'
@@ -26,6 +27,7 @@ const WINDOW = 120
 const STREAM_ROWS = 18
 
 function Live() {
+  const org = useOrg()
   const vehicle = useCurrentVehicle()
   const live = !vehicle.archived_at
   const [paused, setPaused] = useState(false)
@@ -70,36 +72,7 @@ function Live() {
         </StatGrid>
 
         <div className="grid gap-4 xl:grid-cols-12">
-          <Panel title="Pinned channels" meta="Last 30 s" className="xl:col-span-8">
-            <div className="grid h-full auto-rows-fr gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-4">
-              {channels.map((channel) => {
-                const values = Array.from({ length: WINDOW }, (_, i) =>
-                  channel.at(now - ((WINDOW - 1 - i) * TICK_MS) / 1000),
-                )
-                const current = values[values.length - 1]
-                return (
-                  <div key={channel.key} className="flex flex-col gap-2 bg-panel p-3">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-xs text-muted-foreground">{channel.label}</span>
-                      <span className="font-mono text-[10px] text-subtle-foreground">{channel.node}</span>
-                    </div>
-                    <div className="font-display text-2xl font-semibold tabular-nums">
-                      {current.toFixed(channel.decimals)}
-                      <span className="ml-1 font-mono text-[10px] font-normal text-muted-foreground">
-                        {channel.unit}
-                      </span>
-                    </div>
-                    <Sparkline values={values} domain={channel.domain} className="min-h-10 w-full flex-1" />
-                    <div className="flex justify-between font-mono text-[10px] text-subtle-foreground tabular-nums">
-                      <span>min {Math.min(...values).toFixed(channel.decimals)}</span>
-                      <span>max {Math.max(...values).toFixed(channel.decimals)}</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </Panel>
-
+          <LiveCamera orgId={org.id} vehicleId={vehicle.id} className="xl:col-span-8" />
           <Panel title="Nodes" meta={`${nodes.length} on bus`} className="xl:col-span-4" bodyClassName="px-0 pb-0">
             <ul className="divide-y border-t">
               {nodes.map((node) => {
@@ -119,6 +92,34 @@ function Live() {
             </ul>
           </Panel>
         </div>
+
+        <Panel title="Pinned channels" meta="Last 30 s">
+          <div className="grid h-full auto-rows-fr gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-4">
+            {channels.map((channel) => {
+              const values = Array.from({ length: WINDOW }, (_, i) =>
+                channel.at(now - ((WINDOW - 1 - i) * TICK_MS) / 1000),
+              )
+              const current = values[values.length - 1]
+              return (
+                <div key={channel.key} className="flex flex-col gap-2 bg-panel p-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-xs text-muted-foreground">{channel.label}</span>
+                    <span className="font-mono text-[10px] text-subtle-foreground">{channel.node}</span>
+                  </div>
+                  <div className="font-display text-2xl font-semibold tabular-nums">
+                    {current.toFixed(channel.decimals)}
+                    <span className="ml-1 font-mono text-[10px] font-normal text-muted-foreground">{channel.unit}</span>
+                  </div>
+                  <Sparkline values={values} domain={channel.domain} className="min-h-10 w-full flex-1" />
+                  <div className="flex justify-between font-mono text-[10px] text-subtle-foreground tabular-nums">
+                    <span>min {Math.min(...values).toFixed(channel.decimals)}</span>
+                    <span>max {Math.max(...values).toFixed(channel.decimals)}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </Panel>
 
         <Panel
           title="Frame stream"
