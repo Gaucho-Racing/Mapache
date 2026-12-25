@@ -7,11 +7,8 @@ enum CameraAccess { authorized, notDetermined, denied, restricted }
 class CameraFormat {
   const CameraFormat({required this.width, required this.height, required this.frameRates});
 
-  factory CameraFormat.fromMap(Map<Object?, Object?> m) => CameraFormat(
-    width: m['width']! as int,
-    height: m['height']! as int,
-    frameRates: (m['fps']! as List).cast<int>(),
-  );
+  factory CameraFormat.fromMap(Map<Object?, Object?> m) =>
+      CameraFormat(width: m['width']! as int, height: m['height']! as int, frameRates: (m['fps']! as List).cast<int>());
 
   final int width;
   final int height;

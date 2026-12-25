@@ -119,7 +119,11 @@ class _VideoCard extends StatelessWidget {
               label: s.seq.toString().padLeft(4, '0'),
               detail: '${_time(s.startedAtUs)} · ${(s.durationUs / 1e6).toStringAsFixed(1)}s · ${_size(s.sizeBytes)}',
               status: switch (s.status) {
-                SegmentStatus.uploaded => const StatusLabel(tone: Tone.good, label: 'Uploaded', icon: Icons.check_circle),
+                SegmentStatus.uploaded => const StatusLabel(
+                  tone: Tone.good,
+                  label: 'Uploaded',
+                  icon: Icons.check_circle,
+                ),
                 SegmentStatus.waiting => const StatusLabel(tone: Tone.muted, label: 'Waiting', icon: Icons.schedule),
                 SegmentStatus.retrying => StatusLabel(
                   tone: Tone.warning,
@@ -148,9 +152,8 @@ class _VideoCard extends StatelessWidget {
     return '${t.year}-${_two(t.month)}-${_two(t.day)} ${_time(us)}';
   }
 
-  static String _size(int bytes) => bytes >= 1 << 20
-      ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
-      : '${(bytes / 1024).toStringAsFixed(0)} KB';
+  static String _size(int bytes) =>
+      bytes >= 1 << 20 ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB' : '${(bytes / 1024).toStringAsFixed(0)} KB';
 }
 
 class _Row extends StatelessWidget {
@@ -168,7 +171,9 @@ class _Row extends StatelessWidget {
       Row(
         children: [
           SizedBox(width: 44, child: Text(label, style: mono(size: 13))),
-          Expanded(child: Text(detail, style: mono(size: 12, color: Palette.mutedForeground))),
+          Expanded(
+            child: Text(detail, style: mono(size: 12, color: Palette.mutedForeground)),
+          ),
           status,
         ],
       ),

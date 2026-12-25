@@ -158,13 +158,14 @@ class VideoUploads extends Notifier<VideoUploadsState> {
             file: segment.path,
             complete: () => media.completeSegment(apiKey, remoteId!, segment.seq),
           );
-        } on ApiException catch (e) when (e.status == 400) {
-          await store.segmentRejected(video.localId, segment, e.message);
-          await _changed();
-          continue;
         } on _Refused {
           rethrow;
         } on Exception catch (e) {
+          if (e is ApiException && e.status == 400) {
+            await store.segmentRejected(video.localId, segment, e.message);
+            await _changed();
+            continue;
+          }
           await store.segmentFailed(video.localId, segment, _describe(e));
           await _changed();
           rethrow;

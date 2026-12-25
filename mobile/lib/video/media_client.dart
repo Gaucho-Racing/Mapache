@@ -82,12 +82,11 @@ class MediaClient {
     required int sizeBytes,
   }) async => PresignedUpload.fromJson(
     await _send(
-          apiKey,
-          'PUT',
-          '${_video(videoId)}/segments/$seq',
-          body: {'started_at_us': startedAtUs, 'duration_us': durationUs, 'size_bytes': sizeBytes},
-        )
-        as Map<String, dynamic>,
+      apiKey,
+      'PUT',
+      '${_video(videoId)}/segments/$seq',
+      body: {'started_at_us': startedAtUs, 'duration_us': durationUs, 'size_bytes': sizeBytes},
+    ) as Map<String, dynamic>,
   );
 
   Future<void> completeSegment(String apiKey, String videoId, int seq) =>

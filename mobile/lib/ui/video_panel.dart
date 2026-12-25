@@ -72,7 +72,10 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
           ),
           for (final (value, label) in options)
             ListTile(
-              title: Text(label, style: mono(size: 14, color: value == selected ? Palette.foreground : Palette.mutedForeground)),
+              title: Text(
+                label,
+                style: mono(size: 14, color: value == selected ? Palette.foreground : Palette.mutedForeground),
+              ),
               trailing: value == selected ? const Icon(Icons.check_circle, size: 20, color: Palette.hud) : null,
               onTap: () => Navigator.pop(context, value),
             ),

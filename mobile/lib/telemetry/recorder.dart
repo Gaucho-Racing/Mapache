@@ -205,7 +205,12 @@ class Recorder extends Notifier<RecorderState> {
     final caps = await camera.capabilities();
     await _ensureAccess(caps.access, () => camera.requestAccess(), 'Camera', 'turn video off');
     if (microphone) {
-      await _ensureAccess(caps.microphone, () => camera.requestAccess(microphone: true), 'Microphone', 'turn audio off');
+      await _ensureAccess(
+        caps.microphone,
+        () => camera.requestAccess(microphone: true),
+        'Microphone',
+        'turn audio off',
+      );
     }
   }
 
@@ -219,7 +224,10 @@ class Recorder extends Notifier<RecorderState> {
       case CameraAccess.restricted:
         throw CannotRecord('$what access is restricted on this phone. Change it or $instead to record.');
       case CameraAccess.denied || CameraAccess.notDetermined:
-        throw CannotRecord('$what access is off for Mapache. Allow it in Settings or $instead to record.', needsSettings: true);
+        throw CannotRecord(
+          '$what access is off for Mapache. Allow it in Settings or $instead to record.',
+          needsSettings: true,
+        );
     }
   }
 
