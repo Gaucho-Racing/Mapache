@@ -20,6 +20,7 @@ class IngestReport {
     this.rejected = 0,
     this.rowErrors = const [],
     this.retryAfter,
+    this.kind,
   });
 
   factory IngestReport.parse(String payload, DateTime at) {
@@ -37,6 +38,7 @@ class IngestReport {
       rejected: rejected,
       rowErrors: errors,
       retryAfter: retryMs > 0 ? Duration(milliseconds: retryMs) : null,
+      kind: json['kind'] as String?,
     );
   }
 
@@ -45,6 +47,11 @@ class IngestReport {
   final int rejected;
   final List<String> rowErrors;
   final Duration? retryAfter;
+  final String? kind;
+
+  /// The key was revoked, replaced or disconnected, or its device disabled or
+  /// vehicle archived, after this connection was made.
+  bool get refusesKey => kind == 'credential';
 }
 
 /// Publishes queued readings for one upload key, one batch per tick, and
@@ -201,6 +208,11 @@ class MqttUploader {
       }
       final correlation = message.variableHeader?.correlationData;
       final seq = correlation == null ? null : int.tryParse(utf8.decode(correlation.toList()));
+      if (report.refusesKey) {
+        _refuseKey(seq);
+        onReport(report);
+        return;
+      }
       if (report.retryAfter != null && seq != null) {
         Timer(report.retryAfter!, () {
           if (queue.retry(seq)) flush();
@@ -208,6 +220,17 @@ class MqttUploader {
       }
       onReport(report);
     }
+  }
+
+  /// The broker acked messages a revoked key sent before ingest dropped them,
+  /// so the reported batch and everything sent after it go back in the queue
+  /// before the connection closes. Reconnecting would only be refused.
+  void _refuseKey(int? seq) {
+    queue.retryInFlight();
+    if (seq != null) queue.retryFrom(seq);
+    lastError = 'Mapache refused this upload key. Replace the key on the Record tab.';
+    _teardown();
+    _setState(LinkState.refused);
   }
 
   void _onDisconnected(MqttServerClient client) {

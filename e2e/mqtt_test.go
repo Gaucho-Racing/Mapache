@@ -22,6 +22,7 @@ type mqttReport struct {
 	UploadID     string `json:"upload_id"`
 	Accepted     int    `json:"accepted"`
 	Rejected     int    `json:"rejected"`
+	Kind         string `json:"kind"`
 	Errors       []struct {
 		Index int    `json:"index"`
 		Error string `json:"error"`
@@ -334,7 +335,7 @@ func TestMQTTDropsMessagesFromAReplacedKey(t *testing.T) {
 	if _, err := client.publishSignals(t, keyID, readings(1, "x"), ""); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
-	if report, _ := client.nextReport(t); report.Message == "" {
+	if report, _ := client.nextReport(t); report.Message == "" || report.Kind != "credential" {
 		t.Errorf("report = %+v", report)
 	}
 	if _, err := dialMQTT(t, keyID, c.APIKey, keyID); err == nil {
