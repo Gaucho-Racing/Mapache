@@ -18,6 +18,16 @@ class PresignedUpload {
   final Map<String, String> headers;
 }
 
+class LiveToken {
+  const LiveToken({required this.url, required this.token});
+
+  factory LiveToken.fromJson(Map<String, dynamic> json) =>
+      LiveToken(url: json['url'] as String, token: json['token'] as String);
+
+  final String url;
+  final String token;
+}
+
 class StorageRejected implements Exception {
   StorageRejected(this.status);
 
@@ -94,6 +104,9 @@ class MediaClient {
 
   Future<void> finish(String apiKey, String videoId, {required int endedAtUs}) =>
       _send(apiKey, 'POST', '${_video(videoId)}/finish', body: {'ended_at_us': endedAtUs});
+
+  Future<LiveToken> publishLive(String apiKey) async =>
+      LiveToken.fromJson(await _send(apiKey, 'POST', '/api/media/live/publish') as Map<String, dynamic>);
 
   /// Streams the file to storage with exactly the headers that were signed.
   Future<void> put(PresignedUpload upload, File file) async {

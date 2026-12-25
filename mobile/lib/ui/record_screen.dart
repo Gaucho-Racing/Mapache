@@ -601,7 +601,8 @@ class _FullScreenRecord extends ConsumerWidget {
     final uploads = ref.watch(videoUploadsProvider);
     final speed = recorder.latest[GpsSignals.speed]?.value;
     final accuracy = recorder.latest[GpsSignals.accuracy]?.value;
-    final error = recorder.error ?? recorder.videoError ?? (uploads.refused ? uploads.error : null);
+    final error =
+        recorder.error ?? recorder.videoError ?? recorder.liveError ?? (uploads.refused ? uploads.error : null);
     final insets = MediaQuery.viewPaddingOf(context);
 
     return Stack(
@@ -655,6 +656,7 @@ class _FullScreenRecord extends ConsumerWidget {
                       _OverlayStat(label: 'Video uploaded', value: '${uploads.uploaded}'),
                       _OverlayStat(label: 'Waiting', value: '${uploads.pending}'),
                       _OverlayStat(label: 'Signals sent', value: '${recorder.sent}'),
+                      if (recorder.live case final live?) _OverlayStat(label: 'Live video', value: liveLabel(live)),
                     ],
                   ),
                 ],
@@ -728,3 +730,10 @@ class _OverlayStat extends StatelessWidget {
     ],
   );
 }
+
+String liveLabel(LiveState state) => switch (state) {
+  LiveState.connecting => 'Connecting',
+  LiveState.live => 'On air',
+  LiveState.reconnecting => 'Reconnecting',
+  LiveState.failed => 'Stopped',
+};

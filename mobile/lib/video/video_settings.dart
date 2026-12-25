@@ -11,6 +11,7 @@ class VideoSettings {
     this.audio = false,
     this.camera = 'wide',
     this.stabilize = true,
+    this.live = false,
     this.width = 1920,
     this.height = 1080,
     this.fps = 30,
@@ -21,6 +22,7 @@ class VideoSettings {
     audio: json['audio'] as bool? ?? false,
     camera: json['camera'] as String? ?? 'wide',
     stabilize: json['stabilize'] as bool? ?? true,
+    live: json['live'] as bool? ?? false,
     width: json['width'] as int? ?? 1920,
     height: json['height'] as int? ?? 1080,
     fps: json['fps'] as int? ?? 30,
@@ -33,6 +35,10 @@ class VideoSettings {
   final String camera;
 
   final bool stabilize;
+
+  /// Stream to the web while recording, alongside the full-quality recording.
+  final bool live;
+
   final int width;
   final int height;
   final int fps;
@@ -44,18 +50,20 @@ class VideoSettings {
       other.audio == audio &&
       other.camera == camera &&
       other.stabilize == stabilize &&
+      other.live == live &&
       other.width == width &&
       other.height == height &&
       other.fps == fps;
 
   @override
-  int get hashCode => Object.hash(enabled, audio, camera, stabilize, width, height, fps);
+  int get hashCode => Object.hash(enabled, audio, camera, stabilize, live, width, height, fps);
 
   Map<String, dynamic> toJson() => {
     'enabled': enabled,
     'audio': audio,
     'camera': camera,
     'stabilize': stabilize,
+    'live': live,
     'width': width,
     'height': height,
     'fps': fps,
@@ -66,6 +74,7 @@ class VideoSettings {
     bool? audio,
     String? camera,
     bool? stabilize,
+    bool? live,
     int? width,
     int? height,
     int? fps,
@@ -74,6 +83,7 @@ class VideoSettings {
     audio: audio ?? this.audio,
     camera: camera ?? this.camera,
     stabilize: stabilize ?? this.stabilize,
+    live: live ?? this.live,
     width: width ?? this.width,
     height: height ?? this.height,
     fps: fps ?? this.fps,

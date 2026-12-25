@@ -36,6 +36,8 @@ class RecorderState {
     this.video = false,
     this.videoSegments = 0,
     this.videoError,
+    this.live,
+    this.liveError,
   });
 
   final bool recording;
@@ -55,6 +57,10 @@ class RecorderState {
   final bool video;
   final int videoSegments;
   final String? videoError;
+
+  /// Where streaming to the web stands, or null when it is off.
+  final LiveState? live;
+  final String? liveError;
 }
 
 class CannotRecord implements Exception {
@@ -79,6 +85,8 @@ class Recorder extends Notifier<RecorderState> {
   String? _videoId;
   int _videoSegments = 0;
   String? _videoError;
+  LiveState? _live;
+  String? _liveError;
 
   @override
   RecorderState build() {
@@ -102,6 +110,7 @@ class Recorder extends Notifier<RecorderState> {
       if (video != null) {
         await _ensureCamera(microphone: video.audio);
         await _startVideo((deviceId: deviceId, vehicleId: vehicleId), video);
+        if (video.live) unawaited(_startLive(apiKey));
       }
 
       await ref.read(backlogProvider.notifier).pause();
@@ -191,6 +200,8 @@ class Recorder extends Notifier<RecorderState> {
       video: state.video,
       videoSegments: _videoSegments,
       videoError: _videoError,
+      live: _live,
+      liveError: _liveError,
     );
   }
 
@@ -299,9 +310,30 @@ class Recorder extends Notifier<RecorderState> {
         ref.read(videoUploadsProvider.notifier)
           ..changed()
           ..kick();
+      case LiveChanged():
+        _live = event.state;
+        _liveError = event.state == LiveState.failed ? 'Live video stopped: ${event.message ?? 'disconnected'}' : null;
+        _publish();
       case CameraFailed():
         _videoError = event.message;
         _publish();
+    }
+  }
+
+  /// Streaming to the web is best effort: if it fails the recording carries
+  /// on and the error is only shown.
+  Future<void> _startLive(String apiKey) async {
+    _live = LiveState.connecting;
+    _liveError = null;
+    try {
+      final token = await ref.read(mediaClientProvider).publishLive(apiKey);
+      if (_cameraEvents == null) return;
+      await ref.read(cameraProvider).startLive(url: token.url, token: token.token);
+    } on Exception catch (e) {
+      if (_cameraEvents == null) return;
+      _live = LiveState.failed;
+      _liveError = 'Could not start live video: $e';
+      _publish();
     }
   }
 
@@ -309,6 +341,8 @@ class Recorder extends Notifier<RecorderState> {
     final events = _cameraEvents;
     if (events == null) return;
     _cameraEvents = null;
+    _live = null;
+    _liveError = null;
     int? endedAtUs;
     try {
       endedAtUs = await ref.read(cameraProvider).stop();
