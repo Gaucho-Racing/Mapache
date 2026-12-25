@@ -24,7 +24,7 @@ platform :ios do
       "MAPACHE_VERSION" => ENV.fetch("VERSION", "")
     }.reject { |_, value| value.empty? }.map { |key, value| "--dart-define=#{key}=#{value}" }
     sh(
-      "cd ../.. && flutter build ios --release --config-only --build-number=#{build_number} " \
+      "cd ../.. && flutter build ios --release --config-only --no-codesign --build-number=#{build_number} " \
       "--dart-define-from-file=config/staging.json #{build_defines.join(" ")}"
     )
 
