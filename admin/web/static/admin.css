@@ -75,6 +75,11 @@ a:hover { text-decoration: underline; }
 .topbar nav a { color: var(--muted); padding: 6px 8px; border-radius: 6px; white-space: nowrap; }
 .topbar nav a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
 .topbar nav a.active { color: var(--text); background: var(--hover); font-weight: 600; }
+.env-banner { position: sticky; top: 52px; z-index: 1; padding: 3px 24px; font: 600 11px/1.6 var(--mono); letter-spacing: 0.12em; text-align: center; color: #fff; }
+body > .env-banner:first-child { top: 0; }
+.env-banner-development { background: #52525b; }
+.env-banner-staging { background: #7c3aed; }
+.env-banner-production { background: #dc2626; }
 .env { font: 12px var(--mono); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 .theme-toggle { display: flex; padding: 6px; border-color: transparent; background: none; color: var(--muted); }
 .theme-toggle:hover { color: var(--text); }

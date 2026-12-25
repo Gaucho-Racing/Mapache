@@ -1,3 +1,5 @@
+{{define "envBanner"}}{{with build}}<div class="env-banner env-banner-{{.Env}}" role="note">{{.Name}}</div>{{end}}{{end}}
+
 {{define "entityLink"}}<a class="mono" href="{{base}}/entities/{{.}}">{{.}}</a>{{end}}
 
 {{define "personName"}}{{if .FirstName}}{{.FirstName}} {{.LastName}}{{else}}<span class="muted">—</span>{{end}}{{end}}
