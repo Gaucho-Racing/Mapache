@@ -25,7 +25,7 @@ abstract final class Palette {
 abstract final class Layout {
   static const page = 640.0;
   static const widePage = 1040.0;
-  static const columns = 840.0;
+  static const columns = 600.0;
   static const tabBar = 440.0;
 }
 

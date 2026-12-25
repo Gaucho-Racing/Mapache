@@ -496,16 +496,24 @@ class RowGroup extends StatelessWidget {
 
 /// A tappable row that opens a page.
 class NavRow extends StatelessWidget {
-  const NavRow({super.key, required this.icon, required this.label, this.detail, required this.onTap});
+  const NavRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.detail,
+    this.selected = false,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
   final String? detail;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
+    color: selected ? Palette.muted : Colors.transparent,
     child: InkWell(
       onTap: onTap,
       child: SizedBox(
@@ -514,7 +522,7 @@ class NavRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: Palette.mutedForeground),
+              Icon(icon, size: 18, color: selected ? Palette.hud : Palette.mutedForeground),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),

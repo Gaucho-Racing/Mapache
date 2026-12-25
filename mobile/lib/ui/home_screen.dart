@@ -44,79 +44,144 @@ class _Refreshable extends StatelessWidget {
   );
 }
 
-class HomeScreen extends ConsumerWidget {
+enum _Section {
+  vehicles('Vehicles', Icons.directions_car_outlined),
+  devices('Devices', Icons.memory_outlined),
+  settings('Settings', Icons.settings_outlined);
+
+  const _Section(this.title, this.icon);
+
+  final String title;
+  final IconData icon;
+
+  Widget page(Organization org) => switch (this) {
+    vehicles => VehiclesScreen(org: org),
+    devices => DevicesScreen(org: org),
+    settings => SettingsScreen(org: org),
+  };
+}
+
+/// On a phone each section opens as its own page; on a wide screen, like the
+/// unfolded iPhone Duo, the selected one sits beside the list instead.
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key, required this.org});
 
   final Organization org;
 
-  Future<void> _refresh(WidgetRef ref) async {
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  _Section _section = _Section.vehicles;
+
+  Organization get org => widget.org;
+
+  Future<void> _refresh() async {
     ref.invalidate(vehiclesProvider(org.id));
     ref.invalidate(devicesProvider(org.id));
     await Future.wait([ref.read(vehiclesProvider(org.id).future), ref.read(devicesProvider(org.id).future)]);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final split = MediaQuery.sizeOf(context).width >= Layout.columns;
+    return MapachePage(
+      maxWidth: split ? Layout.widePage : Layout.page,
+      child: split ? _split() : _Refreshable(onRefresh: _refresh, children: _menu(split: false)),
+    );
+  }
+
+  Widget _split() => Builder(
+    builder: (context) {
+      final gutter = PageFrame.maybeOf(context)?.gutter ?? 0;
+      final bottom = MediaQuery.paddingOf(context).bottom;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 320 + gutter,
+            child: RefreshIndicator(
+              color: Palette.foreground,
+              backgroundColor: Palette.panelRaised,
+              onRefresh: _refresh,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(16 + gutter, 8, 8, 24 + bottom),
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: _menu(split: true),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: gutter),
+              child: PageFrame(
+                gutter: 0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Text(
+                        _section.title,
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4),
+                      ),
+                    ),
+                    Expanded(
+                      child: KeyedSubtree(key: ValueKey(_section), child: _section.page(org)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  List<Widget> _menu({required bool split}) {
     final vehicles = ref.watch(vehiclesProvider(org.id)).value?.where((v) => !v.archived).length;
     final devices = ref.watch(devicesProvider(org.id)).value?.length;
-    return MapachePage(
-      child: _Refreshable(
-        onRefresh: () => _refresh(ref),
+    String? detail(_Section section) => switch (section) {
+      _Section.vehicles => vehicles?.toString(),
+      _Section.devices => devices?.toString(),
+      _Section.settings => null,
+    };
+    return [
+      const SectionLabel('Organization'),
+      RowGroup(
         children: [
-          const SectionLabel('Organization'),
-          RowGroup(
-            children: [
-              _OrgRow(
-                org: org,
-                trailing: _hasOtherOrgs(ref)
-                    ? Btn(
-                        label: 'Switch',
-                        variant: BtnVariant.outline,
-                        size: BtnSize.sm,
-                        onPressed: () => switchOrganization(ref),
-                      )
-                    : null,
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const SectionLabel('Manage'),
-          RowGroup(
-            children: [
-              NavRow(
-                icon: Icons.directions_car_outlined,
-                label: 'Vehicles',
-                detail: vehicles?.toString(),
-                onTap: () => openPage(
-                  context,
-                  title: 'Vehicles',
-                  child: VehiclesScreen(org: org),
-                ),
-              ),
-              NavRow(
-                icon: Icons.memory_outlined,
-                label: 'Devices',
-                detail: devices?.toString(),
-                onTap: () => openPage(
-                  context,
-                  title: 'Devices',
-                  child: DevicesScreen(org: org),
-                ),
-              ),
-              NavRow(
-                icon: Icons.settings_outlined,
-                label: 'Settings',
-                onTap: () => openPage(
-                  context,
-                  title: 'Settings',
-                  child: SettingsScreen(org: org),
-                ),
-              ),
-            ],
+          _OrgRow(
+            org: org,
+            trailing: _hasOtherOrgs(ref)
+                ? Btn(
+                    label: 'Switch',
+                    variant: BtnVariant.outline,
+                    size: BtnSize.sm,
+                    onPressed: () => switchOrganization(ref),
+                  )
+                : null,
           ),
         ],
       ),
-    );
+      const SizedBox(height: 24),
+      const SectionLabel('Manage'),
+      RowGroup(
+        children: [
+          for (final section in _Section.values)
+            NavRow(
+              icon: section.icon,
+              label: section.title,
+              detail: detail(section),
+              selected: split && section == _section,
+              onTap: split
+                  ? () => setState(() => _section = section)
+                  : () => openPage(context, title: section.title, child: section.page(org)),
+            ),
+        ],
+      ),
+    ];
   }
 }
 

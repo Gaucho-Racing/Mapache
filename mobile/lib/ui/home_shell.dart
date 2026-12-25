@@ -21,12 +21,16 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProviderStateMixin {
   final _navigators = List.generate(2, (_) => GlobalKey<NavigatorState>());
   final _wordmarks = List.generate(2, (_) => WordmarkRegistry());
+  final _canPop = List.generate(2, (_) => ValueNotifier(false));
   late final _flight = WordmarkFlight(this);
   int _tab = 0;
 
   @override
   void dispose() {
     _flight.dispose();
+    for (final notifier in _canPop) {
+      notifier.dispose();
+    }
     super.dispose();
   }
 
@@ -45,8 +49,20 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     ref.listen(backlogProvider, (_, _) {});
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
     final roots = [HomeScreen(org: org), RecordScreen(org: org)];
-    return Scaffold(
-      body: IndexedStack(
+    final items = [
+      const _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
+      _TabItem(
+        icon: recording ? Icons.navigation : Icons.navigation_outlined,
+        activeIcon: Icons.navigation,
+        label: recording ? 'Recording' : 'Record',
+        color: recording ? Palette.critical : null,
+      ),
+    ];
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final strip = stripSide(viewPadding);
+    final tabs = SideStrip(
+      active: strip != null,
+      child: IndexedStack(
         index: _tab,
         children: [
           for (final (i, root) in roots.indexed)
@@ -55,21 +71,41 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
               onPopWithResult: (_) => _navigators[i].currentState?.maybePop(),
               child: TickerMode(
                 enabled: i == _tab,
-                child: TabNavigator(navigatorKey: _navigators[i], wordmarks: _wordmarks[i], root: root),
+                child: TabNavigator(
+                  navigatorKey: _navigators[i],
+                  wordmarks: _wordmarks[i],
+                  canPop: _canPop[i],
+                  root: root,
+                ),
               ),
             ),
         ],
       ),
-      bottomNavigationBar: _TabBar(
-        index: _tab,
-        onSelect: _select,
-        items: [
-          const _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
-          _TabItem(
-            icon: recording ? Icons.navigation : Icons.navigation_outlined,
-            activeIcon: Icons.navigation,
-            label: recording ? 'Recording' : 'Record',
-            color: recording ? Palette.critical : null,
+    );
+    if (strip == null) {
+      return Scaffold(
+        body: tabs,
+        bottomNavigationBar: _TabBar(index: _tab, onSelect: _select, items: items),
+      );
+    }
+    final width = strip == StripSide.right ? viewPadding.right : viewPadding.left;
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(child: tabs),
+          Positioned(
+            top: 0,
+            bottom: 0,
+            width: width,
+            left: strip == StripSide.left ? 0 : null,
+            right: strip == StripSide.right ? 0 : null,
+            child: _StripBar(
+              index: _tab,
+              onSelect: _select,
+              items: items,
+              canPop: _canPop[_tab],
+              onBack: () => _navigators[_tab].currentState?.maybePop(),
+            ),
           ),
         ],
       ),
@@ -86,6 +122,8 @@ class _TabItem {
   final Color? color;
 }
 
+const _motion = Duration(milliseconds: 240);
+
 /// A segmented control pinned above the home indicator: equal segments in an
 /// inset track, with a raised thumb that slides to the active one.
 class _TabBar extends StatelessWidget {
@@ -94,8 +132,6 @@ class _TabBar extends StatelessWidget {
   final int index;
   final List<_TabItem> items;
   final ValueChanged<int> onSelect;
-
-  static const _motion = Duration(milliseconds: 240);
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -113,44 +149,9 @@ class _TabBar extends StatelessWidget {
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: Layout.tabBar),
-            child: Container(
+            child: SizedBox(
               height: 48,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Palette.panel,
-                borderRadius: BorderRadius.circular(Radii.xl),
-                border: Border.all(color: Palette.border),
-              ),
-              child: Stack(
-                children: [
-                  AnimatedAlign(
-                    duration: _motion,
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment(items.length == 1 ? 0 : -1 + 2 * index / (items.length - 1), 0),
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / items.length,
-                      heightFactor: 1,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Palette.muted,
-                          borderRadius: BorderRadius.circular(Radii.lg),
-                          border: Border.all(color: Palette.borderStrong),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: Row(
-                      children: [
-                        for (final (i, item) in items.indexed)
-                          Expanded(
-                            child: _TabButton(item: item, active: i == index, onTap: () => onSelect(i)),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              child: _Segmented(axis: Axis.horizontal, index: index, items: items, onSelect: onSelect),
             ),
           ),
         ),
@@ -159,16 +160,153 @@ class _TabBar extends StatelessWidget {
   );
 }
 
+/// The tabs stacked down the side strip, under the status bar, with Back
+/// above them while the current tab has a page open.
+class _StripBar extends StatelessWidget {
+  const _StripBar({
+    required this.index,
+    required this.items,
+    required this.onSelect,
+    required this.canPop,
+    required this.onBack,
+  });
+
+  final int index;
+  final List<_TabItem> items;
+  final ValueChanged<int> onSelect;
+  final ValueNotifier<bool> canPop;
+  final VoidCallback onBack;
+
+  static const _segment = 60.0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewPaddingOf(context).bottom + 16),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        ValueListenableBuilder(
+          valueListenable: canPop,
+          builder: (context, canPop, _) => AnimatedSwitcher(
+            duration: _motion,
+            child: canPop
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _StripBack(onTap: onBack),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+        SizedBox(
+          width: 62,
+          height: _segment * items.length + 8,
+          child: _Segmented(axis: Axis.vertical, index: index, items: items, onSelect: onSelect),
+        ),
+      ],
+    ),
+  );
+}
+
+class _StripBack extends StatelessWidget {
+  const _StripBack({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Back',
+    excludeSemantics: true,
+    child: Material(
+      color: Palette.panel,
+      shape: const CircleBorder(side: BorderSide(color: Palette.border)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: const SizedBox.square(
+          dimension: 48,
+          child: Icon(Icons.chevron_left, size: 24, color: Palette.foreground),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Segmented extends StatelessWidget {
+  const _Segmented({required this.axis, required this.index, required this.items, required this.onSelect});
+
+  final Axis axis;
+  final int index;
+  final List<_TabItem> items;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = axis == Axis.horizontal;
+    final offset = items.length == 1 ? 0.0 : -1 + 2 * index / (items.length - 1);
+    final segments = [
+      for (final (i, item) in items.indexed)
+        Expanded(
+          child: _TabButton(item: item, active: i == index, axis: axis, onTap: () => onSelect(i)),
+        ),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Palette.panel,
+        borderRadius: BorderRadius.circular(Radii.xl),
+        border: Border.all(color: Palette.border),
+      ),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: _motion,
+            curve: Curves.easeOutCubic,
+            alignment: horizontal ? Alignment(offset, 0) : Alignment(0, offset),
+            child: FractionallySizedBox(
+              widthFactor: horizontal ? 1 / items.length : 1,
+              heightFactor: horizontal ? 1 : 1 / items.length,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Palette.muted,
+                  borderRadius: BorderRadius.circular(Radii.lg),
+                  border: Border.all(color: Palette.borderStrong),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: horizontal ? Row(children: segments) : Column(children: segments),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TabButton extends StatelessWidget {
-  const _TabButton({required this.item, required this.active, required this.onTap});
+  const _TabButton({required this.item, required this.active, required this.axis, required this.onTap});
 
   final _TabItem item;
   final bool active;
+  final Axis axis;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final color = item.color ?? (active ? Palette.hud : Palette.mutedForeground);
+    final horizontal = axis == Axis.horizontal;
+    final label = AnimatedDefaultTextStyle(
+      duration: _motion,
+      style: TextStyle(
+        fontFamily: 'Inter',
+        fontSize: horizontal ? 14 : 11,
+        fontWeight: FontWeight.w500,
+        color: active ? Palette.foreground : Palette.mutedForeground,
+      ),
+      child: Text(item.label, maxLines: 1),
+    );
+    final icon = Icon(active ? item.activeIcon : item.icon, size: horizontal ? 18 : 20, color: color);
     return Semantics(
       button: true,
       selected: active,
@@ -177,23 +315,19 @@ class _TabButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(active ? item.activeIcon : item.icon, size: 18, color: color),
-            const SizedBox(width: 8),
-            AnimatedDefaultTextStyle(
-              duration: _TabBar._motion,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: active ? Palette.foreground : Palette.mutedForeground,
+        child: horizontal
+            ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [icon, const SizedBox(width: 8), label])
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    icon,
+                    const SizedBox(height: 4),
+                    FittedBox(fit: BoxFit.scaleDown, child: label),
+                  ],
+                ),
               ),
-              child: Text(item.label),
-            ),
-          ],
-        ),
       ),
     );
   }
