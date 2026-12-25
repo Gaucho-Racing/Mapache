@@ -162,6 +162,14 @@ class UploadQueue {
     return true;
   }
 
+  /// Puts back [seq] and every acked batch sent after it, in order.
+  void retryFrom(int seq) {
+    final seqs = _recent.keys.where((s) => s >= seq).toList()..sort();
+    for (final s in seqs.reversed) {
+      retry(s);
+    }
+  }
+
   /// A dropped connection loses every unacked batch, so all go back in order.
   void retryInFlight() {
     final seqs = _inFlight.keys.toList()..sort();

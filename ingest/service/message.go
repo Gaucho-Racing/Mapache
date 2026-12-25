@@ -18,7 +18,7 @@ type Report struct {
 	Accepted     int        `json:"accepted"`
 	Rejected     int        `json:"rejected"`
 	Errors       []RowError `json:"errors"`
-	Kind         string     `json:"-"`
+	Kind         string     `json:"kind,omitempty"`
 }
 
 // MessageLimits names the registry limits one broker path charges.
