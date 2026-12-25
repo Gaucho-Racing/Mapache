@@ -11,6 +11,9 @@ import '../telemetry/mqtt_uploader.dart';
 import '../telemetry/recorder.dart';
 import '../telemetry/signal.dart';
 import '../video/camera.dart';
+import '../video/video_settings.dart';
+import '../video/video_uploads.dart';
+import 'camera_preview.dart';
 import 'kit.dart';
 import 'nav.dart';
 import 'phone_panels.dart';
@@ -29,6 +32,7 @@ class RecordScreen extends ConsumerStatefulWidget {
 class _RecordScreenState extends ConsumerState<RecordScreen> {
   final _registrationKey = GlobalKey();
   final _linksKey = GlobalKey();
+  final _previewKey = GlobalKey();
   String? _vehicleId;
 
   Future<void> _refresh() async {
@@ -60,6 +64,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
           Btn(label: 'Try again', variant: BtnVariant.outline, onPressed: _refresh),
         ],
         side: const <Widget>[],
+        hero: null,
       ),
       (
         AsyncValue(value: final id?),
@@ -69,9 +74,15 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
         AsyncValue(value: final held?),
       ) =>
         _content(id, device, perms, allVehicles, held),
-      _ => (main: const [Padding(padding: EdgeInsets.only(top: 64), child: Loading())], side: const <Widget>[]),
+      _ => (
+        main: const [Padding(padding: EdgeInsets.only(top: 64), child: Loading())],
+        side: const <Widget>[],
+        hero: null,
+      ),
     };
     final columns = sections.side.isNotEmpty && MediaQuery.sizeOf(context).width >= Layout.columns;
+    final arranged = _arrange((main: sections.main, side: sections.side), columns: columns);
+    if (sections.hero case final hero?) return _fullScreen(hero, arranged);
 
     return MapachePage(
       title: 'Record',
@@ -84,12 +95,40 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
           child: ListView(
             padding: pagePadding(context, const EdgeInsets.fromLTRB(16, 8, 16, 24)),
             physics: const AlwaysScrollableScrollPhysics(),
-            children: _arrange(sections, columns: columns),
+            children: arranged,
           ),
         ),
       ),
     );
   }
+
+  /// Landscape with video on: the camera fills the screen with the session's
+  /// controls over it, and the rest of the page scrolls up from below.
+  Widget _fullScreen(Widget hero, List<Widget> rest) => Scaffold(
+    backgroundColor: Palette.background,
+    body: SafeArea(
+      top: false,
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) => RefreshIndicator(
+          color: Palette.foreground,
+          backgroundColor: Palette.panelRaised,
+          onRefresh: _refresh,
+          child: ListView(
+            padding: EdgeInsets.zero,
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              SizedBox(height: constraints.maxHeight, child: hero),
+              Padding(
+                padding: pagePadding(context, const EdgeInsets.fromLTRB(16, 16, 16, 24)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rest),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// One column on a phone; side by side on a wide screen, as on an unfolded
   /// iPhone Duo, with the phone's setup to the right.
@@ -108,7 +147,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     ];
   }
 
-  ({List<Widget> main, List<Widget> side}) _content(
+  ({List<Widget> main, List<Widget> side, Widget? hero}) _content(
     PhoneIdentity identity,
     Device? device,
     Permissions permissions,
@@ -123,7 +162,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
       permissions: permissions,
       defaultName: defaultDeviceName(ref.watch(profileProvider).value?.firstName, identity.model),
     );
-    if (device == null) return (main: [registration], side: const []);
+    if (device == null) return (main: [registration], side: const [], hero: null);
 
     final recorder = ref.watch(recorderProvider);
     final linked = {for (final c in device.connections) c.vehicleId};
@@ -134,6 +173,15 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final selected = allVehicles.where((v) => v.id == selectedId).firstOrNull;
     final locked = recorder.recording || recorder.starting;
     final links = VehicleLinksPanel(key: _linksKey, org: widget.org, device: device, permissions: permissions);
+    final VoidCallback? start = selectedId == null
+        ? null
+        : () => ref.read(recorderProvider.notifier).start(deviceId: device.id, vehicleId: selectedId);
+    void stop() => ref.read(recorderProvider.notifier).stop();
+    final previewSettings = ref.watch(previewSettingsProvider);
+    final preview = previewSettings == null || choices.isEmpty
+        ? null
+        : CameraPreview(key: _previewKey, settings: previewSettings);
+    final fullScreen = preview != null && MediaQuery.orientationOf(context) == Orientation.landscape;
     const gap = SizedBox(height: 16);
 
     final backlog = ref.watch(backlogProvider);
@@ -172,7 +220,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                           variant: BtnVariant.destructive,
                           size: BtnSize.lg,
                           expand: true,
-                          onPressed: () => ref.read(recorderProvider.notifier).stop(),
+                          onPressed: stop,
                         )
                       : Btn(
                           label: recorder.starting ? 'Starting…' : 'Start recording',
@@ -180,11 +228,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                           size: BtnSize.lg,
                           expand: true,
                           busy: recorder.starting,
-                          onPressed: selectedId == null
-                              ? null
-                              : () => ref
-                                    .read(recorderProvider.notifier)
-                                    .start(deviceId: device.id, vehicleId: selectedId),
+                          onPressed: start,
                         ),
                   if (recorder.error != null) ...[
                     const SizedBox(height: 12),
@@ -206,7 +250,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
               ),
       ),
       if (choices.isNotEmpty) ...[
-        if (VideoCamera.supported) ...[gap, const VideoPanel()],
+        if (VideoCamera.supported) ...[gap, VideoPanel(preview: fullScreen ? null : preview)],
         gap,
         _GpsPanel(latest: recorder.latest),
         gap,
@@ -215,7 +259,19 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
         _ReportsPanel(reports: recorder.reports),
       ],
     ];
-    return (main: main, side: [links, gap, registration]);
+    return (
+      main: main,
+      side: [links, gap, registration],
+      hero: fullScreen
+          ? _FullScreenRecord(
+              preview: preview,
+              vehicle: selected,
+              settings: previewSettings!,
+              onStart: start,
+              onStop: stop,
+            )
+          : null,
+    );
   }
 
   Future<void> _pickVehicle(List<Vehicle> choices, String? selectedId) async {
@@ -506,5 +562,164 @@ class _ReportsPanel extends StatelessWidget {
               ],
             ],
           ),
+  );
+}
+
+/// The camera across the whole screen with the session laid over it: what is
+/// being recorded, speed, upload progress and the record button.
+class _FullScreenRecord extends ConsumerWidget {
+  const _FullScreenRecord({
+    required this.preview,
+    required this.vehicle,
+    required this.settings,
+    required this.onStart,
+    required this.onStop,
+  });
+
+  final Widget preview;
+  final Vehicle? vehicle;
+  final VideoSettings settings;
+  final VoidCallback? onStart;
+  final VoidCallback onStop;
+
+  static const _shadow = [Shadow(color: Colors.black54, blurRadius: 6)];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recorder = ref.watch(recorderProvider);
+    final uploads = ref.watch(videoUploadsProvider);
+    final speed = recorder.latest[GpsSignals.speed]?.value;
+    final accuracy = recorder.latest[GpsSignals.accuracy]?.value;
+    final error = recorder.error ?? recorder.videoError ?? (uploads.refused ? uploads.error : null);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        preview,
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x99000000), Color(0x00000000), Color(0x00000000), Color(0xB3000000)],
+              stops: [0, 0.25, 0.6, 1],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  recorder.recording
+                      ? const Tag('Live', variant: BadgeVariant.live, icon: Icons.circle)
+                      : const Tag('Idle', variant: BadgeVariant.outline),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vehicle?.name ?? 'No vehicle',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, shadows: _shadow),
+                        ),
+                        Text(
+                          '${lensLabel(settings.camera)} · ${settings.width}×${settings.height} · ${settings.fps} fps'
+                          '${settings.audio ? ' · audio' : ''}',
+                          style: mono(size: 12, color: Palette.mutedForeground).copyWith(shadows: _shadow),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            speed == null ? '—' : (speed * 3.6).toStringAsFixed(0),
+                            style: display(size: 44).copyWith(shadows: _shadow, height: 1),
+                          ),
+                          const SizedBox(width: 6),
+                          Text('km/h', style: mono(size: 12, color: Palette.mutedForeground)),
+                        ],
+                      ),
+                      Text(
+                        accuracy == null ? 'no fix' : 'GPS ±${accuracy.toStringAsFixed(1)} m',
+                        style: mono(size: 11, color: Palette.mutedForeground).copyWith(shadows: _shadow),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const Spacer(),
+              if (error != null) ...[
+                Text(
+                  error,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: Palette.critical, shadows: _shadow),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _OverlayStat(label: 'Video', value: '${recorder.videoSegments} rec · ${uploads.uploaded} up'),
+                  const SizedBox(width: 16),
+                  _OverlayStat(label: 'Waiting', value: '${uploads.pending}'),
+                  const SizedBox(width: 16),
+                  _OverlayStat(label: 'Signals', value: '${recorder.sent} sent'),
+                  const Spacer(),
+                  SizedBox(
+                    width: 200,
+                    child: recorder.recording
+                        ? Btn(
+                            label: 'Stop recording',
+                            leading: Icons.stop_rounded,
+                            variant: BtnVariant.destructive,
+                            size: BtnSize.lg,
+                            expand: true,
+                            onPressed: onStop,
+                          )
+                        : Btn(
+                            label: recorder.starting ? 'Starting…' : 'Start recording',
+                            leading: Icons.fiber_manual_record,
+                            size: BtnSize.lg,
+                            expand: true,
+                            busy: recorder.starting,
+                            onPressed: onStart,
+                          ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Center(child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Palette.mutedForeground)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OverlayStat extends StatelessWidget {
+  const _OverlayStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label, style: const TextStyle(fontSize: 11, color: Palette.mutedForeground)),
+      Text(value, style: mono(size: 13).copyWith(shadows: _FullScreenRecord._shadow)),
+    ],
   );
 }

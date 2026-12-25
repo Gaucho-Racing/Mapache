@@ -249,7 +249,14 @@ class Recorder extends Notifier<RecorderState> {
       });
     });
     try {
-      await camera.configure(width: settings.width, height: settings.height, fps: settings.fps, audio: settings.audio);
+      await camera.configure(
+        camera: settings.camera,
+        width: settings.width,
+        height: settings.height,
+        fps: settings.fps,
+        audio: settings.audio,
+        stabilize: settings.stabilize,
+      );
       await camera.start(dir);
     } on PlatformException catch (e) {
       await _cameraEvents?.cancel();
