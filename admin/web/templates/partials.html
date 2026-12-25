@@ -83,3 +83,97 @@
 {{define "meter"}}<div class="bar{{if ge .Percent 100.0}} bar-full{{else if ge .Percent 80.0}} bar-warn{{end}}" title="{{printf "%.0f" .Percent}}%">{{if .Used}}<span style="width: {{printf "%.1f" .Percent}}%"></span>{{end}}</div><span class="usage-text mono">{{num .Used}} of {{num .Limit}}</span>{{end}}
 
 {{define "usage"}}{{template "meter" .Usage.Usage}}{{if eq .Limit.Scope "key"}}<span class="limit-desc muted">{{if not .Usage.Busiest}}no keys{{else if .Usage.Used}}busiest: {{.Usage.Busiest.DeviceName}} → {{.Usage.Busiest.VehicleName}}{{else}}no key in use{{end}}{{if and (eq .Limit.Kind "concurrency") .Usage.Total}} · {{num .Usage.Total}} in progress in total{{end}}</span>{{end}}{{end}}
+
+{{define "vehicleLink"}}<a href="{{base}}/vehicles/{{.ID}}">{{or .Name .ID}}</a>{{end}}
+
+{{define "orgOptions"}}<select name="org">
+    <option value="">Any organization</option>
+    {{range .Orgs}}<option value="{{.ID}}"{{if eq .ID $.Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+  </select>{{end}}
+
+{{define "connectionsTable"}}
+{{if .Connections}}
+<div class="table-wrap">
+<table>
+  <thead><tr>{{if .ShowDevice}}<th>Device</th><th>Type</th>{{else}}<th>Vehicle</th>{{end}}<th>Key</th><th>Key status</th><th>Key last used</th><th>Kafka</th><th>Connected by</th><th>Connected</th></tr></thead>
+  <tbody>
+  {{range .Connections}}
+    <tr>
+      {{if $.ShowDevice}}<td><a href="{{base}}/entities/{{.DeviceID}}">{{.DeviceName}}</a>{{if .DeviceDisabled}} <span class="badge badge-revoked">disabled</span>{{end}}</td><td>{{.DeviceKind}}</td>
+      {{else}}<td><a href="{{base}}/vehicles/{{.VehicleID}}">{{.VehicleName}}</a> <span class="muted mono">{{.VehicleSlug}}</span></td>{{end}}
+      <td class="mono">{{.APIKeyID}}</td>
+      <td><span class="badge badge-{{.KeyStatus}}">{{.KeyStatus}}</span></td>
+      <td>{{with .KeyLastUsedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
+      <td>{{with .KafkaEnabledAt}}<span class="badge badge-active">on</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">off</span>{{end}}</td>
+      <td>{{with .CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">{{if .ShowDevice}}No devices connected.{{else}}Not connected to any vehicle.{{end}}</p>
+{{end}}
+{{end}}
+
+{{define "videoStatus"}}{{if .Recording}}<span class="badge badge-rotated">recording</span>{{else}}<span class="badge badge-active">finished</span>{{end}}{{if not .InitUploadedAt}} <span class="badge badge-expired">no init</span>{{end}}{{if .Pending}} <span class="badge badge-expired">{{.Pending}} pending</span>{{end}}{{end}}
+
+{{define "videosTable"}}
+{{if .Videos}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Video</th><th>Status</th>{{if .ShowOrg}}<th>Organization</th>{{end}}{{if .ShowVehicle}}<th>Vehicle</th>{{end}}{{if .ShowDevice}}<th>Device</th>{{end}}<th>Format</th><th>Started</th><th class="num">Length</th><th class="num">Segments</th><th class="num">Stored</th></tr></thead>
+  <tbody>
+  {{range .Videos}}
+    <tr>
+      <td><a class="mono" href="{{base}}/videos/{{.ID}}">{{.ID}}</a></td>
+      <td>{{template "videoStatus" .}}</td>
+      {{if $.ShowOrg}}<td><a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a></td>{{end}}
+      {{if $.ShowVehicle}}<td><a href="{{base}}/vehicles/{{.VehicleID}}">{{.VehicleName}}</a></td>{{end}}
+      {{if $.ShowDevice}}<td><a href="{{base}}/entities/{{.DeviceID}}">{{.DeviceName}}</a></td>{{end}}
+      <td class="mono">{{.Codec}} {{.Width}}×{{.Height}}</td>
+      <td title="{{ts .StartedAt}}">{{ago .StartedAt}}</td>
+      <td class="num mono">{{.Length}}</td>
+      <td class="num">{{.Uploaded}} / {{.Segments}}</td>
+      <td class="num">{{bytes .UploadedBytes}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No videos.</p>
+{{end}}
+{{end}}
+
+{{define "streamsTable"}}
+{{if .Ingest.Error}}
+<p class="empty">{{.Ingest.Error}}</p>
+{{else if .Ingest.Streams}}
+<div class="table-wrap">
+<table>
+  <thead><tr>{{if .ShowOrg}}<th>Organization</th>{{end}}{{if .ShowVehicle}}<th>Vehicle</th>{{end}}{{if .ShowDevice}}<th>Device</th>{{end}}<th>Transport</th><th class="num">Messages</th><th class="num">With problems</th><th class="num">Refused</th><th class="num">Signals stored</th><th class="num">Signals rejected</th><th class="num">Bytes</th><th>Last seen</th></tr></thead>
+  <tbody>
+  {{range .Ingest.Streams}}
+    <tr>
+      {{if $.ShowOrg}}<td><a href="{{base}}/orgs/{{.OrgID}}">{{or .OrgName .OrgID}}</a></td>{{end}}
+      {{if $.ShowVehicle}}<td><a href="{{base}}/vehicles/{{.VehicleID}}">{{or .VehicleName .VehicleID}}</a></td>{{end}}
+      {{if $.ShowDevice}}<td><a href="{{base}}/entities/{{.DeviceID}}">{{or .DeviceName .DeviceID}}</a></td>{{end}}
+      <td>{{.Transport}}</td>
+      <td class="num">{{num .Messages}}</td>
+      <td class="num">{{if .Flagged}}<span class="error">{{num .Flagged}}</span>{{else}}0{{end}}</td>
+      <td class="num">{{if .Refused}}<span class="error">{{num .Refused}}</span>{{else}}0{{end}}</td>
+      <td class="num">{{num .Accepted}}</td>
+      <td class="num">{{if .Rejected}}<span class="error">{{num .Rejected}}</span>{{else}}0{{end}}</td>
+      <td class="num">{{bytes .Bytes}}</td>
+      <td title="{{ts .LastAt}}">{{ago .LastAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No uploads in this range.</p>
+{{end}}
+{{end}}

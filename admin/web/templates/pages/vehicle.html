@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$v := .Vehicle}}
+<p class="crumbs"><a href="{{base}}/vehicles">Vehicles</a> /</p>
+<h1>{{$v.Name}}</h1>
+<dl class="props">
+  <dt>ID</dt><dd class="mono">{{$v.ID}}</dd>
+  <dt>Slug</dt><dd class="mono">{{$v.Slug}}</dd>
+  <dt>Organization</dt><dd><a href="{{base}}/orgs/{{$v.OrgID}}">{{$v.OrgName}}</a> <span class="muted mono">{{$v.OrgSlug}}</span></dd>
+  <dt>Description</dt><dd>{{with $v.Description}}{{.}}{{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Status</dt><dd>{{with $v.ArchivedAt}}<span class="badge badge-expired">archived</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{with $v.ArchivedBy}} by {{template "entityLink" .}}{{end}}{{else}}<span class="badge badge-active">active</span>{{end}}</dd>
+  <dt>Created by</dt><dd>{{with $v.CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">deleted entity</span>{{end}}</dd>
+  <dt>Created</dt><dd title="{{ts $v.CreatedAt}}">{{ago $v.CreatedAt}}</dd>
+  <dt>Updated</dt><dd title="{{ts $v.UpdatedAt}}">{{ago $v.UpdatedAt}}</dd>
+  {{with .Signals}}
+  <dt>Signals</dt><dd>{{num .Signals}} {{if eq .Signals 1}}reading{{else}}readings{{end}} of {{num .Names}} {{if eq .Names 1}}signal{{else}}signals{{end}}{{if .FirstAt}} <span class="muted">· <span title="{{ts .FirstAt}}">{{ago .FirstAt}}</span> to <span title="{{ts .LastAt}}">{{ago .LastAt}}</span></span>{{end}}</dd>
+  {{end}}
+</dl>
+
+<h2>Devices <span class="muted">{{len .Connections}}</span></h2>
+{{template "connectionsTable" (dict "Connections" .Connections "ShowDevice" true)}}
+
+<h2>Ingest, last 24 hours <a class="more" href="{{base}}/ingest?org={{$v.OrgID}}&vehicle={{$v.ID}}">All →</a></h2>
+{{template "streamsTable" (dict "Ingest" .Ingest "ShowDevice" true)}}
+
+<h2>Videos <span class="muted">{{$v.Videos}}</span> <a class="more" href="{{base}}/videos?vehicle={{$v.ID}}">All →</a></h2>
+{{template "videosTable" (dict "Videos" .Videos "ShowDevice" true)}}
+{{end}}

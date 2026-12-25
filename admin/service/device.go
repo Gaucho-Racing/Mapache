@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -15,6 +16,10 @@ type Device struct {
 	OrgSlug      string
 	Kind         string
 	Name         string
+	HardwareID   *string
+	Connections  int64
+	Kafka        int64
+	Videos       int64
 	CreatedBy    *string
 	CreatorEmail *string
 	DisabledAt   *time.Time
@@ -25,11 +30,14 @@ type Device struct {
 }
 
 const deviceSelect = `
-	SELECT d.entity_id, d.org_id, o.name AS org_name, o.slug AS org_slug, d.kind, d.name, d.created_by,
+	SELECT d.entity_id, d.org_id, o.name AS org_name, o.slug AS org_slug, d.kind, d.name, d.hardware_id, d.created_by,
 		c.email AS creator_email, e.disabled_at, d.created_at, d.updated_at,
 		coalesce((SELECT string_agg(v.name, ', ' ORDER BY v.name)
 			FROM core.device_vehicles dv JOIN core.vehicles v ON v.id = dv.vehicle_id
 			WHERE dv.device_id = d.entity_id), '') AS vehicles,
+		(SELECT count(*) FROM core.device_vehicles dv WHERE dv.device_id = d.entity_id) AS connections,
+		(SELECT count(*) FROM core.device_vehicles dv WHERE dv.device_id = d.entity_id AND dv.kafka_enabled_at IS NOT NULL) AS kafka,
+		(SELECT count(*) FROM media.videos mv WHERE mv.device_id = d.entity_id) AS videos,
 		(SELECT max(k.last_used_at) FROM auth.api_keys k WHERE k.entity_id = d.entity_id) AS last_used_at
 	FROM core.devices d
 	JOIN auth.entities e ON e.id = d.entity_id
@@ -56,6 +64,37 @@ func ListOrgDevices(ctx context.Context, orgID string) ([]Device, error) {
 		return nil, fmt.Errorf("list devices of %s: %w", orgID, err)
 	}
 	return rows, nil
+}
+
+var DeviceKinds = []string{"mobile", "tcm", "custom"}
+
+type DeviceFilter struct {
+	Query  string
+	Kind   string
+	OrgID  string
+	Status string
+}
+
+var DeviceStatuses = []string{"enabled", "disabled"}
+
+func ListDevices(ctx context.Context, f DeviceFilter, page int) ([]Device, bool, error) {
+	var rows []Device
+	err := database.DB.WithContext(ctx).Raw(deviceSelect+`
+		WHERE (@kind = '' OR d.kind = @kind)
+			AND (@org = '' OR d.org_id = @org)
+			AND (@status = '' OR (@status = 'disabled') = (e.disabled_at IS NOT NULL))
+			AND (@q = '' OR d.entity_id ILIKE '%' || @q || '%' OR d.name ILIKE '%' || @q || '%'
+				OR d.hardware_id ILIKE '%' || @q || '%' OR o.name ILIKE '%' || @q || '%')
+		ORDER BY d.created_at DESC
+		LIMIT @limit OFFSET @offset`,
+		sql.Named("q", f.Query), sql.Named("kind", f.Kind), sql.Named("org", f.OrgID), sql.Named("status", f.Status),
+		sql.Named("limit", PageSize+1), sql.Named("offset", offset(page))).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, false, fmt.Errorf("list devices: %w", err)
+	}
+	rows, more := trimPage(rows)
+	return rows, more, nil
 }
 
 type APIKey struct {

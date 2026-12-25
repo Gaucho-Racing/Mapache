@@ -31,6 +31,10 @@ var nav = []navItem{
 	{"overview", "Overview", "/"},
 	{"entities", "Entities", "/entities"},
 	{"orgs", "Organizations", "/orgs"},
+	{"vehicles", "Vehicles", "/vehicles"},
+	{"devices", "Devices", "/devices"},
+	{"videos", "Videos", "/videos"},
+	{"ingest", "Ingest", "/ingest"},
 	{"sessions", "Sessions", "/sessions"},
 	{"events", "Events", "/events"},
 	{"rate-limits", "Rate limits", "/rate-limits"},
@@ -312,6 +316,10 @@ func idLink(s string) string {
 		return link("/sessions/" + s)
 	case strings.HasPrefix(s, "org_"):
 		return link("/orgs/" + s)
+	case strings.HasPrefix(s, "veh_"):
+		return link("/vehicles/" + s)
+	case strings.HasPrefix(s, "vid_"):
+		return link("/videos/" + s)
 	}
 	return ""
 }

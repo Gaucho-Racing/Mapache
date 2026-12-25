@@ -457,3 +457,48 @@ func TestAdminRejectsCrossOriginWrites(t *testing.T) {
 	}
 	loginAs(t, e.Email, testPassword)
 }
+
+func TestAdminTelemetryPages(t *testing.T) {
+	o, v, d, c, owner := connectedDevice(t)
+	result := uploadOK(t, c.APIKey, []sig{
+		{Name: "inverter.motor_temp", TS: sessionStart.UnixMicro(), Value: 61.5},
+		{Name: "Not A Name", TS: sessionStart.UnixMicro() + 1, Value: 1},
+	})
+	waitForStream(t, o, owner, "http", func(s streamActivity) bool { return s.Messages == 1 })
+	waitForProblems(t, o, owner, url.Values{"vehicle_id": {v.ID}}, 1)
+
+	vid := createVideo(t, c.APIKey)
+	uploadInit(t, c.APIKey, vid, []byte("ftyp-init"))
+	uploadSegment(t, c.APIKey, vid, 0, []byte("segment-zero"))
+	uploadSegment(t, c.APIKey, vid, 2, []byte("segment-two"))
+	requestSegment(t, c.APIKey, vid, 3, 10).expect(t, http.StatusOK)
+
+	pages := []struct {
+		path string
+		want []string
+	}{
+		{"/admin/", []string{"Vehicles", "Videos", "Signals stored (24h)"}},
+		{"/admin/vehicles?org=" + o.ID, []string{v.ID, "GR26", o.Name}},
+		{"/admin/vehicles/" + v.ID, []string{"gr26", d.ID, c.Connection.Key.ID, vid.ID, "http", "1 reading of 1 signal"}},
+		{"/admin/devices?org=" + o.ID, []string{d.ID, "Logger", "custom", "GR26"}},
+		{"/admin/entities/" + d.ID, []string{v.ID, vid.ID, "http"}},
+		{"/admin/videos?vehicle=" + v.ID, []string{vid.ID, "recording", "1 pending", "2 / 3"}},
+		{"/admin/videos?status=finished&vehicle=" + v.ID, []string{"No videos."}},
+		{"/admin/videos/" + vid.ID, []string{"hevc 1280×720", "still recording", "2 of 3 uploaded", "pending"}},
+		{"/admin/ingest?org=" + o.ID, []string{"GR26", "Logger", "invalid_signals", result.UploadID}},
+		{"/admin/ingest?org=" + o.ID + "&kind=rate_limited", []string{"No problems of this kind."}},
+		{"/admin/orgs/" + o.ID, []string{"/admin/vehicles/" + v.ID}},
+	}
+	for _, p := range pages {
+		t.Run(p.path, func(t *testing.T) {
+			body := string(call(t, http.MethodGet, p.path, nil, "").expect(t, http.StatusOK).Body)
+			for _, want := range p.want {
+				if !strings.Contains(body, want) {
+					t.Errorf("page does not mention %q", want)
+				}
+			}
+		})
+	}
+	call(t, http.MethodGet, "/admin/vehicles/veh_missing", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/admin/videos/vid_missing", nil, "").expect(t, http.StatusNotFound)
+}
