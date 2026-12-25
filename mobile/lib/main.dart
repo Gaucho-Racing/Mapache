@@ -7,6 +7,7 @@ import 'data/session.dart';
 import 'providers.dart';
 import 'telemetry/outbox.dart';
 import 'ui/app.dart';
+import 'video/video_store.dart';
 import 'config.dart';
 
 Future<void> main() async {
@@ -16,6 +17,8 @@ Future<void> main() async {
   final session = SessionManager(gateway: Gateway(config.apiBaseUrl), store: store);
   await session.load();
   final outbox = await Outbox.open();
+  final videos = await VideoStore.open();
+  await videos.sweep();
   runApp(
     ProviderScope(
       overrides: [
@@ -23,6 +26,7 @@ Future<void> main() async {
         storeProvider.overrideWithValue(store),
         sessionProvider.overrideWithValue(session),
         outboxProvider.overrideWithValue(outbox),
+        videoStoreProvider.overrideWithValue(videos),
       ],
       child: const MapacheApp(),
     ),

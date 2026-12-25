@@ -1,13 +1,21 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../providers.dart';
+import '../video/camera.dart';
+import '../video/video_settings.dart';
+import '../video/video_store.dart';
+import '../video/video_uploads.dart';
 import 'backlog.dart';
 import 'mqtt_uploader.dart';
+import 'outbox.dart';
 import 'signal.dart';
 import 'upload_queue.dart';
 
@@ -25,6 +33,9 @@ class RecorderState {
     this.reports = const [],
     this.error,
     this.needsSettings = false,
+    this.video = false,
+    this.videoSegments = 0,
+    this.videoError,
   });
 
   final bool recording;
@@ -39,6 +50,11 @@ class RecorderState {
   final List<IngestReport> reports;
   final String? error;
   final bool needsSettings;
+
+  /// Whether this recording includes video, and how many segments it wrote.
+  final bool video;
+  final int videoSegments;
+  final String? videoError;
 }
 
 class CannotRecord implements Exception {
@@ -58,6 +74,11 @@ class Recorder extends Notifier<RecorderState> {
   StreamSubscription<Position>? _gps;
   Map<String, Signal> _latest = const {};
   List<IngestReport> _reports = const [];
+  StreamSubscription<CameraEvent>? _cameraEvents;
+  Future<void> _videoOps = Future.value();
+  String? _videoId;
+  int _videoSegments = 0;
+  String? _videoError;
 
   @override
   RecorderState build() {
@@ -77,6 +98,11 @@ class Recorder extends Notifier<RecorderState> {
         throw CannotRecord('This phone has no upload key for that vehicle. Replace its key below.');
       }
       await _ensureLocation();
+      final video = await _videoSettings();
+      if (video != null) {
+        await _ensureCamera(microphone: video.audio);
+        await _startVideo((deviceId: deviceId, vehicleId: vehicleId), video);
+      }
 
       await ref.read(backlogProvider.notifier).pause();
       final queue = UploadQueue(outbox: ref.read(outboxProvider), scope: (deviceId: deviceId, vehicleId: vehicleId))
@@ -112,6 +138,7 @@ class Recorder extends Notifier<RecorderState> {
       uploader.start();
       state = _snapshot(recording: true);
     } on CannotRecord catch (e) {
+      await _teardown();
       state = RecorderState(error: e.message, needsSettings: e.needsSettings);
     } on Exception catch (e) {
       await _teardown();
@@ -124,6 +151,7 @@ class Recorder extends Notifier<RecorderState> {
     if (!state.recording) return;
     await _gps?.cancel();
     _gps = null;
+    await _stopVideo();
     await _uploader?.stop();
     await _queue?.close();
     final last = _snapshot(recording: false);
@@ -135,6 +163,7 @@ class Recorder extends Notifier<RecorderState> {
   Future<void> _teardown() async {
     await _gps?.cancel();
     _gps = null;
+    await _stopVideo();
     _uploader = null;
     _queue = null;
     await WakelockPlus.disable();
@@ -159,7 +188,126 @@ class Recorder extends Notifier<RecorderState> {
       dropped: queue?.dropped ?? state.dropped,
       reports: _reports,
       error: error ?? state.error,
+      video: state.video,
+      videoSegments: _videoSegments,
+      videoError: _videoError,
     );
+  }
+
+  Future<VideoSettings?> _videoSettings() async {
+    if (!VideoCamera.supported) return null;
+    final settings = await ref.read(videoSettingsProvider.future);
+    return settings.enabled ? settings : null;
+  }
+
+  Future<void> _ensureCamera({required bool microphone}) async {
+    final camera = ref.read(cameraProvider);
+    final caps = await camera.capabilities();
+    await _ensureAccess(caps.access, () => camera.requestAccess(), 'Camera', 'turn video off');
+    if (microphone) {
+      await _ensureAccess(caps.microphone, () => camera.requestAccess(microphone: true), 'Microphone', 'turn audio off');
+    }
+  }
+
+  Future<void> _ensureAccess(CameraAccess access, Future<bool> Function() request, String what, String instead) async {
+    if (access == CameraAccess.notDetermined) {
+      access = await request() ? CameraAccess.authorized : CameraAccess.denied;
+    }
+    switch (access) {
+      case CameraAccess.authorized:
+        return;
+      case CameraAccess.restricted:
+        throw CannotRecord('$what access is restricted on this phone. Change it or $instead to record.');
+      case CameraAccess.denied || CameraAccess.notDetermined:
+        throw CannotRecord('$what access is off for Mapache. Allow it in Settings or $instead to record.', needsSettings: true);
+    }
+  }
+
+  /// Starts the camera writing segments into a new video's directory. Events
+  /// are saved one at a time, in order, so the video row exists before its
+  /// init and segments arrive.
+  Future<void> _startVideo(Scope scope, VideoSettings settings) async {
+    final camera = ref.read(cameraProvider);
+    final store = ref.read(videoStoreProvider);
+    final videoId = const Uuid().v4();
+    final dir = p.join(store.root.path, videoId);
+    _videoOps = Future.value();
+    _videoSegments = 0;
+    _videoError = null;
+    _cameraEvents = camera.events.listen((event) {
+      _videoOps = _videoOps.then((_) => _onCameraEvent(store, scope, videoId, dir, event)).catchError((Object e) {
+        _videoError = 'Could not save video: $e';
+        _publish();
+      });
+    });
+    try {
+      await camera.configure(width: settings.width, height: settings.height, fps: settings.fps, audio: settings.audio);
+      await camera.start(dir);
+    } on PlatformException catch (e) {
+      await _cameraEvents?.cancel();
+      _cameraEvents = null;
+      throw CannotRecord('Could not start video: ${e.message ?? e.code}');
+    }
+    _videoId = videoId;
+    state = RecorderState(starting: true, vehicleId: state.vehicleId, video: true);
+  }
+
+  Future<void> _onCameraEvent(VideoStore store, Scope scope, String videoId, String dir, CameraEvent event) async {
+    switch (event) {
+      case CameraStarted():
+        await store.addVideo(
+          localId: videoId,
+          scope: scope,
+          dir: dir,
+          codec: event.codec,
+          width: event.width,
+          height: event.height,
+          startedAtUs: event.startedAtUs,
+        );
+        ref.read(videoUploadsProvider.notifier).changed();
+      case InitWritten():
+        await store.setInit(videoId, path: event.path, sizeBytes: event.sizeBytes);
+        ref.read(videoUploadsProvider.notifier).kick();
+      case SegmentWritten():
+        await store.addSegment(
+          videoId,
+          LocalSegment(
+            seq: event.seq,
+            path: event.path,
+            sizeBytes: event.sizeBytes,
+            startedAtUs: event.startedAtUs,
+            durationUs: event.durationUs,
+          ),
+        );
+        _videoSegments++;
+        _publish();
+        ref.read(videoUploadsProvider.notifier)
+          ..changed()
+          ..kick();
+      case CameraFailed():
+        _videoError = event.message;
+        _publish();
+    }
+  }
+
+  Future<void> _stopVideo() async {
+    final events = _cameraEvents;
+    if (events == null) return;
+    _cameraEvents = null;
+    int? endedAtUs;
+    try {
+      endedAtUs = await ref.read(cameraProvider).stop();
+    } on PlatformException catch (e) {
+      _videoError = 'Video did not stop cleanly: ${e.message ?? e.code}';
+    }
+    await events.cancel();
+    await _videoOps;
+    final videoId = _videoId;
+    _videoId = null;
+    if (videoId != null) {
+      await ref.read(videoStoreProvider).end(videoId, endedAtUs ?? DateTime.now().microsecondsSinceEpoch);
+    }
+    ref.read(videoUploadsProvider.notifier).kick();
   }
 
   Future<void> _ensureLocation() async {

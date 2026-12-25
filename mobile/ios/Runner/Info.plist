@@ -8,10 +8,14 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Mapache records video from the camera while you record telemetry for a vehicle.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Mapache records your GPS position and speed while you record telemetry for a vehicle.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Mapache records your GPS position and speed while you record telemetry for a vehicle.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mapache records sound with video when you turn audio on for a recording.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Mapache connects to a development server on your local network.</string>
 	<key>NSAppTransportSecurity</key>

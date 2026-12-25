@@ -8,6 +8,7 @@ import '../data/phone_identity.dart';
 import '../providers.dart';
 import '../telemetry/backlog.dart';
 import '../telemetry/recorder.dart';
+import '../video/video_uploads.dart';
 import 'kit.dart';
 import 'theme.dart';
 
@@ -192,6 +193,7 @@ class _VehicleLinksPanelState extends ConsumerState<VehicleLinksPanel> {
     final connected = await ref.read(apiProvider).replaceKey(widget.org.id, v.id, widget.device.id);
     await ref.read(keyStoreProvider).save(widget.device.id, v.id, connected.apiKey);
     ref.read(backlogProvider.notifier).resume();
+    ref.read(videoUploadsProvider.notifier).kick();
   });
 
   Future<void> _unlink(Vehicle v) async {
