@@ -309,12 +309,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         return done(error.localizedDescription)
       }
       if let connection = output.connection(with: .video) { Self.rotate(connection, to: orientation) }
-      let clock: CMClock
-      if #available(iOS 15.4, *) {
-        clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
-      } else {
-        clock = CMClockGetHostTimeClock()
-      }
+      let clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
       let wallUS = Int64(Date().timeIntervalSince1970 * 1_000_000)
       let clockUS = Int64(CMTimeGetSeconds(CMClockGetTime(clock)) * 1_000_000)
       locked {
@@ -534,22 +529,13 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
   }
 
   static func rotate(_ connection: AVCaptureConnection, to orientation: UIInterfaceOrientation) {
-    if #available(iOS 17.0, *) {
-      let angle: CGFloat = switch orientation {
-      case .landscapeRight: 0
-      case .landscapeLeft: 180
-      case .portraitUpsideDown: 270
-      default: 90
-      }
-      if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
-    } else if connection.isVideoOrientationSupported {
-      connection.videoOrientation = switch orientation {
-      case .landscapeRight: .landscapeRight
-      case .landscapeLeft: .landscapeLeft
-      case .portraitUpsideDown: .portraitUpsideDown
-      default: .portrait
-      }
+    let angle: CGFloat = switch orientation {
+    case .landscapeRight: 0
+    case .landscapeLeft: 180
+    case .portraitUpsideDown: 270
+    default: 90
     }
+    if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
   }
 }
 
