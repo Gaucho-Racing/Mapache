@@ -25,8 +25,15 @@ abstract final class Palette {
 abstract final class Layout {
   static const page = 640.0;
   static const widePage = 1040.0;
-  static const columns = 600.0;
+  static const columns = 720.0;
   static const tabBar = 440.0;
+}
+
+/// The width left for content once the safe area on either side, such as the
+/// iPhone Duo's side strip, is taken out.
+double contentWidth(BuildContext context) {
+  final padding = MediaQuery.viewPaddingOf(context);
+  return MediaQuery.sizeOf(context).width - padding.left - padding.right;
 }
 
 abstract final class Radii {
