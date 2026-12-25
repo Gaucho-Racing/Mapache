@@ -18,9 +18,27 @@ export type PrefetchOptions = {
   parallel: number
 }
 
+export type Download = {
+  key: string
+  // The segment's number as the phone uploaded it, or null for the init segment.
+  seq: number | null
+  // Where the segment sits in the video, when the playlist names it.
+  span: TimeRange | null
+  received: number
+  total: number | null
+  state: 'downloading' | 'done' | 'failed'
+  startedAt: number
+  // Milliseconds from the request to the response headers.
+  firstByteMs: number | null
+  // Bytes per second since the first byte.
+  speed: number | null
+}
+
 export type PrefetchStatus = {
   ranges: TimeRange[]
   bytes: number
+  // In-flight downloads first, then the most recent finished ones.
+  downloads: Download[]
 }
 
 class HttpError extends Error {
@@ -38,9 +56,55 @@ type Entry = {
   bytes: number
   done: boolean
   waiters: number
+  progress: Download
 }
 
 const retryAfterMs = 5000
+
+const seqOf = (key: string) => {
+  const match = /\/segments\/(\d+)\.[^/]+$/.exec(key)
+  return match ? Number(match[1]) : null
+}
+const recentDownloads = 6
+const progressIntervalMs = 100
+
+function speedOf(d: Download, now: number): number | null {
+  if (d.firstByteMs == null) return null
+  const seconds = (now - d.startedAt - d.firstByteMs) / 1000
+  return seconds > 0 ? d.received / seconds : null
+}
+
+// Reads the body as it arrives so progress can be reported, into one buffer
+// when the size is known up front.
+async function readBody(response: Response, onChunk: (received: number) => void): Promise<ArrayBuffer> {
+  const total = Number(response.headers.get('Content-Length')) || 0
+  if (!response.body) return response.arrayBuffer()
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  const whole = total > 0 ? new Uint8Array(total) : null
+  let received = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (whole && received + value.byteLength <= total) whole.set(value, received)
+    else chunks.push(value)
+    received += value.byteLength
+    onChunk(received)
+  }
+  if (whole && chunks.length === 0 && received === total) return whole.buffer
+  const out = new Uint8Array(received)
+  let offset = 0
+  if (whole) {
+    const head = Math.min(received, total)
+    out.set(whole.subarray(0, head))
+    offset = head
+  }
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out.buffer
+}
 
 // Segments are presigned, so their query strings change every time the
 // playlist is reloaded; the path alone names the segment.
@@ -59,6 +123,8 @@ export class SegmentPrefetcher {
   private buffered: TimeRange[] = []
   private position = 0
   private destroyed = false
+  private finished: Download[] = []
+  private progressTimer: number | undefined
 
   private readonly options: PrefetchOptions
   private readonly onChange: (status: PrefetchStatus) => void
@@ -119,17 +185,47 @@ export class SegmentPrefetcher {
 
   destroy() {
     this.destroyed = true
+    window.clearTimeout(this.progressTimer)
     for (const entry of this.entries.values()) entry.controller.abort()
     this.entries.clear()
   }
 
   private start(key: string, url: string): Entry {
     const controller = new AbortController()
-    const entry: Entry = { controller, bytes: 0, done: false, waiters: 0, promise: Promise.resolve(new ArrayBuffer(0)) }
+    const fragment = this.fragments.find((f) => keyOf(f.url) === key)
+    const progress: Download = {
+      key,
+      seq: seqOf(key),
+      span: fragment ? [fragment.start, fragment.start + fragment.duration] : null,
+      received: 0,
+      total: null,
+      state: 'downloading',
+      startedAt: performance.now(),
+      firstByteMs: null,
+      speed: null,
+    }
+    const entry: Entry = {
+      controller,
+      bytes: 0,
+      done: false,
+      waiters: 0,
+      progress,
+      promise: Promise.resolve(new ArrayBuffer(0)),
+    }
     entry.promise = fetch(url, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new HttpError(response.status)
-        const data = await response.arrayBuffer()
+        progress.firstByteMs = performance.now() - progress.startedAt
+        progress.total = Number(response.headers.get('Content-Length')) || null
+        this.notify()
+        const data = await readBody(response, (received) => {
+          progress.received = received
+          this.notifySoon()
+        })
+        progress.received = data.byteLength
+        progress.speed = speedOf(progress, performance.now())
+        progress.state = 'done'
+        this.finish(progress)
         entry.bytes = data.byteLength
         entry.done = true
         this.failed.delete(key)
@@ -139,7 +235,12 @@ export class SegmentPrefetcher {
       })
       .catch((error: unknown) => {
         if (this.entries.get(key) === entry) this.entries.delete(key)
-        if (!controller.signal.aborted) this.failed.set(key, Date.now())
+        if (!controller.signal.aborted) {
+          this.failed.set(key, Date.now())
+          progress.state = 'failed'
+          this.finish(progress)
+        }
+        this.notify()
         this.schedule()
         throw error
       })
@@ -184,6 +285,19 @@ export class SegmentPrefetcher {
     if (changed) this.notify()
   }
 
+  private finish(download: Download) {
+    this.finished = [download, ...this.finished.filter((d) => d.key !== download.key)].slice(0, recentDownloads)
+  }
+
+  // Progress arrives per network chunk, so it is reported a few times a second.
+  private notifySoon() {
+    if (this.progressTimer !== undefined) return
+    this.progressTimer = window.setTimeout(() => {
+      this.progressTimer = undefined
+      if (!this.destroyed) this.notify()
+    }, progressIntervalMs)
+  }
+
   private notify() {
     const ranges: TimeRange[] = []
     let bytes = 0
@@ -196,7 +310,14 @@ export class SegmentPrefetcher {
       if (last && Math.abs(last[1] - fragment.start) < 0.05) last[1] = end
       else ranges.push([fragment.start, end])
     }
-    this.onChange({ ranges, bytes })
+    const now = performance.now()
+    const downloads = [
+      ...[...this.entries.values()]
+        .filter((e) => !e.done)
+        .map((e) => ({ ...e.progress, speed: speedOf(e.progress, now) })),
+      ...this.finished,
+    ]
+    this.onChange({ ranges, bytes, downloads })
   }
 }
 
