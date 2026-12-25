@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import Hls, { type Fragment } from 'hls.js'
+import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
+import { ControlButton, Scrubber, type TimeRange } from '@/components/video/player-controls'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -122,10 +124,34 @@ function wallToVideo(fragments: Fragment[], ms: number): number | null {
   return last.start + last.duration
 }
 
+// Video times where footage is missing just before: the program date time
+// jumps past where the previous segment ended.
+function gapsIn(fragments: Fragment[]): number[] {
+  const gaps: number[] = []
+  for (let i = 1; i < fragments.length; i++) {
+    const prev = fragments[i - 1]
+    const pdt = fragments[i].programDateTime
+    if (prev.programDateTime != null && pdt != null && pdt - (prev.programDateTime + prev.duration * 1000) > 500) {
+      gaps.push(fragments[i].start)
+    }
+  }
+  return gaps
+}
+
+function bufferedRanges(media: HTMLVideoElement): TimeRange[] {
+  return Array.from({ length: media.buffered.length }, (_, i) => [media.buffered.start(i), media.buffered.end(i)])
+}
+
 function Player({ orgId, video }: { orgId: string; video: Video }) {
   const media = useRef<HTMLVideoElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const [fragments, setFragments] = useState<Fragment[]>([])
   const [time, setTime] = useState(0)
+  const [mediaDuration, setMediaDuration] = useState(0)
+  const [buffered, setBuffered] = useState<TimeRange[]>([])
+  const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const supported = Hls.isSupported()
 
@@ -151,8 +177,46 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
     return () => hls.destroy()
   }, [orgId, video.id, supported])
 
+  // timeupdate only fires a few times a second, so read the clock every frame while playing.
+  useEffect(() => {
+    if (!playing) return
+    let id = 0
+    const tick = () => {
+      if (media.current) setTime(media.current.currentTime)
+      id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [playing])
+
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === frame.current)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+
   const seek = (t: number) => {
-    if (media.current) media.current.currentTime = Math.max(0, t)
+    if (!media.current) return
+    media.current.currentTime = Math.max(0, t)
+    setTime(media.current.currentTime)
+  }
+  const togglePlay = () => {
+    const el = media.current
+    if (!el) return
+    if (el.paused) void el.play()
+    else el.pause()
+  }
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void frame.current?.requestFullscreen()
+  }
+  const last = fragments.at(-1)
+  // A playlist still being recorded reports an infinite duration.
+  const duration =
+    Number.isFinite(mediaDuration) && mediaDuration > 0 ? mediaDuration : last ? last.start + last.duration : 0
+  const label = (t: number) => {
+    const real = videoToWall(fragments, t)
+    return { video: formatClock(t), real: real == null ? null : formatTime(real) }
   }
   const wall = videoToWall(fragments, time)
   const startMs = Date.parse(video.started_at)
@@ -164,14 +228,59 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
         channel={`${video.width}×${video.height} · ${video.codec}`}
         meta={video.recording ? 'recording' : `${video.segments_uploaded} segments`}
       >
-        <video
-          ref={media}
-          controls
-          playsInline
-          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-          onSeeked={(e) => setTime(e.currentTarget.currentTime)}
-          className="aspect-video w-full rounded-lg bg-black"
-        />
+        <div
+          ref={frame}
+          className={cn('flex flex-col overflow-hidden bg-black', fullscreen ? 'h-full w-full' : 'rounded-lg')}
+        >
+          <video
+            ref={media}
+            playsInline
+            onClick={togglePlay}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+            onDurationChange={(e) => setMediaDuration(e.currentTarget.duration)}
+            onProgress={(e) => setBuffered(bufferedRanges(e.currentTarget))}
+            onTimeUpdate={(e) => {
+              setTime(e.currentTarget.currentTime)
+              setBuffered(bufferedRanges(e.currentTarget))
+            }}
+            onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+            className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
+          />
+          <div className="px-3 pb-2 text-white">
+            <Scrubber
+              duration={duration}
+              time={time}
+              buffered={buffered}
+              gaps={gapsIn(fragments)}
+              label={label}
+              onSeek={seek}
+            />
+            <div className="flex items-center gap-1">
+              <ControlButton label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+                {playing ? <Pause /> : <Play />}
+              </ControlButton>
+              <ControlButton
+                label={muted ? 'Unmute' : 'Mute'}
+                onClick={() => {
+                  if (media.current) media.current.muted = !media.current.muted
+                }}
+              >
+                {muted ? <VolumeX /> : <Volume2 />}
+              </ControlButton>
+              <span className="ml-2 font-mono text-xs tabular-nums">
+                {formatClock(time)} <span className="text-white/50">/ {formatClock(duration)}</span>
+              </span>
+              <span className="ml-auto font-mono text-xs text-white/70 tabular-nums">
+                {wall == null ? '' : `${formatDay(wall)} ${formatTime(wall)}`}
+              </span>
+              <ControlButton label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={toggleFullscreen}>
+                {fullscreen ? <Minimize /> : <Maximize />}
+              </ControlButton>
+            </div>
+          </div>
+        </div>
         {!supported && (
           <p className="mt-3 text-sm text-destructive">
             This browser cannot play these videos. Try a recent Chrome, Firefox, Edge or Safari.
