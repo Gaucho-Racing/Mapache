@@ -1,0 +1,36 @@
+{{define "content"}}
+<h1>Vehicles</h1>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Search by ID, slug, name or organization" autofocus>
+  {{template "orgOptions" (dict "Orgs" .Orgs "Selected" .Filter.OrgID)}}
+  <select name="status">
+    <option value="">Any status</option>
+    {{range .Statuses}}<option value="{{.}}"{{if eq . $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <button type="submit">Search</button>
+  {{if or .Filter.Query .Filter.OrgID .Filter.Status}}<a href="{{base}}/vehicles">Clear</a>{{end}}
+</form>
+{{if .Vehicles}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Name</th><th>Slug</th><th>Organization</th><th>Status</th><th class="num">Devices</th><th class="num">Videos</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Vehicles}}
+    <tr>
+      <td><a href="{{base}}/vehicles/{{.ID}}">{{.Name}}</a> <span class="muted mono">{{.ID}}</span></td>
+      <td class="mono">{{.Slug}}</td>
+      <td><a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a></td>
+      <td>{{if .ArchivedAt}}<span class="badge badge-expired">archived</span>{{else}}<span class="badge badge-active">active</span>{{end}}</td>
+      <td class="num">{{.Devices}}</td>
+      <td class="num">{{.Videos}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">No vehicles{{if or .Filter.Query .Filter.OrgID .Filter.Status}} match these filters{{end}}.</p>
+{{end}}
+{{end}}

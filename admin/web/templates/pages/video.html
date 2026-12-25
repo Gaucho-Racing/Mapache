@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$v := .Video}}
+<p class="crumbs"><a href="{{base}}/videos">Videos</a> /</p>
+<h1 class="mono">{{$v.ID}}</h1>
+<dl class="props">
+  <dt>Status</dt><dd>{{template "videoStatus" $v}}</dd>
+  <dt>Organization</dt><dd><a href="{{base}}/orgs/{{$v.OrgID}}">{{$v.OrgName}}</a></dd>
+  <dt>Vehicle</dt><dd><a href="{{base}}/vehicles/{{$v.VehicleID}}">{{$v.VehicleName}}</a> <span class="muted mono">{{$v.VehicleSlug}}</span></dd>
+  <dt>Device</dt><dd><a href="{{base}}/entities/{{$v.DeviceID}}">{{$v.DeviceName}}</a></dd>
+  <dt>Format</dt><dd class="mono">{{$v.Codec}} {{$v.Width}}×{{$v.Height}}</dd>
+  <dt>Started</dt><dd>{{ts $v.StartedAt}} <span class="muted">· device clock</span></dd>
+  <dt>Ended</dt><dd>{{with $v.EndedAt}}{{ts .}}{{else}}<span class="muted">still recording</span>{{end}}</dd>
+  <dt>Length</dt><dd class="mono">{{$v.Length}}</dd>
+  <dt>Init segment</dt><dd>{{with $v.InitUploadedAt}}uploaded <span title="{{ts .}}">{{ago .}}</span>{{with $v.InitSize}} <span class="muted">· {{bytes .}}</span>{{end}}{{else}}<span class="muted">not uploaded</span>{{end}}</dd>
+  <dt>Segments</dt><dd>{{$v.Uploaded}} of {{$v.Segments}} uploaded <span class="muted">· {{bytes $v.UploadedBytes}}</span></dd>
+  <dt>Created</dt><dd title="{{ts $v.CreatedAt}}">{{ago $v.CreatedAt}}</dd>
+  <dt>Updated</dt><dd title="{{ts $v.UpdatedAt}}">{{ago $v.UpdatedAt}}</dd>
+</dl>
+
+<h2>Segments <span class="muted">{{len .Segments}}</span></h2>
+{{if .Segments}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">Seq</th><th>Status</th><th>Starts</th><th class="num">Duration</th><th class="num">Gap before</th><th class="num">Size</th><th>Uploaded</th><th>Requested</th></tr></thead>
+  <tbody>
+  {{range .Segments}}
+    <tr>
+      <td class="num mono">{{.Seq}}</td>
+      <td>{{if .UploadedAt}}<span class="badge badge-active">uploaded</span>{{else}}<span class="badge badge-expired">pending</span>{{end}}</td>
+      <td class="mono">{{ts .StartedAt}}</td>
+      <td class="num mono">{{.Duration}}</td>
+      <td class="num mono">{{if .GapBefore}}<span class="error">{{.GapBefore}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num">{{bytes .SizeBytes}}</td>
+      <td>{{with .UploadedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No segments yet.</p>
+{{end}}
+{{end}}

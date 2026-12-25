@@ -15,6 +15,7 @@ type Entity struct {
 	ID                string
 	Type              string
 	Email             string
+	EmailVerifiedAt   *time.Time
 	DisabledAt        *time.Time
 	CreatedAt         time.Time
 	PasswordUpdatedAt *time.Time
@@ -38,7 +39,7 @@ type EntityFilter struct {
 }
 
 const entitySelect = `
-	SELECT e.id, e.type, e.email, e.disabled_at, e.created_at,
+	SELECT e.id, e.type, e.email, e.email_verified_at, e.disabled_at, e.created_at,
 		p.updated_at AS password_updated_at,
 		u.first_name, u.last_name, u.avatar_url, u.updated_at AS profile_updated_at,
 		d.name AS device_name, d.kind AS device_kind,

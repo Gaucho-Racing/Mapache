@@ -27,7 +27,10 @@ func Overview(c *gin.Context) {
 	if len(events) > 20 {
 		events = events[:20]
 	}
-	render(c, http.StatusOK, "overview", gin.H{"Title": "Overview", "Nav": "overview", "Overview": overview, "Events": events})
+	render(c, http.StatusOK, "overview", gin.H{
+		"Title": "Overview", "Nav": "overview", "Overview": overview, "Events": events,
+		"Ingest": loadIngest(ctx, service.IngestFilter{Range: "24h"}),
+	})
 }
 
 func Entities(c *gin.Context) {
@@ -77,10 +80,22 @@ func Entity(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	render(c, http.StatusOK, "entity", gin.H{
+	data := gin.H{
 		"Title": entity.ID, "Nav": "entities", "Entity": entity, "Sessions": sessions, "Events": events, "Orgs": orgs,
 		"Device": device, "Keys": keys,
-	})
+	}
+	if device != nil {
+		if data["Connections"], err = service.ListDeviceConnections(ctx, entityID); err != nil {
+			renderError(c, err)
+			return
+		}
+		if data["Videos"], _, err = service.ListVideos(ctx, service.VideoFilter{DeviceID: entityID}, 1); err != nil {
+			renderError(c, err)
+			return
+		}
+		data["Ingest"] = loadIngest(ctx, service.IngestFilter{OrgID: device.OrgID, DeviceID: entityID, Range: "24h"})
+	}
+	render(c, http.StatusOK, "entity", data)
 }
 
 func Orgs(c *gin.Context) {

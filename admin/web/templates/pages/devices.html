@@ -1,0 +1,43 @@
+{{define "content"}}
+<h1>Devices</h1>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Search by ID, name, hardware ID or organization" autofocus>
+  {{template "orgOptions" (dict "Orgs" .Orgs "Selected" .Filter.OrgID)}}
+  <select name="kind">
+    <option value="">Any type</option>
+    {{range .Kinds}}<option value="{{.}}"{{if eq . $.Filter.Kind}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="status">
+    <option value="">Any status</option>
+    {{range .Statuses}}<option value="{{.}}"{{if eq . $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <button type="submit">Search</button>
+  {{if or .Filter.Query .Filter.OrgID .Filter.Kind .Filter.Status}}<a href="{{base}}/devices">Clear</a>{{end}}
+</form>
+{{if .Devices}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Name</th><th>Type</th><th>Organization</th><th>Status</th><th>Hardware ID</th><th>Vehicles</th><th class="num">Kafka</th><th class="num">Videos</th><th>Key last used</th><th>Added</th></tr></thead>
+  <tbody>
+  {{range .Devices}}
+    <tr>
+      <td><a href="{{base}}/entities/{{.EntityID}}">{{.Name}}</a> <span class="muted mono">{{.EntityID}}</span></td>
+      <td>{{.Kind}}</td>
+      <td><a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a></td>
+      <td>{{if .DisabledAt}}<span class="badge badge-revoked">disabled</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</td>
+      <td class="mono truncate" title="{{with .HardwareID}}{{.}}{{end}}">{{with .HardwareID}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Vehicles}}{{.}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td class="num">{{.Kafka}}</td>
+      <td class="num">{{.Videos}}</td>
+      <td>{{with .LastUsedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">No devices{{if or .Filter.Query .Filter.OrgID .Filter.Kind .Filter.Status}} match these filters{{end}}.</p>
+{{end}}
+{{end}}

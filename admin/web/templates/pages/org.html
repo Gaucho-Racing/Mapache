@@ -11,7 +11,7 @@
   <dt>Updated</dt><dd title="{{ts $o.UpdatedAt}}">{{ago $o.UpdatedAt}}</dd>
 </dl>
 
-<h2>Vehicles <span class="muted">{{len .Vehicles}}</span></h2>
+<h2>Vehicles <span class="muted">{{len .Vehicles}}</span> <a class="more" href="{{base}}/ingest?org={{$o.ID}}">Ingest →</a> <a class="more" href="{{base}}/videos?org={{$o.ID}}">Videos →</a></h2>
 {{if .Vehicles}}
 <div class="table-wrap">
 <table>
@@ -19,7 +19,7 @@
   <tbody>
   {{range .Vehicles}}
     <tr>
-      <td class="mono">{{.ID}}</td>
+      <td><a class="mono" href="{{base}}/vehicles/{{.ID}}">{{.ID}}</a></td>
       <td class="mono">{{.Slug}}</td>
       <td>{{.Name}}{{with .Description}} <span class="muted">· {{.}}</span>{{end}}</td>
       <td>{{if .ArchivedAt}}<span class="badge badge-expired">archived</span>{{else}}<span class="badge badge-active">active</span>{{end}}</td>
@@ -37,7 +37,7 @@
 {{if .Devices}}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Device</th><th>Name</th><th>Type</th><th>Status</th><th>Vehicles</th><th>Last used</th><th>Added</th></tr></thead>
+  <thead><tr><th>Device</th><th>Name</th><th>Type</th><th>Status</th><th>Vehicles</th><th class="num">Kafka</th><th class="num">Videos</th><th>Last used</th><th>Added</th></tr></thead>
   <tbody>
   {{range .Devices}}
     <tr>
@@ -46,6 +46,8 @@
       <td>{{.Kind}}</td>
       <td>{{if .DisabledAt}}<span class="badge badge-revoked">disabled</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</td>
       <td>{{with .Vehicles}}{{.}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td class="num">{{.Kafka}}</td>
+      <td class="num">{{.Videos}}</td>
       <td>{{with .LastUsedAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
       <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
     </tr>

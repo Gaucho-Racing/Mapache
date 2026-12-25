@@ -13,7 +13,7 @@
 </div>
 <dl class="props">
   <dt>Type</dt><dd>{{$e.Type}}</dd>
-  <dt>Email</dt><dd>{{$e.Email}}</dd>
+  <dt>Email</dt><dd>{{$e.Email}}{{if eq $e.Type "user"}} {{with $e.EmailVerifiedAt}}<span class="badge badge-active">verified</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{else}}<span class="badge badge-expired">unverified</span>{{end}}{{end}}</dd>
   <dt>Status</dt><dd>{{with $e.DisabledAt}}<span class="badge badge-revoked">disabled</span> <span class="muted" title="{{ts .}}">{{ago .}}</span>{{else}}<span class="badge badge-active">enabled</span>{{end}}</dd>
   <dt>Created</dt><dd title="{{ts $e.CreatedAt}}">{{ago $e.CreatedAt}}</dd>
   {{if eq $e.Type "user"}}
@@ -27,10 +27,20 @@
 <dl class="props">
   <dt>Name</dt><dd>{{.Name}}</dd>
   <dt>Type</dt><dd>{{.Kind}}</dd>
+  {{if eq .Kind "mobile"}}<dt>Hardware ID</dt><dd class="mono">{{with .HardwareID}}{{.}}{{else}}<span class="muted">none</span>{{end}}</dd>{{end}}
   <dt>Organization</dt><dd><a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a> <span class="muted mono">{{.OrgSlug}}</span></dd>
   <dt>Added by</dt><dd>{{with .CreatedBy}}{{template "entityLink" .}}{{with $.Device.CreatorEmail}} <span class="muted">{{.}}</span>{{end}}{{else}}<span class="muted">deleted entity</span>{{end}}</dd>
   <dt>Updated</dt><dd title="{{ts .UpdatedAt}}">{{ago .UpdatedAt}}</dd>
 </dl>
+
+<h2>Vehicles <span class="muted">{{len $.Connections}}</span></h2>
+{{template "connectionsTable" (dict "Connections" $.Connections "ShowDevice" false)}}
+
+<h2>Ingest, last 24 hours <a class="more" href="{{base}}/ingest?org={{.OrgID}}&device={{.EntityID}}">All →</a></h2>
+{{template "streamsTable" (dict "Ingest" $.Ingest "ShowVehicle" true)}}
+
+<h2>Videos <span class="muted">{{.Videos}}</span> <a class="more" href="{{base}}/videos?device={{.EntityID}}">All →</a></h2>
+{{template "videosTable" (dict "Videos" $.Videos "ShowVehicle" true)}}
 {{else}}
 <h2>Profile</h2>
 {{if $e.FirstName}}

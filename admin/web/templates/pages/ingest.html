@@ -1,0 +1,72 @@
+{{define "content"}}
+<h1>Ingest</h1>
+<form class="filters" method="get">
+  {{template "orgOptions" (dict "Orgs" .Orgs "Selected" .Filter.OrgID)}}
+  <input type="search" name="vehicle" value="{{.Filter.VehicleID}}" placeholder="Vehicle ID">
+  <input type="search" name="device" value="{{.Filter.DeviceID}}" placeholder="Device ID">
+  <select name="transport">
+    <option value="">Any transport</option>
+    {{range .Transports}}<option value="{{.}}"{{if eq . $.Filter.Transport}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="range">
+    {{range .Ranges}}<option value="{{.}}"{{if eq . $.Filter.Range}} selected{{end}}>last {{.}}</option>{{end}}
+  </select>
+  <button type="submit">Filter</button>
+  {{if or .Filter.OrgID .Filter.VehicleID .Filter.DeviceID .Filter.Transport .Filter.Kind (ne .Filter.Range "24h")}}<a href="{{base}}/ingest">Clear</a>{{end}}
+</form>
+
+{{if not .Ingest.Error}}
+<div class="stats">
+  <div class="stat"><span class="label">Messages</span><span class="value">{{num .Ingest.Totals.Messages}}</span></div>
+  <div class="stat"><span class="label">Signals stored</span><span class="value">{{num .Ingest.Totals.Accepted}}</span></div>
+  <div class="stat"><span class="label">Signals rejected</span><span class="value">{{num .Ingest.Totals.Rejected}}</span></div>
+  <div class="stat"><span class="label">With problems</span><span class="value">{{num .Ingest.Totals.Flagged}}</span></div>
+  <div class="stat"><span class="label">Refused</span><span class="value">{{num .Ingest.Totals.Refused}}</span></div>
+  <div class="stat"><span class="label">Received</span><span class="value">{{bytes .Ingest.Totals.Bytes}}</span></div>
+</div>
+{{end}}
+
+<h2>Streams <span class="muted">{{len .Ingest.Streams}}</span></h2>
+{{template "streamsTable" (dict "Ingest" .Ingest "ShowOrg" true "ShowVehicle" true "ShowDevice" true)}}
+
+<h2 id="problems">Problems <span class="muted">last 7 days</span></h2>
+{{if not .Ingest.Error}}
+<form class="filters" method="get" action="{{base}}/ingest#problems">
+  <input type="hidden" name="org" value="{{.Filter.OrgID}}">
+  <input type="hidden" name="vehicle" value="{{.Filter.VehicleID}}">
+  <input type="hidden" name="device" value="{{.Filter.DeviceID}}">
+  <input type="hidden" name="transport" value="{{.Filter.Transport}}">
+  <input type="hidden" name="range" value="{{.Filter.Range}}">
+  <select name="kind" onchange="this.form.submit()">
+    <option value="">Any kind</option>
+    {{range .Kinds}}<option value="{{.}}"{{if eq . $.Filter.Kind}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+</form>
+{{if .Problems}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>When</th><th>Kind</th><th>Vehicle</th><th>Device</th><th>Key</th><th>Transport</th><th>Message</th><th class="num">Stored</th><th class="num">Rejected</th><th>Upload</th></tr></thead>
+  <tbody>
+  {{range .Problems}}
+    <tr>
+      <td title="{{ts .At}}">{{ago .At}}</td>
+      <td><span class="badge badge-revoked">{{.Kind}}</span></td>
+      <td><a href="{{base}}/vehicles/{{.VehicleID}}">{{or .VehicleName .VehicleID}}</a></td>
+      <td><a href="{{base}}/entities/{{.DeviceID}}">{{or .DeviceName .DeviceID}}</a></td>
+      <td class="mono">{{.KeyID}}</td>
+      <td>{{.Transport}}</td>
+      <td class="truncate" title="{{.Message}}{{with .Errors}} {{.}}{{end}}">{{.Message}}</td>
+      <td class="num">{{num .Accepted}}</td>
+      <td class="num">{{num .Rejected}}</td>
+      <td class="mono">{{with .UploadID}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "pager" .}}
+{{else}}
+<p class="empty">No problems{{if .Filter.Kind}} of this kind{{end}}.</p>
+{{end}}
+{{end}}
+{{end}}

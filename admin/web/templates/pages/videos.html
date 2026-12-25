@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Videos</h1>
+<form class="filters" method="get">
+  {{template "orgOptions" (dict "Orgs" .Orgs "Selected" .Filter.OrgID)}}
+  <input type="search" name="vehicle" value="{{.Filter.VehicleID}}" placeholder="Vehicle ID">
+  <input type="search" name="device" value="{{.Filter.DeviceID}}" placeholder="Device ID">
+  <select name="status">
+    <option value="">Any status</option>
+    {{range .Statuses}}<option value="{{.}}"{{if eq . $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <button type="submit">Filter</button>
+  {{if or .Filter.OrgID .Filter.VehicleID .Filter.DeviceID .Filter.Status}}<a href="{{base}}/videos">Clear</a>{{end}}
+</form>
+{{template "videosTable" (dict "Videos" .Videos "ShowOrg" true "ShowVehicle" true "ShowDevice" true)}}
+{{template "pager" .}}
+{{end}}

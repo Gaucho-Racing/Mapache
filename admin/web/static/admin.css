@@ -61,7 +61,7 @@ a:hover { text-decoration: underline; }
   font-display: swap;
   src: url("fonts/chakra-petch-latin-700-normal.woff2") format("woff2");
 }
-.brand { display: flex; align-items: center; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .brand:hover { text-decoration: none; }
 .brand img { height: 24px; width: auto; }
 .brand span {
@@ -71,11 +71,11 @@ a:hover { text-decoration: underline; }
   background-clip: text;
   color: transparent;
 }
-.topbar nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
-.topbar nav a { color: var(--muted); padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+.topbar nav { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.topbar nav a { color: var(--muted); padding: 6px 8px; border-radius: 6px; white-space: nowrap; }
 .topbar nav a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
 .topbar nav a.active { color: var(--text); background: var(--hover); font-weight: 600; }
-.env { font: 12px var(--mono); color: var(--muted); }
+.env { font: 12px var(--mono); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 .theme-toggle { display: flex; padding: 6px; border-color: transparent; background: none; color: var(--muted); }
 .theme-toggle:hover { color: var(--text); }
 .theme-toggle svg { width: 16px; height: 16px; }
