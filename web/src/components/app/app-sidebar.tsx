@@ -16,6 +16,7 @@ import {
   Search,
   Settings,
   UserRound,
+  Video,
   type LucideIcon,
 } from 'lucide-react'
 import { CreateOrgDialog } from '@/components/app/create-org-dialog'
@@ -50,6 +51,7 @@ type VehicleRoute =
   | '/$org/$vehicle/dashboard'
   | '/$org/$vehicle/live'
   | '/$org/$vehicle/sessions'
+  | '/$org/$vehicle/videos'
   | '/$org/$vehicle/signals'
   | '/$org/$vehicle/queries'
 type OrgRoute = '/$org/vehicles' | '/$org/devices' | '/$org/settings'
@@ -64,6 +66,7 @@ const groups: { label: string; items: NavItem[] }[] = [
       { label: 'Dashboard', icon: Gauge, scope: 'vehicle', to: '/$org/$vehicle/dashboard' },
       { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live' },
       { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$org/$vehicle/sessions' },
+      { label: 'Videos', icon: Video, scope: 'vehicle', to: '/$org/$vehicle/videos' },
     ],
   },
   {
