@@ -65,6 +65,15 @@ final class VideoCapturePlugin: NSObject, FlutterStreamHandler {
       camera.start(directory: URL(fileURLWithPath: dir), orientation: Self.interfaceOrientation()) { error in
         DispatchQueue.main.async { result(error.map { FlutterError(code: "start", message: $0, details: nil) }) }
       }
+    case "startLive":
+      guard let url = args["url"] as? String, let token = args["token"] as? String else {
+        result(FlutterError(code: "bad_args", message: "url and token are required", details: nil))
+        return
+      }
+      camera.startLive(url: url, token: token)
+      result(nil)
+    case "stopLive":
+      camera.stopLive { DispatchQueue.main.async { result(nil) } }
     case "stop":
       camera.stop { endedAtUS in
         DispatchQueue.main.async { result(endedAtUS.map { NSNumber(value: $0) }) }
@@ -107,6 +116,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
   private var withAudio = false
   private var sessionStart = CMTime.invalid
   private var lastEnd = CMTime.invalid
+  private var live: LiveStream?
 
   // Read by the writer's delegate, which runs on a queue of its own.
   private let segmentLock = NSLock()
@@ -299,12 +309,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         return done(error.localizedDescription)
       }
       if let connection = output.connection(with: .video) { Self.rotate(connection, to: orientation) }
-      let clock: CMClock
-      if #available(iOS 15.4, *) {
-        clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
-      } else {
-        clock = CMClockGetHostTimeClock()
-      }
+      let clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
       let wallUS = Int64(Date().timeIntervalSince1970 * 1_000_000)
       let clockUS = Int64(CMTimeGetSeconds(CMClockGetTime(clock)) * 1_000_000)
       locked {
@@ -325,11 +330,44 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
     }
   }
 
+  /// Streams the frames being recorded to LiveKit until `stopLive` or `stop`.
+  func startLive(url: String, token: String) {
+    let stream = LiveStream()
+    stream.onState = { [weak self] state, message in
+      var event: [String: Any] = ["type": "live", "state": state]
+      if let message { event["message"] = message }
+      self?.onEvent?(event)
+    }
+    sampleQueue.async { [self] in
+      let previous = live
+      live = stream
+      Task {
+        await previous?.stop()
+        await stream.start(url: url, token: token)
+      }
+    }
+  }
+
+  func stopLive(done: @escaping () -> Void) {
+    sampleQueue.async { [self] in
+      let stream = live
+      live = nil
+      Task {
+        await stream?.stop()
+        done()
+      }
+    }
+  }
+
   /// Finishes the writer, which hands over the last segment first, and
   /// returns the end of the last frame on the wall clock.
   func stop(done: @escaping (Int64?) -> Void) {
     sampleQueue.async { [self] in
       armed = false
+      if let stream = live {
+        live = nil
+        Task { await stream.stop() }
+      }
       let finish: (Int64?) -> Void = { endedAtUS in
         self.sessionQueue.async {
           self.recording = false
@@ -362,6 +400,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
       if writerAudio.isReadyForMoreMediaData { writerAudio.append(sampleBuffer) }
       return
     }
+    live?.send(sampleBuffer)
     if writer == nil {
       guard let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
       startWriter(width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels), at: pts)
@@ -490,22 +529,13 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
   }
 
   static func rotate(_ connection: AVCaptureConnection, to orientation: UIInterfaceOrientation) {
-    if #available(iOS 17.0, *) {
-      let angle: CGFloat = switch orientation {
-      case .landscapeRight: 0
-      case .landscapeLeft: 180
-      case .portraitUpsideDown: 270
-      default: 90
-      }
-      if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
-    } else if connection.isVideoOrientationSupported {
-      connection.videoOrientation = switch orientation {
-      case .landscapeRight: .landscapeRight
-      case .landscapeLeft: .landscapeLeft
-      case .portraitUpsideDown: .portraitUpsideDown
-      default: .portrait
-      }
+    let angle: CGFloat = switch orientation {
+    case .landscapeRight: 0
+    case .landscapeLeft: 180
+    case .portraitUpsideDown: 270
+    default: 90
     }
+    if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
   }
 }
 

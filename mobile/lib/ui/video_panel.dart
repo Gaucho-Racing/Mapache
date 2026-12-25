@@ -258,6 +258,28 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Live video', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  Text(
+                    'Stream to the web while recording.',
+                    style: TextStyle(fontSize: 13, color: Palette.mutedForeground),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: settings.live,
+              activeTrackColor: Palette.hud,
+              onChanged: locked ? null : (on) => _save(settings.copyWith(live: on)),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
         StatGrid(
           cells: [
@@ -278,6 +300,7 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
           ),
         ),
         if (recorder.videoError != null) ...[const SizedBox(height: 12), FormError(recorder.videoError!)],
+        if (recorder.liveError != null) ...[const SizedBox(height: 12), FormError(recorder.liveError!)],
         if (uploads.error != null) ...[
           const SizedBox(height: 12),
           uploads.refused ? FormError(uploads.error!) : Notice(uploads.error!, tone: Tone.warning),

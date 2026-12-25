@@ -85,6 +85,7 @@ sealed class CameraEvent {
       startedAtUs: m['started_at_us']! as int,
       durationUs: m['duration_us']! as int,
     ),
+    'live' => LiveChanged(LiveState.values.byName(m['state']! as String), message: m['message'] as String?),
     _ => CameraFailed(m['message'] as String? ?? 'The camera stopped.'),
   };
 }
@@ -119,6 +120,15 @@ class SegmentWritten extends CameraEvent {
   final int sizeBytes;
   final int startedAtUs;
   final int durationUs;
+}
+
+enum LiveState { connecting, live, reconnecting, failed }
+
+class LiveChanged extends CameraEvent {
+  const LiveChanged(this.state, {this.message});
+
+  final LiveState state;
+  final String? message;
 }
 
 class CameraFailed extends CameraEvent {
@@ -165,6 +175,13 @@ class VideoCamera {
   Future<void> release() => _methods.invokeMethod<void>('release');
 
   Future<void> start(String dir) => _methods.invokeMethod<void>('start', {'dir': dir});
+
+  /// Streams what is being recorded to a LiveKit room until [stopLive] or
+  /// [stop]. Progress arrives as [LiveChanged] events.
+  Future<void> startLive({required String url, required String token}) =>
+      _methods.invokeMethod<void>('startLive', {'url': url, 'token': token});
+
+  Future<void> stopLive() => _methods.invokeMethod<void>('stopLive');
 
   /// The end of the last recorded frame in Unix microseconds, or null when
   /// no frame was recorded.
