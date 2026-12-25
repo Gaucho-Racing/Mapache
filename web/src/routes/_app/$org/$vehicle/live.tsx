@@ -1,156 +1,130 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Pause, Play, RadioTower } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { RadioTower } from 'lucide-react'
+import { DeviceKindIcon } from '@/components/app/device-kind'
 import { LiveCamera } from '@/components/app/live-camera'
 import { PageHeader } from '@/components/app/page-header'
-import { NodeHealthLabel } from '@/components/app/vehicle-status'
-import { formatClock } from '@/components/charts/scale'
-import { Sparkline } from '@/components/charts/sparkline'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
+import { ActivityStatus } from '@/components/ingest/activity-status'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
-import { cn } from '@/lib/utils'
-import { FRAME_SECONDS, channels, frame, link, nodes } from '@/mocks/live'
-import type { Vehicle } from '@/lib/core'
+import { devicesQuery, type Device, type Vehicle } from '@/lib/core'
+import { formatAgo, formatBytes, formatCount } from '@/lib/format'
+import {
+  isLive,
+  latestAt,
+  orgActivityQuery,
+  transportOrder,
+  transports,
+  type StreamActivity,
+  type Transport,
+} from '@/lib/ingest'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/live')({
   component: Live,
 })
 
-const TICK_MS = 250
-const SESSION_START = 1834
-const WINDOW = 120
-const STREAM_ROWS = 18
+type Uploader = {
+  deviceId: string
+  device?: Device
+  lastAt: string | null
+  transports: Transport[]
+  accepted: number
+}
+
+function uploaders(streams: StreamActivity[], devices: Device[]): Uploader[] {
+  const byDevice = new Map<string, StreamActivity[]>()
+  for (const s of streams) byDevice.set(s.device_id, [...(byDevice.get(s.device_id) ?? []), s])
+  return [...byDevice.entries()]
+    .map(([deviceId, list]) => ({
+      deviceId,
+      device: devices.find((d) => d.id === deviceId),
+      lastAt: latestAt(list),
+      transports: transportOrder.filter((t) => list.some((s) => s.transport === t)),
+      accepted: list.reduce((sum, s) => sum + s.accepted, 0),
+    }))
+    .sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''))
+}
 
 function Live() {
   const org = useOrg()
   const vehicle = useCurrentVehicle()
-  const live = !vehicle.archived_at
-  const [paused, setPaused] = useState(false)
-  const [tick, setTick] = useState(0)
+  const archived = !!vehicle.archived_at
+  const activity = useQuery({ ...orgActivityQuery(org.id), enabled: !archived })
+  const devices = useQuery({ ...devicesQuery(org.id), enabled: !archived })
 
-  useEffect(() => {
-    if (paused || !live) return
-    const id = setInterval(() => setTick((t) => t + 1), TICK_MS)
-    return () => clearInterval(id)
-  }, [paused, live])
+  if (archived) return <Archived vehicle={vehicle} />
 
-  if (!live) return <Archived vehicle={vehicle} />
-
-  const now = SESSION_START + (tick * TICK_MS) / 1000
-  const newestFrame = Math.floor(now / FRAME_SECONDS)
-  const frames = Array.from({ length: STREAM_ROWS }, (_, i) => frame(newestFrame - i))
+  const streams = (activity.data?.streams ?? []).filter((s) => s.vehicle_id === vehicle.id && s.device_id)
+  const lastAt = latestAt(streams)
+  const receiving = isLive(lastAt)
+  const sum = (pick: (s: StreamActivity) => number) => streams.reduce((total, s) => total + pick(s), 0)
+  const [bytes, bytesUnit] = formatBytes(sum((s) => s.bytes))
+  const list = uploaders(streams, devices.data ?? [])
 
   return (
     <>
       <PageHeader title="Live" scope="vehicle">
-        <Badge variant={paused ? 'outline' : 'live'} className="hidden sm:inline-flex">
-          {paused ? <Pause /> : <LiveDot className="size-1.5" />}
-          {paused ? 'Paused' : 'Streaming'}
+        <Badge variant={receiving ? 'live' : 'outline'} className="hidden sm:inline-flex">
+          {receiving && <LiveDot className="size-1.5" />}
+          {receiving ? 'Receiving' : 'Idle'}
         </Badge>
-        <span className="hidden font-mono text-xs text-muted-foreground tabular-nums md:inline">
-          T+{formatClock(now)}
-        </span>
-        <Button variant="outline" size="sm" onClick={() => setPaused((p) => !p)}>
-          {paused ? <Play /> : <Pause />}
-          {paused ? 'Resume' : 'Pause'}
-        </Button>
       </PageHeader>
 
       <div className="space-y-4 p-4 md:p-6">
-        <StatGrid className="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-          <Stat label="Link" value={link.transport} hint={`${link.carrier} · ${link.rssi} dBm`} />
-          <Stat label="Latency" value={String(link.latency + Math.round(Math.sin(tick) * 6))} unit="ms" hint="p50" />
-          <Stat label="Packet loss" value={link.loss.toFixed(1)} unit="%" hint="last 60 s" />
-          <Stat label="Throughput" value={String(link.throughput + (tick % 7))} unit="kB/s" hint="uplink" />
-          <Stat label="Frames" value={(1240 + (tick % 11) * 3).toLocaleString()} unit="/s" hint="all nodes" />
-          <Stat label="Connected" value={formatClock(now - 112)} hint="since reconnect" />
+        <StatGrid className="grid-cols-2 md:grid-cols-5">
+          <Stat label="Last upload" value={lastAt ? formatAgo(lastAt) : '—'} />
+          <Stat label="Signals collected" value={formatCount(sum((s) => s.accepted))} hint="last hour" />
+          <Stat label="Messages" value={formatCount(sum((s) => s.messages))} hint="last hour" />
+          <Stat label="Data received" value={bytes} unit={bytesUnit} hint="last hour" />
+          <Stat
+            label="With problems"
+            value={formatCount(sum((s) => s.flagged + s.refused))}
+            hint="messages, last hour"
+          />
         </StatGrid>
 
         <div className="grid gap-4 xl:grid-cols-12">
           <LiveCamera orgId={org.id} vehicleId={vehicle.id} className="xl:col-span-8" />
-          <Panel title="Nodes" meta={`${nodes.length} on bus`} className="xl:col-span-4" bodyClassName="px-0 pb-0">
-            <ul className="divide-y border-t">
-              {nodes.map((node) => {
-                return (
-                  <li key={node.name} className="flex items-center gap-3 px-4 py-2.5">
+          <Panel title="Devices" meta="Last hour" className="xl:col-span-4" bodyClassName="px-0 pb-0">
+            {list.length === 0 ? (
+              <p className="border-t px-4 py-10 text-center text-sm text-muted-foreground">
+                {activity.isPending ? 'Loading…' : 'No device has uploaded for this vehicle in the last hour.'}
+              </p>
+            ) : (
+              <ul className="divide-y border-t">
+                {list.map((u) => (
+                  <li key={u.deviceId} className="relative flex items-center gap-3 px-4 py-2.5">
+                    {u.device && <DeviceKindIcon kind={u.device.kind} />}
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium">{node.name}</div>
-                      {node.note && node.health !== 'online' && (
-                        <div className="truncate text-xs text-muted-foreground">{node.note}</div>
-                      )}
+                      <Link
+                        to="/$org/devices/$device"
+                        params={{ org: org.slug, device: u.deviceId }}
+                        className="block truncate text-sm font-medium outline-none after:absolute after:inset-0"
+                      >
+                        {u.device?.name ?? 'Unknown device'}
+                      </Link>
+                      <div className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {[
+                          ...u.transports.map((t) => transports[t].label),
+                          `${formatCount(u.accepted)} signals`,
+                          u.lastAt && formatAgo(u.lastAt),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
                     </div>
-                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{node.rate} Hz</span>
-                    <NodeHealthLabel value={node.health} className="w-24 justify-end" />
+                    <ActivityStatus lastAt={u.lastAt} />
                   </li>
-                )
-              })}
-            </ul>
+                ))}
+              </ul>
+            )}
           </Panel>
         </div>
-
-        <Panel title="Pinned channels" meta="Last 30 s">
-          <div className="grid h-full auto-rows-fr gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-4">
-            {channels.map((channel) => {
-              const values = Array.from({ length: WINDOW }, (_, i) =>
-                channel.at(now - ((WINDOW - 1 - i) * TICK_MS) / 1000),
-              )
-              const current = values[values.length - 1]
-              return (
-                <div key={channel.key} className="flex flex-col gap-2 bg-panel p-3">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-xs text-muted-foreground">{channel.label}</span>
-                    <span className="font-mono text-[10px] text-subtle-foreground">{channel.node}</span>
-                  </div>
-                  <div className="font-display text-2xl font-semibold tabular-nums">
-                    {current.toFixed(channel.decimals)}
-                    <span className="ml-1 font-mono text-[10px] font-normal text-muted-foreground">{channel.unit}</span>
-                  </div>
-                  <Sparkline values={values} domain={channel.domain} className="min-h-10 w-full flex-1" />
-                  <div className="flex justify-between font-mono text-[10px] text-subtle-foreground tabular-nums">
-                    <span>min {Math.min(...values).toFixed(channel.decimals)}</span>
-                    <span>max {Math.max(...values).toFixed(channel.decimals)}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </Panel>
-
-        <Panel
-          title="Frame stream"
-          channel="CAN · decoded"
-          meta={paused ? 'Paused' : 'Newest first'}
-          bodyClassName="px-0 pb-0"
-        >
-          <div className="overflow-x-auto border-t">
-            <table className="w-full font-mono text-xs tabular-nums">
-              <tbody>
-                {frames.map((f, i) => (
-                  <tr key={f.index} className={cn('border-b last:border-0', i === 0 && !paused && 'bg-hud/5')}>
-                    <td className="w-24 px-4 py-1.5 text-subtle-foreground">
-                      T+{formatClock(f.t)}.
-                      {Math.floor((f.t % 1) * 100)
-                        .toString()
-                        .padStart(2, '0')}
-                    </td>
-                    <td className="w-24 px-4 py-1.5 text-muted-foreground">{f.node}</td>
-                    <td className="w-20 px-4 py-1.5 text-muted-foreground">{f.id}</td>
-                    <td className="px-4 py-1.5">{f.signal}</td>
-                    <td className="px-4 py-1.5 text-right font-semibold">
-                      {f.value}
-                      <span className="ml-1 font-normal text-muted-foreground">{f.unit}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
       </div>
     </>
   )
