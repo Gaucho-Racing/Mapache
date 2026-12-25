@@ -1,0 +1,339 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/gaucho-racing/mapache/media/config"
+	"github.com/gaucho-racing/mapache/media/database"
+	"github.com/gaucho-racing/mapache/media/storage"
+	"github.com/gaucho-racing/mapache/pkg/credential"
+	"github.com/gaucho-racing/mapache/pkg/id"
+	"github.com/gaucho-racing/mapache/pkg/model"
+	"gorm.io/gorm"
+)
+
+var (
+	ErrVideoNotFound   = errors.New("video not found")
+	ErrSegmentNotFound = errors.New("segment not found")
+)
+
+// ValidationError is a request the client must change before retrying.
+type ValidationError struct{ Message string }
+
+func (e *ValidationError) Error() string { return e.Message }
+
+// ConflictError is a request that does not fit the video's current state.
+type ConflictError struct{ Message string }
+
+func (e *ConflictError) Error() string { return e.Message }
+
+const (
+	initContentType    = "video/mp4"
+	segmentContentType = "video/iso.segment"
+)
+
+var minTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func InitKey(v *model.Video) string {
+	return fmt.Sprintf("orgs/%s/vehicles/%s/videos/%s/init.mp4", v.OrgID, v.VehicleID, v.ID)
+}
+
+func SegmentKey(v *model.Video, seq int) string {
+	return fmt.Sprintf("orgs/%s/vehicles/%s/videos/%s/segments/%08d.m4s", v.OrgID, v.VehicleID, v.ID, seq)
+}
+
+func fromMicros(us int64) time.Time {
+	return time.UnixMicro(us).UTC()
+}
+
+type CreateVideoInput struct {
+	StartedAtUS int64  `json:"started_at_us"`
+	Codec       string `json:"codec"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+}
+
+// CreateVideo starts a video for the device and vehicle the credential
+// belongs to; nothing in the body can pick another.
+func CreateVideo(up *credential.Uploader, in CreateVideoInput) (*model.Video, error) {
+	startedAt := fromMicros(in.StartedAtUS)
+	switch {
+	case startedAt.Before(minTime):
+		return nil, &ValidationError{"started_at_us must be Unix microseconds after 2000"}
+	case in.Codec != "h264" && in.Codec != "hevc":
+		return nil, &ValidationError{"codec must be h264 or hevc"}
+	case in.Width < 1 || in.Width > 8192 || in.Height < 1 || in.Height > 8192:
+		return nil, &ValidationError{"width and height must be between 1 and 8192"}
+	}
+	v := &model.Video{
+		ID: id.New(id.Video), OrgID: up.OrgID, VehicleID: up.VehicleID, DeviceID: up.DeviceID,
+		Codec: in.Codec, Width: in.Width, Height: in.Height, StartedAt: startedAt,
+	}
+	if err := database.DB.Create(v).Error; err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// deviceVideo finds a video the credential's device recorded for its vehicle.
+func deviceVideo(db *gorm.DB, up *credential.Uploader, videoID string) (*model.Video, error) {
+	var v model.Video
+	err := db.Where("id = ? AND org_id = ? AND vehicle_id = ? AND device_id = ?", videoID, up.OrgID, up.VehicleID, up.DeviceID).
+		Take(&v).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrVideoNotFound
+	}
+	return &v, err
+}
+
+type InitInput struct {
+	SizeBytes int64 `json:"size_bytes"`
+}
+
+func RequestInitUpload(ctx context.Context, store *storage.Store, up *credential.Uploader, videoID string, in InitInput) (*storage.Upload, error) {
+	if in.SizeBytes < 1 || in.SizeBytes > config.MaxInitBytes {
+		return nil, &ValidationError{fmt.Sprintf("size_bytes must be between 1 and %d", config.MaxInitBytes)}
+	}
+	v, err := deviceVideo(database.DB, up, videoID)
+	if err != nil {
+		return nil, err
+	}
+	res := database.DB.Model(&model.Video{}).Where("id = ? AND init_uploaded_at IS NULL", v.ID).
+		Updates(map[string]any{"init_size": in.SizeBytes, "updated_at": time.Now()})
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, &ConflictError{"the init segment is already uploaded"}
+	}
+	return store.PresignPut(ctx, InitKey(v), initContentType, in.SizeBytes, config.UploadURLExpiry)
+}
+
+func CompleteInitUpload(ctx context.Context, store *storage.Store, up *credential.Uploader, videoID string) (*model.Video, error) {
+	v, err := deviceVideo(database.DB, up, videoID)
+	if err != nil {
+		return nil, err
+	}
+	if v.InitUploadedAt != nil {
+		return v, nil
+	}
+	if v.InitSize == nil {
+		return nil, &ConflictError{"request an upload for the init segment first"}
+	}
+	if err := checkUploaded(ctx, store, InitKey(v), *v.InitSize, "the init segment"); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if err := database.DB.Model(v).Updates(map[string]any{"init_uploaded_at": now, "updated_at": now}).Error; err != nil {
+		return nil, err
+	}
+	v.InitUploadedAt, v.UpdatedAt = &now, now
+	return v, nil
+}
+
+type SegmentInput struct {
+	StartedAtUS int64 `json:"started_at_us"`
+	DurationUS  int64 `json:"duration_us"`
+	SizeBytes   int64 `json:"size_bytes"`
+}
+
+// RequestSegmentUpload records a segment and presigns its upload. Asking
+// again before it is uploaded replaces what was declared, so a client can
+// retry with a fresh URL.
+func RequestSegmentUpload(ctx context.Context, store *storage.Store, up *credential.Uploader, videoID string, seq int, in SegmentInput) (*storage.Upload, error) {
+	startedAt := fromMicros(in.StartedAtUS)
+	switch {
+	case seq < 0 || seq > config.MaxSegmentSeq:
+		return nil, &ValidationError{fmt.Sprintf("segment number must be between 0 and %d", config.MaxSegmentSeq)}
+	case startedAt.Before(minTime):
+		return nil, &ValidationError{"started_at_us must be Unix microseconds after 2000"}
+	case in.DurationUS < 1 || in.DurationUS > config.MaxSegmentDuration.Microseconds():
+		return nil, &ValidationError{fmt.Sprintf("duration_us must be between 1 and %d", config.MaxSegmentDuration.Microseconds())}
+	case in.SizeBytes < 1 || in.SizeBytes > config.MaxSegmentBytes:
+		return nil, &ValidationError{fmt.Sprintf("size_bytes must be between 1 and %d", config.MaxSegmentBytes)}
+	}
+	v, err := deviceVideo(database.DB, up, videoID)
+	if err != nil {
+		return nil, err
+	}
+	res := database.DB.Exec(`
+		INSERT INTO media.video_segments (video_id, seq, started_at, duration_us, size_bytes)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (video_id, seq) DO UPDATE
+		SET started_at = EXCLUDED.started_at, duration_us = EXCLUDED.duration_us, size_bytes = EXCLUDED.size_bytes
+		WHERE media.video_segments.uploaded_at IS NULL`,
+		v.ID, seq, startedAt, in.DurationUS, in.SizeBytes)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, &ConflictError{fmt.Sprintf("segment %d is already uploaded", seq)}
+	}
+	return store.PresignPut(ctx, SegmentKey(v, seq), segmentContentType, in.SizeBytes, config.UploadURLExpiry)
+}
+
+func CompleteSegmentUpload(ctx context.Context, store *storage.Store, up *credential.Uploader, videoID string, seq int) (*model.VideoSegment, error) {
+	v, err := deviceVideo(database.DB, up, videoID)
+	if err != nil {
+		return nil, err
+	}
+	var seg model.VideoSegment
+	err = database.DB.Where("video_id = ? AND seq = ?", v.ID, seq).Take(&seg).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrSegmentNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if seg.UploadedAt != nil {
+		return &seg, nil
+	}
+	if err := checkUploaded(ctx, store, SegmentKey(v, seq), seg.SizeBytes, fmt.Sprintf("segment %d", seq)); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if err := database.DB.Model(&seg).Where("uploaded_at IS NULL").Update("uploaded_at", now).Error; err != nil {
+		return nil, err
+	}
+	seg.UploadedAt = &now
+	return &seg, nil
+}
+
+func checkUploaded(ctx context.Context, store *storage.Store, key string, want int64, what string) error {
+	size, err := store.Size(ctx, key)
+	if errors.Is(err, storage.ErrMissing) {
+		return &ConflictError{what + " has not been uploaded"}
+	}
+	if err != nil {
+		return err
+	}
+	if size != want {
+		return &ConflictError{fmt.Sprintf("%s is %d bytes but %d were declared; request a new upload", what, size, want)}
+	}
+	return nil
+}
+
+type FinishInput struct {
+	EndedAtUS int64 `json:"ended_at_us"`
+}
+
+// FinishVideo marks the end of recording. Segments recorded before the end
+// can still be uploaded afterwards, so a phone can backfill over Wi-Fi.
+func FinishVideo(up *credential.Uploader, videoID string, in FinishInput) (*model.Video, error) {
+	v, err := deviceVideo(database.DB, up, videoID)
+	if err != nil {
+		return nil, err
+	}
+	endedAt := fromMicros(in.EndedAtUS)
+	if endedAt.Before(v.StartedAt) {
+		return nil, &ValidationError{"ended_at_us must not be before the video started"}
+	}
+	if v.EndedAt != nil {
+		return v, nil
+	}
+	now := time.Now()
+	if err := database.DB.Model(v).Updates(map[string]any{"ended_at": endedAt, "updated_at": now}).Error; err != nil {
+		return nil, err
+	}
+	v.EndedAt, v.UpdatedAt = &endedAt, now
+	return v, nil
+}
+
+// VideoSummary is a video as members see it, with what has arrived so far.
+type VideoSummary struct {
+	model.Video
+	Recording        bool  `json:"recording"`
+	SegmentsUploaded int   `json:"segments_uploaded"`
+	DurationUS       int64 `json:"duration_us" gorm:"column:duration_us"`
+}
+
+const summarySelect = `
+	SELECT v.*, v.ended_at IS NULL AS recording,
+		COUNT(s.seq) FILTER (WHERE s.uploaded_at IS NOT NULL) AS segments_uploaded,
+		COALESCE(SUM(s.duration_us) FILTER (WHERE s.uploaded_at IS NOT NULL), 0) AS duration_us
+	FROM media.videos v
+	LEFT JOIN media.video_segments s ON s.video_id = v.id`
+
+// ListVideos pages a vehicle's videos newest first. before is the started_at
+// of the last video on the previous page.
+func ListVideos(orgID, vehicleID string, before *time.Time, limit int) ([]VideoSummary, error) {
+	if limit < 1 || limit > config.MaxVideosPerPage {
+		limit = config.MaxVideosPerPage
+	}
+	query := summarySelect + ` WHERE v.org_id = ? AND v.vehicle_id = ?`
+	args := []any{orgID, vehicleID}
+	if before != nil {
+		query += ` AND v.started_at < ?`
+		args = append(args, *before)
+	}
+	query += ` GROUP BY v.id ORDER BY v.started_at DESC LIMIT ?`
+	args = append(args, limit)
+	videos := []VideoSummary{}
+	return videos, database.DB.Raw(query, args...).Scan(&videos).Error
+}
+
+func GetVideo(orgID, videoID string) (*VideoSummary, error) {
+	var videos []VideoSummary
+	err := database.DB.Raw(summarySelect+` WHERE v.org_id = ? AND v.id = ? GROUP BY v.id`, orgID, videoID).Scan(&videos).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(videos) == 0 {
+		return nil, ErrVideoNotFound
+	}
+	return &videos[0], nil
+}
+
+// Playlist renders the video as an HLS event playlist of the segments that
+// have arrived, each stamped with its wall-clock start so players can line it
+// up with signals. A missing segment becomes a discontinuity, and the
+// playlist ends once recording has finished.
+func Playlist(ctx context.Context, store *storage.Store, orgID, videoID string) (string, error) {
+	var v model.Video
+	err := database.DB.Where("org_id = ? AND id = ?", orgID, videoID).Take(&v).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", ErrVideoNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if v.InitUploadedAt == nil {
+		return "", &ConflictError{"this video has no footage yet"}
+	}
+	var segments []model.VideoSegment
+	if err := database.DB.Where("video_id = ? AND uploaded_at IS NOT NULL", v.ID).Order("seq").Find(&segments).Error; err != nil {
+		return "", err
+	}
+
+	target := int64(1)
+	for _, s := range segments {
+		target = max(target, (s.DurationUS+999_999)/1_000_000)
+	}
+	initURL, err := store.PresignGet(ctx, InitKey(&v), config.PlaybackURLExpiry)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-INDEPENDENT-SEGMENTS\n")
+	fmt.Fprintf(&b, "#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n", target)
+	fmt.Fprintf(&b, "#EXT-X-MAP:URI=%q\n", initURL)
+	for i, s := range segments {
+		if i > 0 && s.Seq != segments[i-1].Seq+1 {
+			b.WriteString("#EXT-X-DISCONTINUITY\n")
+		}
+		segURL, err := store.PresignGet(ctx, SegmentKey(&v, s.Seq), config.PlaybackURLExpiry)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "#EXT-X-PROGRAM-DATE-TIME:%s\n", s.StartedAt.UTC().Format("2006-01-02T15:04:05.000Z"))
+		fmt.Fprintf(&b, "#EXTINF:%.6f,\n%s\n", float64(s.DurationUS)/1e6, segURL)
+	}
+	if v.EndedAt != nil {
+		b.WriteString("#EXT-X-ENDLIST\n")
+	}
+	return b.String(), nil
+}

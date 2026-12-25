@@ -185,7 +185,7 @@ func (c *Consumer) handle(ctx context.Context, m received) {
 		slog.Warn("dropping mqtt message on unexpected topic", "topic", m.pub.Topic)
 		return
 	}
-	up, err := c.resolver.ResolveKeyIDWaiting(ctx, keyID)
+	up, err := service.ResolveKeyIDWaiting(ctx, c.resolver, keyID)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			rep := &service.Report{Message: err.Error(), Errors: []service.RowError{}, Kind: service.ProblemCredential}

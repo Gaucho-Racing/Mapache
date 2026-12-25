@@ -29,5 +29,7 @@ func All() []any {
 		&Admin{},
 		&AdminProfile{},
 		&AdminAuditEvent{},
+		&Video{},
+		&VideoSegment{},
 	}
 }

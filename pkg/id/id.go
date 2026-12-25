@@ -23,6 +23,7 @@ const (
 	Vehicle           Prefix = "veh"
 	Upload            Prefix = "upl"
 	AdminAuditEvent   Prefix = "aud"
+	Video             Prefix = "vid"
 )
 
 func New(p Prefix) string {

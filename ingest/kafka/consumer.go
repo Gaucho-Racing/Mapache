@@ -239,7 +239,7 @@ func (c *Consumer) handle(ctx context.Context, r *kgo.Record) {
 		slog.Warn("dropping kafka record on unexpected topic", "topic", r.Topic)
 		return
 	}
-	up, err := c.resolver.ResolveKeyIDWaiting(ctx, keyID)
+	up, err := service.ResolveKeyIDWaiting(ctx, c.resolver, keyID)
 	if err != nil {
 		if ctx.Err() != nil {
 			c.aborted = true

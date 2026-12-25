@@ -6,6 +6,7 @@ use (
 	./core
 	./e2e
 	./ingest
+	./media
 	./migrator
 	./pkg
 )

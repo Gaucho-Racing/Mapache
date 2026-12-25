@@ -45,6 +45,12 @@ upstreams:
     instances:
       - http://ingest:8083
 
+  media:
+    name: mapache-media
+    version: 4.0.0
+    instances:
+      - http://media:8084
+
   admin:
     name: mapache-admin
     version: 4.0.0
@@ -87,6 +93,23 @@ routes:
     match:
       path: /api/ingest/*
     upstream: ingest
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  # HLS players read the playlist as-is, so it skips the envelope.
+  - name: media-playlist
+    match:
+      path: regex:^/api/media/orgs/[^/]+/videos/[^/]+/playlist\.m3u8$
+    upstream: media
+    rewrite:
+      strip_prefix: /api
+    envelope: passthrough
+
+  - name: media
+    match:
+      path: /api/media/*
+    upstream: media
     rewrite:
       strip_prefix: /api
     envelope: default

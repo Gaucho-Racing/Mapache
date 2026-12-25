@@ -1,0 +1,75 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+type ServiceInfo struct {
+	Name    string
+	Version string
+}
+
+func (s ServiceInfo) FormattedNameWithVersion() string {
+	return fmt.Sprintf("%s v%s", s.Name, s.Version)
+}
+
+func (s ServiceInfo) PathPrefix() string {
+	return strings.ToLower(s.Name)
+}
+
+var Service = ServiceInfo{
+	Name:    "Media",
+	Version: "4.0.0",
+}
+
+var Env = os.Getenv("ENV")
+var Port = os.Getenv("PORT")
+var DatabaseURL = os.Getenv("DATABASE_URL")
+
+// AuthServiceURL is where media fetches the JWKS and introspects raw API keys.
+var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
+
+// CoreServiceURL is where media resolves a device key to its vehicle and
+// checks organization membership.
+var CoreServiceURL = os.Getenv("CORE_SERVICE_URL")
+
+// Issuer is the iss claim on access tokens, shared by auth and every verifier.
+var Issuer = os.Getenv("AUTH_ISSUER")
+
+// S3Bucket holds every video object. Clients never get credentials for it:
+// media presigns each upload and download.
+var S3Bucket = os.Getenv("MEDIA_S3_BUCKET")
+var S3Region = os.Getenv("MEDIA_S3_REGION")
+
+// S3Endpoint is set only for S3-compatible storage such as the local
+// SeaweedFS; empty means AWS. S3PublicEndpoint is the address clients reach
+// the same storage on, when it differs from the one media uses.
+var S3Endpoint = os.Getenv("MEDIA_S3_ENDPOINT")
+var S3PublicEndpoint = os.Getenv("MEDIA_S3_PUBLIC_ENDPOINT")
+
+// Static credentials; when both are empty the AWS default chain is used.
+var S3AccessKeyID = os.Getenv("MEDIA_S3_ACCESS_KEY_ID")
+var S3SecretAccessKey = os.Getenv("MEDIA_S3_SECRET_ACCESS_KEY")
+
+// SchemaVersion is the Postgres migration this build needs.
+const SchemaVersion = 13
+
+var CacheTTL = 30 * time.Second
+
+const (
+	UploadURLExpiry   = 15 * time.Minute
+	PlaybackURLExpiry = 6 * time.Hour
+
+	MaxInitBytes       = 1 << 20
+	MaxSegmentBytes    = 64 << 20
+	MaxSegmentDuration = time.Minute
+	MaxSegmentSeq      = 1_000_000
+	MaxVideosPerPage   = 100
+)
+
+func IsProduction() bool {
+	return Env == "PROD"
+}
