@@ -50,6 +50,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     ref.listen(backlogProvider, (_, _) {});
     ref.listen(videoUploadsProvider, (_, _) {});
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
+    final shortcut = ref.watch(recordShortcutProvider);
+    final target = _tab == 1 ? shortcut : null;
     final roots = [HomeScreen(org: org), RecordScreen(org: org)];
     final items = [
       const _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
@@ -87,7 +89,12 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     if (strip == null) {
       return Scaffold(
         body: tabs,
-        bottomNavigationBar: _TabBar(index: _tab, onSelect: _select, items: items),
+        bottomNavigationBar: _TabBar(
+          index: _tab,
+          onSelect: _select,
+          items: items,
+          record: target == null ? null : _RecordButton(target: target, size: 48),
+        ),
       );
     }
     final width = strip == StripSide.right ? viewPadding.right : viewPadding.left;
@@ -107,6 +114,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
               items: items,
               canPop: _canPop[_tab],
               onBack: () => _navigators[_tab].currentState?.maybePop(),
+              record: target == null ? null : _RecordButton(target: target),
             ),
           ),
         ],
@@ -129,11 +137,12 @@ const _motion = Duration(milliseconds: 240);
 /// A segmented control pinned above the home indicator: equal segments in an
 /// inset track, with a raised thumb that slides to the active one.
 class _TabBar extends StatelessWidget {
-  const _TabBar({required this.index, required this.items, required this.onSelect});
+  const _TabBar({required this.index, required this.items, required this.onSelect, this.record});
 
   final int index;
   final List<_TabItem> items;
   final ValueChanged<int> onSelect;
+  final Widget? record;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -153,7 +162,14 @@ class _TabBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: Layout.tabBar),
             child: SizedBox(
               height: 48,
-              child: _Segmented(axis: Axis.horizontal, index: index, items: items, onSelect: onSelect),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _Segmented(axis: Axis.horizontal, index: index, items: items, onSelect: onSelect),
+                  ),
+                  if (record case final record?) ...[const SizedBox(width: 12), record],
+                ],
+              ),
             ),
           ),
         ),
@@ -171,6 +187,7 @@ class _StripBar extends StatelessWidget {
     required this.onSelect,
     required this.canPop,
     required this.onBack,
+    this.record,
   });
 
   final int index;
@@ -178,6 +195,7 @@ class _StripBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final ValueNotifier<bool> canPop;
   final VoidCallback onBack;
+  final Widget? record;
 
   static const _segment = 60.0;
 
@@ -199,6 +217,12 @@ class _StripBar extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
         ),
+        AnimatedSwitcher(
+          duration: _motion,
+          child: record == null
+              ? const SizedBox.shrink()
+              : Padding(padding: const EdgeInsets.only(bottom: 16), child: record),
+        ),
         SizedBox(
           width: 62,
           height: _segment * items.length + 8,
@@ -207,6 +231,61 @@ class _StripBar extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A camera-style shutter: a red dot to start, a red square to stop.
+class _RecordButton extends ConsumerWidget {
+  const _RecordButton({required this.target, this.size = 56});
+
+  final RecordTarget target;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:recording, :starting) = ref.watch(
+      recorderProvider.select((s) => (recording: s.recording, starting: s.starting)),
+    );
+    final recorder = ref.read(recorderProvider.notifier);
+    final VoidCallback? onTap = starting
+        ? null
+        : recording
+        ? recorder.stop
+        : () => recorder.start(deviceId: target.deviceId, vehicleId: target.vehicleId);
+    return Semantics(
+      button: true,
+      label: recording ? 'Stop recording' : 'Start recording',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black.withValues(alpha: 0.35),
+            border: Border.all(color: Palette.foreground, width: 3),
+          ),
+          alignment: Alignment.center,
+          child: starting
+              ? const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Palette.foreground),
+                )
+              : AnimatedContainer(
+                  duration: _motion,
+                  curve: Curves.easeOutCubic,
+                  width: size * (recording ? 0.4 : 0.72),
+                  height: size * (recording ? 0.4 : 0.72),
+                  decoration: BoxDecoration(
+                    color: Palette.critical,
+                    borderRadius: BorderRadius.circular(size * (recording ? 0.1 : 0.36)),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 class _StripBack extends StatelessWidget {

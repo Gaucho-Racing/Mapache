@@ -85,7 +85,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final split = MediaQuery.sizeOf(context).width >= Layout.columns;
+    final split = contentWidth(context) >= Layout.columns;
     return MapachePage(
       maxWidth: split ? Layout.widePage : Layout.page,
       child: split ? _split() : _Refreshable(onRefresh: _refresh, children: _menu(split: false)),
