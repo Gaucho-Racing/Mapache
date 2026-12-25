@@ -1,0 +1,297 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../telemetry/outbox.dart';
+
+class LocalVideo {
+  const LocalVideo({
+    required this.localId,
+    required this.scope,
+    required this.dir,
+    this.remoteId,
+    required this.codec,
+    required this.width,
+    required this.height,
+    required this.startedAtUs,
+    this.endedAtUs,
+    this.initPath,
+    this.initSize,
+    required this.initDone,
+    required this.finished,
+    this.problem,
+  });
+
+  factory LocalVideo.fromRow(Map<String, Object?> r) => LocalVideo(
+    localId: r['local_id']! as String,
+    scope: (deviceId: r['device_id']! as String, vehicleId: r['vehicle_id']! as String),
+    dir: r['dir']! as String,
+    remoteId: r['remote_id'] as String?,
+    codec: r['codec']! as String,
+    width: r['width']! as int,
+    height: r['height']! as int,
+    startedAtUs: r['started_at_us']! as int,
+    endedAtUs: r['ended_at_us'] as int?,
+    initPath: r['init_path'] as String?,
+    initSize: r['init_size'] as int?,
+    initDone: r['init_done'] == 1,
+    finished: r['finished'] == 1,
+    problem: r['problem'] as String?,
+  );
+
+  final String localId;
+  final Scope scope;
+  final String dir;
+  final String? remoteId;
+  final String codec;
+  final int width;
+  final int height;
+  final int startedAtUs;
+  final int? endedAtUs;
+  final String? initPath;
+  final int? initSize;
+  final bool initDone;
+  final bool finished;
+
+  /// Why media will not take this video. Its files stay on the phone.
+  final String? problem;
+
+  bool get recording => endedAtUs == null;
+}
+
+enum SegmentStatus { uploaded, waiting, retrying, rejected }
+
+class LocalSegment {
+  const LocalSegment({
+    required this.seq,
+    required this.path,
+    required this.sizeBytes,
+    required this.startedAtUs,
+    required this.durationUs,
+    this.uploadedAtUs,
+    this.attempts = 0,
+    this.lastError,
+    this.rejected = false,
+  });
+
+  factory LocalSegment.fromRow(Map<String, Object?> r) => LocalSegment(
+    seq: r['seq']! as int,
+    path: r['path']! as String,
+    sizeBytes: r['size_bytes']! as int,
+    startedAtUs: r['started_at_us']! as int,
+    durationUs: r['duration_us']! as int,
+    uploadedAtUs: r['uploaded_at_us'] as int?,
+    attempts: r['attempts']! as int,
+    lastError: r['last_error'] as String?,
+    rejected: r['rejected'] == 1,
+  );
+
+  final int seq;
+  final String path;
+  final int sizeBytes;
+  final int startedAtUs;
+  final int durationUs;
+  final int? uploadedAtUs;
+  final int attempts;
+  final String? lastError;
+
+  /// Media refused this segment for good; the file is kept on the phone.
+  final bool rejected;
+
+  SegmentStatus get status => switch (this) {
+    LocalSegment(uploadedAtUs: _?) => SegmentStatus.uploaded,
+    LocalSegment(rejected: true) => SegmentStatus.rejected,
+    LocalSegment(attempts: > 0) => SegmentStatus.retrying,
+    _ => SegmentStatus.waiting,
+  };
+}
+
+/// Videos recorded on this phone and every segment of them. A segment's file
+/// is deleted only once media confirms it has the upload; anything that has
+/// not uploaded, including what media refuses, stays on disk.
+class VideoStore {
+  VideoStore(this._db, this.root);
+
+  final Database _db;
+
+  /// Where each video's files live, one directory per video.
+  final Directory root;
+
+  /// How long a fully uploaded video stays listed.
+  static const keepUploaded = Duration(days: 7);
+
+  static Future<VideoStore> open() async {
+    final support = await getApplicationSupportDirectory();
+    final root = Directory(p.join(support.path, 'videos'));
+    await root.create(recursive: true);
+    final db = await openDatabase(p.join(await getDatabasesPath(), 'video.db'), version: 1, onCreate: _create);
+    return VideoStore(db, root);
+  }
+
+  static Future<void> _create(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE video (
+        local_id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        vehicle_id TEXT NOT NULL,
+        dir TEXT NOT NULL,
+        remote_id TEXT,
+        codec TEXT NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        started_at_us INTEGER NOT NULL,
+        ended_at_us INTEGER,
+        init_path TEXT,
+        init_size INTEGER,
+        init_done INTEGER NOT NULL DEFAULT 0,
+        finished INTEGER NOT NULL DEFAULT 0,
+        problem TEXT,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE segment (
+        local_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        path TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        started_at_us INTEGER NOT NULL,
+        duration_us INTEGER NOT NULL,
+        uploaded_at_us INTEGER,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        rejected INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (local_id, seq)
+      )
+    ''');
+  }
+
+  Future<void> addVideo({
+    required String localId,
+    required Scope scope,
+    required String dir,
+    required String codec,
+    required int width,
+    required int height,
+    required int startedAtUs,
+  }) => _db.insert('video', {
+    'local_id': localId,
+    'device_id': scope.deviceId,
+    'vehicle_id': scope.vehicleId,
+    'dir': dir,
+    'codec': codec,
+    'width': width,
+    'height': height,
+    'started_at_us': startedAtUs,
+    'created_at': DateTime.now().microsecondsSinceEpoch,
+  });
+
+  Future<void> setInit(String localId, {required String path, required int sizeBytes}) =>
+      _update(localId, {'init_path': path, 'init_size': sizeBytes});
+
+  Future<void> addSegment(String localId, LocalSegment s) => _db.insert('segment', {
+    'local_id': localId,
+    'seq': s.seq,
+    'path': s.path,
+    'size_bytes': s.sizeBytes,
+    'started_at_us': s.startedAtUs,
+    'duration_us': s.durationUs,
+  }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+  Future<void> end(String localId, int endedAtUs) => _update(localId, {'ended_at_us': endedAtUs});
+
+  Future<void> setRemote(String localId, String remoteId) => _update(localId, {'remote_id': remoteId});
+
+  Future<void> setProblem(String localId, String problem) => _update(localId, {'problem': problem});
+
+  Future<void> initUploaded(LocalVideo v) async {
+    await _update(v.localId, {'init_done': 1});
+    await _deleteFile(v.initPath);
+  }
+
+  Future<void> finished(String localId) => _update(localId, {'finished': 1});
+
+  Future<void> segmentUploaded(String localId, LocalSegment s) async {
+    await _segment(localId, s.seq, {'uploaded_at_us': DateTime.now().microsecondsSinceEpoch, 'last_error': null});
+    await _deleteFile(s.path);
+  }
+
+  Future<void> segmentFailed(String localId, LocalSegment s, String error) =>
+      _segment(localId, s.seq, {'attempts': s.attempts + 1, 'last_error': error});
+
+  Future<void> segmentRejected(String localId, LocalSegment s, String error) =>
+      _segment(localId, s.seq, {'attempts': s.attempts + 1, 'last_error': error, 'rejected': 1});
+
+  Future<void> _segment(String localId, int seq, Map<String, Object?> values) =>
+      _db.update('segment', values, where: 'local_id = ? AND seq = ?', whereArgs: [localId, seq]);
+
+  Future<void> _update(String localId, Map<String, Object?> values) =>
+      _db.update('video', values, where: 'local_id = ?', whereArgs: [localId]);
+
+  Future<List<LocalVideo>> videos() async =>
+      (await _db.query('video', orderBy: 'created_at')).map(LocalVideo.fromRow).toList();
+
+  /// Every segment of the video, uploaded or not, in order.
+  Future<List<LocalSegment>> segments(String localId) async => (await _db.query(
+    'segment',
+    where: 'local_id = ?',
+    whereArgs: [localId],
+    orderBy: 'seq',
+  )).map(LocalSegment.fromRow).toList();
+
+  /// Segments still to send: not uploaded and not refused by media.
+  Future<List<LocalSegment>> unsent(String localId) async => (await _db.query(
+    'segment',
+    where: 'local_id = ? AND uploaded_at_us IS NULL AND rejected = 0',
+    whereArgs: [localId],
+    orderBy: 'seq',
+  )).map(LocalSegment.fromRow).toList();
+
+  Future<int> pendingSegments() async =>
+      Sqflite.firstIntValue(
+        await _db.rawQuery('SELECT COUNT(*) FROM segment WHERE uploaded_at_us IS NULL AND rejected = 0'),
+      ) ??
+      0;
+
+  /// Forgets videos that finished uploading more than [keepUploaded] ago.
+  /// Only videos with nothing left on the phone qualify.
+  Future<void> prune() async {
+    final cutoff = DateTime.now().subtract(keepUploaded).microsecondsSinceEpoch;
+    final done = await _db.rawQuery(
+      '''
+      SELECT v.local_id, v.dir FROM video v
+      WHERE v.finished = 1 AND v.init_done = 1 AND v.ended_at_us < ?
+        AND NOT EXISTS (SELECT 1 FROM segment s WHERE s.local_id = v.local_id AND s.uploaded_at_us IS NULL)
+      ''',
+      [cutoff],
+    );
+    for (final r in done) {
+      final localId = r['local_id']! as String;
+      await _db.delete('segment', where: 'local_id = ?', whereArgs: [localId]);
+      await _db.delete('video', where: 'local_id = ?', whereArgs: [localId]);
+      await _deleteEmptyDir(r['dir']! as String);
+    }
+  }
+
+  /// Deletes empty directories left by recordings that never produced a
+  /// frame. Directories holding any file are kept.
+  Future<void> sweep() async {
+    final known = {for (final v in await videos()) v.dir};
+    await for (final entry in root.list()) {
+      if (entry is Directory && !known.contains(entry.path)) await _deleteEmptyDir(entry.path);
+    }
+  }
+
+  Future<void> _deleteFile(String? path) async {
+    if (path == null) return;
+    final file = File(path);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> _deleteEmptyDir(String path) async {
+    final dir = Directory(path);
+    if (await dir.exists() && await dir.list().isEmpty) await dir.delete();
+  }
+}

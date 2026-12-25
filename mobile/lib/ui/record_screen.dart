@@ -10,10 +10,12 @@ import '../telemetry/backlog.dart';
 import '../telemetry/mqtt_uploader.dart';
 import '../telemetry/recorder.dart';
 import '../telemetry/signal.dart';
+import '../video/camera.dart';
 import 'kit.dart';
 import 'nav.dart';
 import 'phone_panels.dart';
 import 'theme.dart';
+import 'video_panel.dart';
 
 class RecordScreen extends ConsumerStatefulWidget {
   const RecordScreen({super.key, required this.org});
@@ -204,6 +206,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
               ),
       ),
       if (choices.isNotEmpty) ...[
+        if (VideoCamera.supported) ...[gap, const VideoPanel()],
         gap,
         _GpsPanel(latest: recorder.latest),
         gap,

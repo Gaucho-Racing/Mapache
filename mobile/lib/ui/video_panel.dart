@@ -1,0 +1,301 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../providers.dart';
+import '../telemetry/recorder.dart';
+import '../video/camera.dart';
+import '../video/video_settings.dart';
+import '../video/video_uploads.dart';
+import 'kit.dart';
+import 'nav.dart';
+import 'segments_screen.dart';
+import 'theme.dart';
+
+/// Turns video on for the next recording, previews the back camera and picks
+/// its format from what the camera offers.
+class VideoPanel extends ConsumerStatefulWidget {
+  const VideoPanel({super.key});
+
+  @override
+  ConsumerState<VideoPanel> createState() => _VideoPanelState();
+}
+
+class _VideoPanelState extends ConsumerState<VideoPanel> {
+  VideoSettings? _configured;
+  bool _locked = false;
+  String? _cameraError;
+  late final VideoCamera _camera = ref.read(cameraProvider);
+
+  @override
+  void dispose() {
+    if (!_locked) _camera.release();
+    super.dispose();
+  }
+
+  Future<void> _preview(VideoSettings settings) async {
+    if (_configured == settings) return;
+    _configured = settings;
+    try {
+      // The preview never holds the microphone; recording attaches it.
+      await _camera.configure(width: settings.width, height: settings.height, fps: settings.fps, audio: false);
+      if (mounted && _cameraError != null) setState(() => _cameraError = null);
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _cameraError = e.message ?? e.code);
+    }
+  }
+
+  void _stopPreview() {
+    if (_configured == null) return;
+    _configured = null;
+    _camera.release();
+  }
+
+  Future<void> _save(VideoSettings settings) => ref.read(videoSettingsProvider.notifier).save(settings);
+
+  Future<void> _allow() async {
+    await _camera.requestAccess();
+    ref.invalidate(cameraCapabilitiesProvider);
+  }
+
+  Future<T?> _pick<T>(String title, List<(T, String)> options, T selected) => showModalBottomSheet<T>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          ),
+          for (final (value, label) in options)
+            ListTile(
+              title: Text(
+                label,
+                style: mono(size: 14, color: value == selected ? Palette.foreground : Palette.mutedForeground),
+              ),
+              trailing: value == selected ? const Icon(Icons.check_circle, size: 20, color: Palette.hud) : null,
+              onTap: () => Navigator.pop(context, value),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final recorder = ref.watch(recorderProvider);
+    final locked = _locked = recorder.recording || recorder.starting;
+    final settings = ref.watch(videoSettingsProvider).value;
+    final enabled = settings?.enabled ?? false;
+    final capabilities = enabled ? ref.watch(cameraCapabilitiesProvider) : null;
+
+    return Panel(
+      title: 'Video',
+      meta: enabled && capabilities?.value != null && settings != null
+          ? '${capabilities!.value!.codec} · ${settings.height}p${settings.fps}${settings.audio ? ' · audio' : ''}'
+          : null,
+      actions: Switch.adaptive(
+        value: enabled,
+        activeTrackColor: Palette.hud,
+        onChanged: settings == null || locked
+            ? null
+            : (on) {
+                if (!on) _stopPreview();
+                _save(settings.copyWith(enabled: on));
+              },
+      ),
+      child: !enabled || settings == null
+          ? const Text(
+              'Record the back camera with each session. Video uploads as it records, alongside GPS.',
+              style: TextStyle(fontSize: 13, color: Palette.mutedForeground),
+            )
+          : switch (capabilities!) {
+              AsyncError(:final error) => FormError('Could not read the camera: $error'),
+              AsyncValue(value: final caps?) => _body(caps, settings, recorder, locked),
+              _ => const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Loading()),
+            },
+    );
+  }
+
+  Widget _body(CameraCapabilities caps, VideoSettings saved, RecorderState recorder, bool locked) {
+    switch (caps.access) {
+      case CameraAccess.notDetermined:
+        return Notice(
+          'Mapache needs the camera to record video.',
+          action: Btn(label: 'Allow camera', size: BtnSize.sm, variant: BtnVariant.outline, onPressed: _allow),
+        );
+      case CameraAccess.denied || CameraAccess.restricted:
+        return Notice(
+          'Camera access is off for Mapache. Allow it in Settings to record video.',
+          tone: Tone.warning,
+          action: const Btn(
+            label: 'Open Settings',
+            size: BtnSize.sm,
+            variant: BtnVariant.outline,
+            onPressed: Geolocator.openAppSettings,
+          ),
+        );
+      case CameraAccess.authorized:
+        break;
+    }
+    if (caps.formats.isEmpty) return const Notice('This phone has no back camera to record with.');
+
+    final settings = saved.fitTo(caps.formats);
+    if (settings != saved) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _save(settings));
+    }
+    if (!locked) WidgetsBinding.instance.addPostFrameCallback((_) => _preview(settings));
+    final format = caps.formats.firstWhere((f) => f.width == settings.width && f.height == settings.height);
+    final uploads = ref.watch(videoUploadsProvider);
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: portrait ? format.height / format.width : format.width / format.height,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.lg),
+                child: const ColoredBox(
+                  color: Colors.black,
+                  child: UiKitView(viewType: VideoCamera.previewViewType),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_cameraError != null) ...[const SizedBox(height: 12), FormError(_cameraError!)],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: LabeledField(
+                label: 'Resolution',
+                child: _Select(
+                  value: format.label,
+                  enabled: !locked,
+                  onTap: () async {
+                    final picked = await _pick('Resolution', [for (final f in caps.formats) (f, f.label)], format);
+                    if (picked == null) return;
+                    await _save(
+                      settings.copyWith(
+                        width: picked.width,
+                        height: picked.height,
+                        fps: VideoSettings.fitFps(picked, settings.fps),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: LabeledField(
+                label: 'Frame rate',
+                child: _Select(
+                  value: '${settings.fps} fps',
+                  enabled: !locked,
+                  onTap: () async {
+                    final picked = await _pick('Frame rate', [
+                      for (final r in format.frameRates) (r, '$r fps'),
+                    ], settings.fps);
+                    if (picked != null) await _save(settings.copyWith(fps: picked));
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Audio', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  Text(
+                    'Record sound from the microphone with the video.',
+                    style: TextStyle(fontSize: 13, color: Palette.mutedForeground),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: settings.audio,
+              activeTrackColor: Palette.hud,
+              onChanged: locked ? null : (on) => _save(settings.copyWith(audio: on)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StatGrid(
+          cells: [
+            ('Recorded', '${recorder.videoSegments}'),
+            ('Uploaded', '${uploads.uploaded}'),
+            ('Waiting', '${uploads.pending}'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Btn(
+            label: 'View segments',
+            leading: Icons.list_alt,
+            size: BtnSize.sm,
+            variant: BtnVariant.outline,
+            onPressed: () => openPage(context, title: 'Video segments', child: const SegmentsList()),
+          ),
+        ),
+        if (recorder.videoError != null) ...[const SizedBox(height: 12), FormError(recorder.videoError!)],
+        if (uploads.error != null) ...[
+          const SizedBox(height: 12),
+          uploads.refused ? FormError(uploads.error!) : Notice(uploads.error!, tone: Tone.warning),
+        ],
+      ],
+    );
+  }
+}
+
+class _Select extends StatelessWidget {
+  const _Select({required this.value, required this.enabled, required this.onTap});
+
+  final String value;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: enabled ? 1 : 0.6,
+    child: Material(
+      color: Palette.inputFill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.md),
+        side: const BorderSide(color: Palette.borderStrong),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          height: 40,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(child: Text(value, style: mono(size: 14))),
+                const Icon(Icons.unfold_more, size: 16, color: Palette.mutedForeground),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

@@ -11,6 +11,9 @@ import 'data/phone_identity.dart';
 import 'data/secure_store.dart';
 import 'data/session.dart';
 import 'telemetry/outbox.dart';
+import 'video/camera.dart';
+import 'video/media_client.dart';
+import 'video/video_store.dart';
 
 final configProvider = Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
 
@@ -23,6 +26,13 @@ final sessionProvider = Provider<SessionManager>((ref) => throw UnimplementedErr
 
 /// Overridden in main with the opened outbox.
 final outboxProvider = Provider<Outbox>((ref) => throw UnimplementedError('outboxProvider'));
+
+/// Overridden in main with the opened video store.
+final videoStoreProvider = Provider<VideoStore>((ref) => throw UnimplementedError('videoStoreProvider'));
+
+final cameraProvider = Provider<VideoCamera>((ref) => VideoCamera());
+
+final mediaClientProvider = Provider<MediaClient>((ref) => MediaClient(ref.watch(gatewayProvider)));
 
 final apiProvider = Provider<MapacheApi>((ref) => MapacheApi(ref.watch(gatewayProvider), ref.watch(sessionProvider)));
 
