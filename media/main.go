@@ -32,10 +32,26 @@ func main() {
 		os.Exit(1)
 	}
 	if !config.IsProduction() {
-		if err := store.EnsureBucket(ctx); err != nil {
+		ensureLocalBucket(store)
+	}
+	api.Run(store)
+}
+
+// ensureLocalBucket waits for local storage, which opens its S3 port a few
+// seconds after its container starts.
+func ensureLocalBucket(store *storage.Store) {
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := store.EnsureBucket(ctx)
+		cancel()
+		if err == nil {
+			return
+		}
+		if attempt == 30 {
 			slog.Error("failed to create the local bucket", "bucket", config.S3Bucket, "error", err)
 			os.Exit(1)
 		}
+		slog.Info("local storage is not ready, retrying in 2s...", "error", err)
+		time.Sleep(2 * time.Second)
 	}
-	api.Run(store)
 }
