@@ -15,6 +15,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
 import { playlistUrl, videosQuery, type Video } from '@/lib/media'
+import { prefetchingLoader, SegmentPrefetcher, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -138,12 +139,34 @@ function gapsIn(fragments: Fragment[]): number[] {
   return gaps
 }
 
+// Seconds ready to play past t without another download: the buffer and the
+// prefetched segments that continue from it without a hole.
+function aheadOf(t: number, ...sources: TimeRange[][]): number {
+  const ranges = sources.flat().sort((a, b) => a[0] - b[0])
+  let end = t
+  for (const [start, stop] of ranges) {
+    if (start > end + 0.1) break
+    end = Math.max(end, stop)
+  }
+  return end - t
+}
+
+function formatMegabytes(bytes: number) {
+  return `${(bytes / (1024 * 1024)).toFixed(0)} MB`
+}
+
 function bufferedRanges(media: HTMLVideoElement): TimeRange[] {
   return Array.from({ length: media.buffered.length }, (_, i) => [media.buffered.start(i), media.buffered.end(i)])
 }
 
+// hls.js keeps its own 30 s buffer; the prefetcher reaches further and in
+// parallel so high-bitrate footage keeps up with playback.
+const prefetchOptions = { ahead: 180, maxBytes: 400 * 1024 * 1024, parallel: 3 }
+
 function Player({ orgId, video }: { orgId: string; video: Video }) {
   const media = useRef<HTMLVideoElement>(null)
+  const prefetcher = useRef<SegmentPrefetcher | null>(null)
+  const [prefetched, setPrefetched] = useState<PrefetchStatus>({ ranges: [], bytes: 0 })
   const frame = useRef<HTMLDivElement>(null)
   const [fragments, setFragments] = useState<Fragment[]>([])
   const [time, setTime] = useState(0)
@@ -158,8 +181,13 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
   useEffect(() => {
     const element = media.current
     if (!element || !supported) return
+    const segments = new SegmentPrefetcher(prefetchOptions, setPrefetched)
+    prefetcher.current = segments
     const hls = new Hls({
       startPosition: 0,
+      // Played footage is let go sooner so 4K's forward buffer fits the browser's quota.
+      backBufferLength: 60,
+      fLoader: prefetchingLoader(segments),
       xhrSetup: async (xhr, url) => {
         // Segments are presigned storage URLs that must not carry our token.
         if (new URL(url, window.location.href).origin !== window.location.origin) return
@@ -168,13 +196,20 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`)
       },
     })
-    hls.on(Hls.Events.LEVEL_LOADED, (_, data) => setFragments([...data.details.fragments]))
+    hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
+      setFragments([...data.details.fragments])
+      segments.setFragments(data.details.fragments)
+    })
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) setError(`Playback stopped: ${data.details}`)
     })
     hls.loadSource(playlistUrl(orgId, video.id))
     hls.attachMedia(element)
-    return () => hls.destroy()
+    return () => {
+      hls.destroy()
+      segments.destroy()
+      prefetcher.current = null
+    }
   }, [orgId, video.id, supported])
 
   // timeupdate only fires a few times a second, so read the clock every frame while playing.
@@ -240,11 +275,17 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
             onPause={() => setPlaying(false)}
             onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
             onDurationChange={(e) => setMediaDuration(e.currentTarget.duration)}
-            onProgress={(e) => setBuffered(bufferedRanges(e.currentTarget))}
+            onProgress={(e) => {
+              const ranges = bufferedRanges(e.currentTarget)
+              setBuffered(ranges)
+              prefetcher.current?.setBuffered(ranges)
+            }}
             onTimeUpdate={(e) => {
               setTime(e.currentTarget.currentTime)
               setBuffered(bufferedRanges(e.currentTarget))
+              prefetcher.current?.setPosition(e.currentTarget.currentTime)
             }}
+            onSeeking={(e) => prefetcher.current?.seeked(e.currentTarget.currentTime)}
             onSeeked={(e) => setTime(e.currentTarget.currentTime)}
             className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
           />
@@ -253,6 +294,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
               duration={duration}
               time={time}
               buffered={buffered}
+              downloaded={prefetched.ranges}
               gaps={gapsIn(fragments)}
               label={label}
               onSeek={seek}
@@ -289,7 +331,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
         {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
       </Panel>
       <Panel title="Position">
-        <StatGrid className="grid-cols-2 md:grid-cols-4">
+        <StatGrid className="grid-cols-2 md:grid-cols-5">
           <Stat label="Video time" value={formatClock(time)} />
           <Stat
             label="Real time"
@@ -301,6 +343,11 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
             label="Length"
             value={formatClock(video.duration_us / 1e6)}
             hint={video.ended_at ? `ended ${formatTime(Date.parse(video.ended_at))}` : 'still recording'}
+          />
+          <Stat
+            label="Downloaded ahead"
+            value={formatClock(aheadOf(time, buffered, prefetched.ranges))}
+            hint={`${formatMegabytes(prefetched.bytes)} waiting`}
           />
         </StatGrid>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
