@@ -103,12 +103,12 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug --dart-define-from-file=config/staging.json
 
-  # Main skips this: deploy-staging-ios builds and signs the same app, and
-  # macOS runners queue for minutes, so building twice doubles the wait.
+  # Main skips this: deploy-staging-ios builds and signs the same app on the
+  # same self-hosted Mac, so building twice doubles the wait.
   build-ios:
     needs: check
     if: github.ref != 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: [self-hosted, macOS]
     permissions:
       contents: read
     defaults:
@@ -123,7 +123,7 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          cache: ${{ runner.environment == 'github-hosted' }}
 
       - name: Build debug app
         run: flutter build ios --debug --no-codesign --dart-define-from-file=config/staging.json
