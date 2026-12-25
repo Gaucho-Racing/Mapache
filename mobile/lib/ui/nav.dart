@@ -154,10 +154,13 @@ class WordmarkFlight {
         builder: (_, _) => Positioned.fromRect(
           rect: rects.evaluate(curve)!,
           child: IgnorePointer(
-            child: FittedBox(
-              fit: BoxFit.contain,
-              alignment: Alignment.centerLeft,
-              child: _HeroWordmark(size: target.widget.size, color: colors.evaluate(curve)!),
+            child: Material(
+              type: MaterialType.transparency,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                alignment: Alignment.centerLeft,
+                child: _HeroWordmark(size: target.widget.size, color: colors.evaluate(curve)!),
+              ),
             ),
           ),
         ),
