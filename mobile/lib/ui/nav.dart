@@ -154,10 +154,13 @@ class WordmarkFlight {
         builder: (_, _) => Positioned.fromRect(
           rect: rects.evaluate(curve)!,
           child: IgnorePointer(
-            child: FittedBox(
-              fit: BoxFit.contain,
-              alignment: Alignment.centerLeft,
-              child: _HeroWordmark(size: target.widget.size, color: colors.evaluate(curve)!),
+            child: Material(
+              type: MaterialType.transparency,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                alignment: Alignment.centerLeft,
+                child: _HeroWordmark(size: target.widget.size, color: colors.evaluate(curve)!),
+              ),
             ),
           ),
         ),
@@ -189,6 +192,32 @@ class WordmarkFlight {
   }
 }
 
+enum StripSide { left, right }
+
+/// On the iPhone Duo, folded or open, iOS moves the status bar into a strip
+/// down one side and reports it as a safe-area inset on that side only, where
+/// a landscape phone insets both sides equally.
+StripSide? stripSide(EdgeInsets viewPadding) {
+  const strip = 44.0;
+  const edge = 24.0;
+  if (viewPadding.right >= strip && viewPadding.left < edge) return StripSide.right;
+  if (viewPadding.left >= strip && viewPadding.right < edge) return StripSide.left;
+  return null;
+}
+
+/// Set by the shell while its navigation lives in the side strip, which then
+/// also carries the Back button.
+class SideStrip extends InheritedWidget {
+  const SideStrip({super.key, required this.active, required super.child});
+
+  final bool active;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SideStrip>()?.active ?? false;
+
+  @override
+  bool updateShouldNotify(SideStrip oldWidget) => active != oldWidget.active;
+}
+
 /// A screen with the Mapache header. Without a title the header is just the
 /// wordmark; with one, the wordmark shrinks to sit above the title.
 class MapachePage extends StatelessWidget {
@@ -208,7 +237,6 @@ class MapachePage extends StatelessWidget {
           final gutter = math.max(0.0, (constraints.maxWidth - maxWidth) / 2);
           return PageFrame(
             gutter: gutter,
-            width: constraints.maxWidth - 2 * gutter,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -226,7 +254,7 @@ class MapachePage extends StatelessWidget {
   );
 
   Widget _header(BuildContext context) {
-    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    final canPop = !SideStrip.of(context) && (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
     return title == null
         ? SizedBox(
             height: 64,
@@ -275,25 +303,29 @@ class MapachePage extends StatelessWidget {
   }
 }
 
-/// The content column of the enclosing [MapachePage]: its width, and the
-/// space on each side of it once the screen is wider than the page allows.
+/// The space on each side of the enclosing [MapachePage]'s content column once
+/// the screen is wider than the page allows.
 class PageFrame extends InheritedWidget {
-  const PageFrame({super.key, required this.gutter, required this.width, required super.child});
+  const PageFrame({super.key, required this.gutter, required super.child});
 
   final double gutter;
-  final double width;
 
   static PageFrame? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PageFrame>();
 
   @override
-  bool updateShouldNotify(PageFrame oldWidget) => gutter != oldWidget.gutter || width != oldWidget.width;
+  bool updateShouldNotify(PageFrame oldWidget) => gutter != oldWidget.gutter;
 }
 
 /// [base] widened by the page gutter, so a scroll view can span the whole
-/// screen while its content stays in the page column.
+/// screen while its content stays in the page column, and lifted clear of the
+/// home indicator when no tab bar sits below it.
 EdgeInsets pagePadding(BuildContext context, EdgeInsets base) {
   final gutter = PageFrame.maybeOf(context)?.gutter ?? 0;
-  return base.copyWith(left: base.left + gutter, right: base.right + gutter);
+  return base.copyWith(
+    left: base.left + gutter,
+    right: base.right + gutter,
+    bottom: base.bottom + MediaQuery.paddingOf(context).bottom,
+  );
 }
 
 class _BackButton extends StatelessWidget {
@@ -327,10 +359,20 @@ void openPage(BuildContext context, {required String title, required Widget chil
 /// A navigator per tab, with its own hero controller so the wordmark can fly
 /// between the tab's pages.
 class TabNavigator extends StatefulWidget {
-  const TabNavigator({super.key, required this.navigatorKey, required this.wordmarks, required this.root});
+  const TabNavigator({
+    super.key,
+    required this.navigatorKey,
+    required this.wordmarks,
+    required this.canPop,
+    required this.root,
+  });
 
   final GlobalKey<NavigatorState> navigatorKey;
   final WordmarkRegistry wordmarks;
+
+  /// Whether the tab has a page to go back from, for a Back button drawn
+  /// outside the navigator.
+  final ValueNotifier<bool> canPop;
   final Widget root;
 
   @override
@@ -339,6 +381,7 @@ class TabNavigator extends StatefulWidget {
 
 class _TabNavigatorState extends State<TabNavigator> {
   final _heroes = HeroController();
+  late final _depth = _DepthObserver(widget.canPop);
 
   @override
   void dispose() {
@@ -351,8 +394,34 @@ class _TabNavigatorState extends State<TabNavigator> {
     registry: widget.wordmarks,
     child: Navigator(
       key: widget.navigatorKey,
-      observers: [_heroes],
+      observers: [_heroes, _depth],
       onGenerateRoute: (settings) => MaterialPageRoute<void>(settings: settings, builder: (_) => widget.root),
     ),
   );
+}
+
+class _DepthObserver extends NavigatorObserver {
+  _DepthObserver(this.canPop);
+
+  final ValueNotifier<bool> canPop;
+
+  void _update() {
+    final nav = navigator;
+    if (nav == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (nav.mounted) canPop.value = nav.canPop();
+    });
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _update();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _update();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _update();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _update();
 }
