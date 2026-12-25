@@ -32,6 +32,16 @@ services:
       INGEST_CACHE_TTL: 1s
       INGEST_ACTIVITY_FLUSH_INTERVAL: 1s
 
+  seaweedfs:
+    ports: !override
+      - "127.0.0.1:18333:8333"
+
+  # Presigned URLs must point at the e2e stack's storage port.
+  media:
+    environment:
+      MEDIA_CACHE_TTL: 1s
+      MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:18333
+
   # The suite never sends real email, whatever the developer's .env holds.
   auth:
     ports: !reset []

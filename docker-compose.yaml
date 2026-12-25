@@ -87,6 +87,20 @@ services:
     depends_on:
       - auth
 
+  # S3-compatible storage standing in for the video bucket. Media creates the
+  # bucket on boot outside production; presigned URLs point at port 8333 so
+  # clients on the host can reach them.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59
+    command: ["mini", "-dir=/data", "-s3.port=8333"]
+    environment:
+      AWS_ACCESS_KEY_ID: mapache
+      AWS_SECRET_ACCESS_KEY: mapache-local-secret
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - seaweeddata:/data
+
   # Migrations are never applied automatically. Run them by hand:
   #   docker compose run --rm migrator status
   #   docker compose run --rm migrator up
@@ -168,6 +182,28 @@ services:
       kafka:
         condition: service_healthy
 
+  # /media/ping stays 503 until the migrations it needs have been applied.
+  media:
+    build:
+      context: .
+      dockerfile: media/Dockerfile
+    environment:
+      ENV: DEV
+      AUTH_ISSUER: https://mapache-development.racing
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      AUTH_SERVICE_URL: http://auth:8080
+      CORE_SERVICE_URL: http://core:8082
+      MEDIA_S3_BUCKET: mapache-video-local
+      MEDIA_S3_ENDPOINT: http://seaweedfs:8333
+      MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:8333
+      MEDIA_S3_ACCESS_KEY_ID: mapache
+      MEDIA_S3_SECRET_ACCESS_KEY: mapache-local-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
   # its links match that mount, so it isn't published on its own port.
   admin:
@@ -214,6 +250,7 @@ services:
       - auth
       - core
       - ingest
+      - media
       - admin
       - web
 
@@ -221,3 +258,4 @@ volumes:
   pgdata:
   chdata:
   kafkadata:
+  seaweeddata:

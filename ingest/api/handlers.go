@@ -303,7 +303,7 @@ func MQTTAuth(c *gin.Context) {
 		c.JSON(http.StatusOK, service.MQTTAuth{Result: "deny"})
 		return
 	}
-	auth, err := resolver.AuthenticateMQTT(c.Request.Context(), req.Username, req.Password, req.ClientID)
+	auth, err := service.AuthenticateMQTT(c.Request.Context(), resolver, req.Username, req.Password, req.ClientID)
 	if err != nil {
 		slog.Error("authenticate mqtt client", "username", req.Username, "error", err)
 		fail(c, http.StatusServiceUnavailable, service.ErrUnavailable.Error())

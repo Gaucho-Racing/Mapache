@@ -85,7 +85,7 @@ func MessageEvent(up *Uploader, transport string, payload []byte, part *Part, re
 
 // ResolveKeyIDWaiting waits out core or auth being unavailable rather than
 // failing, so a broker consumer holds the message back instead of dropping it.
-func (r *Resolver) ResolveKeyIDWaiting(ctx context.Context, keyID string) (*Uploader, error) {
+func ResolveKeyIDWaiting(ctx context.Context, r *Resolver, keyID string) (*Uploader, error) {
 	for attempt := 0; ; attempt++ {
 		up, err := r.ResolveKeyID(ctx, keyID)
 		if !errors.Is(err, ErrUnavailable) {
