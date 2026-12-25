@@ -327,7 +327,9 @@ func idLink(s string) string {
 const repositoryURL = "https://github.com/Gaucho-Racing/Mapache"
 
 type buildLabel struct {
-	Name        string
+	Name string
+	// Env is "development", "staging" or "production".
+	Env         string
 	Version     string
 	CommitShort string
 	CommitURL   string
@@ -338,7 +340,7 @@ type buildLabel struct {
 // builds carry a version, other CI builds only a commit, local builds neither.
 func currentBuild() buildLabel {
 	info := buildinfo.Get()
-	label := buildLabel{Name: "MAPACHE DEVELOPMENT"}
+	label := buildLabel{Name: "MAPACHE DEVELOPMENT", Env: "development"}
 	if info.Commit == "unknown" {
 		return label
 	}
@@ -349,9 +351,11 @@ func currentBuild() buildLabel {
 	}
 	if info.Version != "" {
 		label.Name = "MAPACHE PRODUCTION"
+		label.Env = "production"
 		label.Version = "v" + info.Version
 	} else {
 		label.Name = "MAPACHE STAGING"
+		label.Env = "staging"
 	}
 	return label
 }

@@ -19,6 +19,7 @@ func TestAdminPages(t *testing.T) {
 		want string
 	}{
 		{"/admin/", "Overview"},
+		{"/admin/", "env-banner-development"},
 		{"/admin/entities?q=" + url.QueryEscape(e.Email), e.ID},
 		{"/admin/entities/" + e.ID, e.Email},
 		{"/admin/sessions?entity=" + e.ID, s.SessionID},
