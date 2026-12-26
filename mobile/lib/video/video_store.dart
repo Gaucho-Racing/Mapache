@@ -24,17 +24,20 @@ class LocalVideo {
     this.problem,
   });
 
-  factory LocalVideo.fromRow(Map<String, Object?> r) => LocalVideo(
+  factory LocalVideo.fromRow(Map<String, Object?> r, String Function(String) resolve) => LocalVideo(
     localId: r['local_id']! as String,
     scope: (deviceId: r['device_id']! as String, vehicleId: r['vehicle_id']! as String),
-    dir: r['dir']! as String,
+    dir: resolve(r['dir']! as String),
     remoteId: r['remote_id'] as String?,
     codec: r['codec']! as String,
     width: r['width']! as int,
     height: r['height']! as int,
     startedAtUs: r['started_at_us']! as int,
     endedAtUs: r['ended_at_us'] as int?,
-    initPath: r['init_path'] as String?,
+    initPath: switch (r['init_path']) {
+      final String path => resolve(path),
+      _ => null,
+    },
     initSize: r['init_size'] as int?,
     initDone: r['init_done'] == 1,
     finished: r['finished'] == 1,
@@ -64,6 +67,9 @@ class LocalVideo {
 /// Where a video's segments stand, for listing it with its recording.
 class VideoSummary {
   const VideoSummary({
+    required this.scope,
+    required this.startedAt,
+    this.endedAt,
     required this.recording,
     required this.finished,
     this.problem,
@@ -77,6 +83,12 @@ class VideoSummary {
   });
 
   factory VideoSummary.fromRow(Map<String, Object?> r) => VideoSummary(
+    scope: (deviceId: r['device_id']! as String, vehicleId: r['vehicle_id']! as String),
+    startedAt: DateTime.fromMicrosecondsSinceEpoch(r['started_at_us']! as int),
+    endedAt: switch (r['ended_at_us']) {
+      final int us => DateTime.fromMicrosecondsSinceEpoch(us),
+      _ => null,
+    },
     recording: r['ended_at_us'] == null,
     finished: r['finished'] == 1,
     problem: r['problem'] as String?,
@@ -89,6 +101,9 @@ class VideoSummary {
     pendingBytes: r['pending_bytes']! as int,
   );
 
+  final Scope scope;
+  final DateTime startedAt;
+  final DateTime? endedAt;
   final bool recording;
   final bool finished;
   final String? problem;
@@ -118,9 +133,9 @@ class LocalSegment {
     this.rejected = false,
   });
 
-  factory LocalSegment.fromRow(Map<String, Object?> r) => LocalSegment(
+  factory LocalSegment.fromRow(Map<String, Object?> r, String Function(String) resolve) => LocalSegment(
     seq: r['seq']! as int,
-    path: r['path']! as String,
+    path: resolve(r['path']! as String),
     sizeBytes: r['size_bytes']! as int,
     startedAtUs: r['started_at_us']! as int,
     durationUs: r['duration_us']! as int,
@@ -152,7 +167,9 @@ class LocalSegment {
 
 /// Videos recorded on this phone and every segment of them. A segment's file
 /// is deleted only once media confirms it has the upload; anything that has
-/// not uploaded, including what media refuses, stays on disk.
+/// not uploaded, including what media refuses, stays on disk. Paths are kept
+/// relative to [root], because iOS moves the app's data directory when the
+/// app is updated.
 class VideoStore {
   VideoStore(this._db, this.root);
 
@@ -168,9 +185,42 @@ class VideoStore {
     final support = await getApplicationSupportDirectory();
     final root = Directory(p.join(support.path, 'videos'));
     await root.create(recursive: true);
-    final db = await openDatabase(p.join(await getDatabasesPath(), 'video.db'), version: 1, onCreate: _create);
+    final db = await openDatabase(
+      p.join(await getDatabasesPath(), 'video.db'),
+      version: 2,
+      onCreate: _create,
+      onUpgrade: _upgrade,
+    );
     return VideoStore(db, root);
   }
+
+  /// Version 1 stored absolute paths, which broke on every app update: the
+  /// files were still there, but uploads called them missing and gave up.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    if (from < 2) {
+      String relative(String column) =>
+          "$column = substr($column, instr($column, '/videos/') + 8) WHERE instr($column, '/videos/') > 0";
+      await db.execute('UPDATE video SET ${relative('dir')}');
+      await db.execute('UPDATE video SET ${relative('init_path')}');
+      await db.execute('UPDATE segment SET ${relative('path')}');
+      await db.execute(
+        "UPDATE video SET problem = NULL WHERE problem = 'The first segment of this video is missing from the phone.'",
+      );
+      await db.execute(
+        "UPDATE segment SET rejected = 0, attempts = 0, last_error = NULL WHERE last_error = 'The file is missing from the phone.'",
+      );
+    }
+  }
+
+  String _relative(String path) {
+    final at = path.indexOf('/videos/');
+    return at < 0 ? path : path.substring(at + '/videos/'.length);
+  }
+
+  String _resolve(String stored) => p.isAbsolute(stored) ? stored : p.join(root.path, stored);
+
+  /// Gives up on a video media would not take, so the next pass tries again.
+  Future<void> clearProblem(String localId) => _update(localId, {'problem': null});
 
   static Future<void> _create(Database db, int version) async {
     await db.execute('''
@@ -222,7 +272,7 @@ class VideoStore {
     'local_id': localId,
     'device_id': scope.deviceId,
     'vehicle_id': scope.vehicleId,
-    'dir': dir,
+    'dir': _relative(dir),
     'codec': codec,
     'width': width,
     'height': height,
@@ -231,12 +281,12 @@ class VideoStore {
   });
 
   Future<void> setInit(String localId, {required String path, required int sizeBytes}) =>
-      _update(localId, {'init_path': path, 'init_size': sizeBytes});
+      _update(localId, {'init_path': _relative(path), 'init_size': sizeBytes});
 
   Future<void> addSegment(String localId, LocalSegment s) => _db.insert('segment', {
     'local_id': localId,
     'seq': s.seq,
-    'path': s.path,
+    'path': _relative(s.path),
     'size_bytes': s.sizeBytes,
     'started_at_us': s.startedAtUs,
     'duration_us': s.durationUs,
@@ -273,7 +323,7 @@ class VideoStore {
       _db.update('video', values, where: 'local_id = ?', whereArgs: [localId]);
 
   Future<List<LocalVideo>> videos() async =>
-      (await _db.query('video', orderBy: 'created_at')).map(LocalVideo.fromRow).toList();
+      (await _db.query('video', orderBy: 'created_at')).map((r) => LocalVideo.fromRow(r, _resolve)).toList();
 
   /// Every segment of the video, uploaded or not, in order.
   Future<List<LocalSegment>> segments(String localId) async => (await _db.query(
@@ -281,7 +331,7 @@ class VideoStore {
     where: 'local_id = ?',
     whereArgs: [localId],
     orderBy: 'seq',
-  )).map(LocalSegment.fromRow).toList();
+  )).map((r) => LocalSegment.fromRow(r, _resolve)).toList();
 
   /// Segments still to send: not uploaded and not refused by media.
   Future<List<LocalSegment>> unsent(String localId) async => (await _db.query(
@@ -289,7 +339,7 @@ class VideoStore {
     where: 'local_id = ? AND uploaded_at_us IS NULL AND rejected = 0',
     whereArgs: [localId],
     orderBy: 'seq',
-  )).map(LocalSegment.fromRow).toList();
+  )).map((r) => LocalSegment.fromRow(r, _resolve)).toList();
 
   Future<int> pendingSegments() async =>
       Sqflite.firstIntValue(
@@ -299,7 +349,7 @@ class VideoStore {
 
   Future<Map<String, VideoSummary>> summaries() async {
     final rows = await _db.rawQuery('''
-      SELECT v.local_id, v.ended_at_us, v.finished, v.problem,
+      SELECT v.local_id, v.device_id, v.vehicle_id, v.started_at_us, v.ended_at_us, v.finished, v.problem,
         COUNT(s.seq) AS segments,
         COALESCE(SUM(s.uploaded_at_us IS NOT NULL), 0) AS uploaded,
         COALESCE(SUM(s.uploaded_at_us IS NULL AND s.rejected = 0), 0) AS pending,
@@ -330,7 +380,7 @@ class VideoStore {
       final localId = r['local_id']! as String;
       await _db.delete('segment', where: 'local_id = ?', whereArgs: [localId]);
       await _db.delete('video', where: 'local_id = ?', whereArgs: [localId]);
-      await _deleteEmptyDir(r['dir']! as String);
+      await _deleteEmptyDir(_resolve(r['dir']! as String));
     }
   }
 

@@ -8,9 +8,8 @@ import '../video/camera.dart';
 import '../video/video_settings.dart';
 import '../video/video_uploads.dart';
 import 'kit.dart';
-import 'nav.dart';
-import 'segments_screen.dart';
 import 'theme.dart';
+import 'videos_screen.dart';
 
 /// Turns video on for the next recording and picks its format from what the
 /// camera offers. Shows [preview] when given; in landscape the record screen
@@ -292,11 +291,11 @@ class _VideoPanelState extends ConsumerState<VideoPanel> {
         Align(
           alignment: Alignment.centerLeft,
           child: Btn(
-            label: 'View segments',
+            label: 'View videos',
             leading: Icons.list_alt,
             size: BtnSize.sm,
             variant: BtnVariant.outline,
-            onPressed: () => openPage(context, title: 'Video segments', child: const SegmentsList()),
+            onPressed: () => openVideos(context),
           ),
         ),
         if (recorder.videoError != null) ...[const SizedBox(height: 12), FormError(recorder.videoError!)],
