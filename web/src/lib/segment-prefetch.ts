@@ -14,7 +14,7 @@ export type PrefetchOptions = {
   ahead: number
   // Bytes held in memory waiting for the player, across every segment.
   maxBytes: number
-  // Segments downloaded at once.
+  // Most segments downloaded at once, reached one finished segment at a time.
   parallel: number
 }
 
@@ -122,6 +122,10 @@ export class SegmentPrefetcher {
   private fragments: Fragment[] = []
   private buffered: TimeRange[] = []
   private position = 0
+  // Only the segment at the playhead downloads until it lands, so playback
+  // starts with the whole connection behind it.
+  private focusing = true
+  private slots = 1
   private destroyed = false
   private finished: Download[] = []
   private progressTimer: number | undefined
@@ -153,12 +157,27 @@ export class SegmentPrefetcher {
   /** After a seek the player may have dropped what it was handed, so only trust the buffer. */
   seeked(seconds: number) {
     this.delivered.clear()
-    this.setPosition(seconds)
+    this.position = seconds
+    const target = this.window().at(0)
+    if (target && !this.isReady(target)) {
+      this.focusing = true
+      this.slots = 1
+    }
+    this.schedule()
   }
 
   private isBuffered(fragment: Fragment) {
     const end = fragment.start + fragment.duration
     return this.buffered.some(([from, to]) => from <= fragment.start + 0.05 && to >= end - 0.05)
+  }
+
+  private isReady(fragment: Fragment) {
+    const key = keyOf(fragment.url)
+    return this.delivered.has(key) || this.entries.get(key)?.done === true || this.isBuffered(fragment)
+  }
+
+  private hasJustFailed(key: string) {
+    return Date.now() - (this.failed.get(key) ?? 0) < retryAfterMs
   }
 
   /** Waits for the segment, downloading it now if it is not already on its way. */
@@ -229,6 +248,7 @@ export class SegmentPrefetcher {
         entry.bytes = data.byteLength
         entry.done = true
         this.failed.delete(key)
+        if (fragment) this.slots = Math.min(this.options.parallel, this.slots + 1)
         this.notify()
         this.schedule()
         return data
@@ -258,10 +278,14 @@ export class SegmentPrefetcher {
   private schedule() {
     if (this.destroyed) return
     const wanted = this.window()
+    const target = wanted.at(0)
+    if (target && (this.isReady(target) || this.hasJustFailed(keyOf(target.url)))) this.focusing = false
+    const focused = this.focusing ? wanted.slice(0, 1) : wanted
     const keep = new Set(wanted.map((f) => keyOf(f.url)))
+    const downloadable = new Set(focused.map((f) => keyOf(f.url)))
     let changed = false
     for (const [key, entry] of this.entries) {
-      if (keep.has(key) || entry.waiters > 0) continue
+      if (entry.waiters > 0 || (entry.done ? keep : downloadable).has(key)) continue
       entry.controller.abort()
       this.entries.delete(key)
       changed = true
@@ -273,12 +297,10 @@ export class SegmentPrefetcher {
       if (entry.done) held += entry.bytes
       else inFlight++
     }
-    const now = Date.now()
-    for (const fragment of wanted) {
-      if (inFlight >= this.options.parallel || held >= this.options.maxBytes) break
+    for (const fragment of focused) {
+      if (!this.focusing && (inFlight >= this.slots || held >= this.options.maxBytes)) break
       const key = keyOf(fragment.url)
-      if (this.entries.has(key) || this.delivered.has(key) || this.isBuffered(fragment)) continue
-      if (now - (this.failed.get(key) ?? 0) < retryAfterMs) continue
+      if (this.entries.has(key) || this.isReady(fragment) || this.hasJustFailed(key)) continue
       this.start(key, fragment.url)
       inFlight++
     }
