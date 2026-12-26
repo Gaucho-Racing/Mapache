@@ -208,7 +208,7 @@ func TestSessionsFollowTheUniversalGPSMapping(t *testing.T) {
 		t.Errorf("distance without a GPS mapping = %v", *list[0].DistanceM)
 	}
 
-	for _, m := range []struct{ universal, source string }{{"mapache.gps.latitude", "tcm.lat_e7"}, {"mapache.gps.longitude", "tcm.lon_e7"}} {
+	for _, m := range []struct{ universal, source string }{{"mapache.location.latitude", "tcm.lat_e7"}, {"mapache.location.longitude", "tcm.lon_e7"}} {
 		call(t, http.MethodPut, signalsVehiclePath(o, v)+"/universal/"+m.universal,
 			map[string]any{"source": m.source, "scale": 1e-7}, owner.Token).expect(t, http.StatusOK)
 	}
