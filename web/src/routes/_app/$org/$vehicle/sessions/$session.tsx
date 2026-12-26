@@ -243,9 +243,9 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
               ) : undefined
             }
             className={footage.length > 0 ? 'xl:col-span-7' : 'xl:col-span-9'}
-            bodyClassName="p-0"
+            bodyClassName="relative min-h-[460px] p-0"
           >
-            <div className="h-[460px] overflow-hidden rounded-b-xl">
+            <div className="absolute inset-0 overflow-hidden rounded-b-xl">
               {series.isPending ? (
                 <Empty>Loading route…</Empty>
               ) : data.points.length === 0 ? (

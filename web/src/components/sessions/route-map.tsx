@@ -152,6 +152,8 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
     map.addControl({ onAdd: () => followControl, onRemove: () => followControl.remove() }, 'top-right')
     map.on('dragstart', () => setFollow(false))
     mapRef.current = map
+    const resizer = new ResizeObserver(() => map.resize())
+    resizer.observe(containerRef.current)
 
     map.on('style.load', () => {
       const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -222,6 +224,7 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
     map.on('mouseout', () => playback.setHover(null))
 
     return () => {
+      resizer.disconnect()
       setReady(false)
       mapRef.current = null
       map.remove()
