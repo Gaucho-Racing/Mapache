@@ -20,6 +20,7 @@
   <a class="stat" href="{{base}}/ingest"><span class="label">Uploads (24h)</span><span class="value">{{num .Ingest.Totals.Messages}}</span></a>
   <a class="stat" href="{{base}}/ingest#problems"><span class="label">Uploads with problems (24h)</span><span class="value">{{num .Ingest.Totals.Flagged}}</span></a>
   {{end}}
+  <a class="stat" href="{{base}}/jobs"><span class="label">Dead jobs</span><span class="value">{{num .Overview.DeadJobs}}</span></a>
   <a class="stat" href="{{base}}/databases/postgres/migrations"><span class="label">Schema version</span><span class="value">{{.Overview.SchemaVersion}}</span></a>
 </div>
 <h2>Recent events</h2>

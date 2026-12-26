@@ -24,6 +24,8 @@ const (
 	Upload            Prefix = "upl"
 	AdminAuditEvent   Prefix = "aud"
 	Video             Prefix = "vid"
+	Job               Prefix = "job"
+	JobRun            Prefix = "jrn"
 )
 
 func New(p Prefix) string {

@@ -51,6 +51,12 @@ upstreams:
     instances:
       - http://media:8084
 
+  sessions:
+    name: mapache-sessions
+    version: 4.0.0
+    instances:
+      - http://sessions:8085
+
   admin:
     name: mapache-admin
     version: 4.0.0
@@ -110,6 +116,14 @@ routes:
     match:
       path: /api/media/*
     upstream: media
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  - name: sessions
+    match:
+      path: /api/sessions/*
+    upstream: sessions
     rewrite:
       strip_prefix: /api
     envelope: default

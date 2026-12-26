@@ -119,10 +119,10 @@ tbody tr:hover { background: var(--hover); }
 table.rows td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--gray-bg); color: var(--gray); }
-.badge-active, .badge-login_succeeded { background: var(--green-bg); color: var(--green); }
-.badge-revoked, .badge-login_failed, .badge-session_revoked { background: var(--red-bg); color: var(--red); }
-.badge-rotated, .badge-refreshed { background: var(--blue-bg); color: var(--blue); }
-.badge-expired, .badge-declined { background: var(--amber-bg); color: var(--amber); }
+.badge-active, .badge-login_succeeded, .badge-succeeded { background: var(--green-bg); color: var(--green); }
+.badge-revoked, .badge-login_failed, .badge-session_revoked, .badge-dead { background: var(--red-bg); color: var(--red); }
+.badge-rotated, .badge-refreshed, .badge-running { background: var(--blue-bg); color: var(--blue); }
+.badge-expired, .badge-declined, .badge-failed, .badge-abandoned, .badge-paused { background: var(--amber-bg); color: var(--amber); }
 
 .props { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 0; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .props dt { color: var(--muted); }
@@ -246,3 +246,5 @@ td.limit-cell { width: 1%; }
 .person { display: flex; align-items: center; gap: 10px; }
 .avatar { width: 28px; height: 28px; flex-shrink: 0; border-radius: 999px; background: var(--gray-bg); object-fit: cover; }
 .avatar-initial { display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); }
+.actions { display: flex; gap: 6px; }
+.actions form { margin: 0; }
