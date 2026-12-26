@@ -85,6 +85,7 @@ sealed class CameraEvent {
       startedAtUs: m['started_at_us']! as int,
       durationUs: m['duration_us']! as int,
     ),
+    'paused' => CameraPaused(endedAtUs: m['ended_at_us'] as int?),
     'live' => LiveChanged(LiveState.values.byName(m['state']! as String), message: m['message'] as String?),
     _ => CameraFailed(m['message'] as String? ?? 'The camera stopped.'),
   };
@@ -120,6 +121,16 @@ class SegmentWritten extends CameraEvent {
   final int sizeBytes;
   final int startedAtUs;
   final int durationUs;
+}
+
+/// The camera was taken away, usually because the app went to the
+/// background. The video so far is sealed; recording carries on into a new
+/// video once [VideoCamera.resume] names its directory.
+class CameraPaused extends CameraEvent {
+  const CameraPaused({this.endedAtUs});
+
+  /// The end of the last frame written, when the writer finished cleanly.
+  final int? endedAtUs;
 }
 
 /// [waiting] is never sent by the camera: the recorder uses it while the
@@ -177,6 +188,9 @@ class VideoCamera {
   Future<void> release() => _methods.invokeMethod<void>('release');
 
   Future<void> start(String dir) => _methods.invokeMethod<void>('start', {'dir': dir});
+
+  /// Carries on after [CameraPaused], writing a new video into [dir].
+  Future<void> resume(String dir) => _methods.invokeMethod<void>('resume', {'dir': dir});
 
   /// Streams what is being recorded to a LiveKit room until [stopLive] or
   /// [stop]. Progress arrives as [LiveChanged] events.

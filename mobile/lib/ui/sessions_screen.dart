@@ -294,7 +294,7 @@ class _SessionCard extends StatelessWidget {
     final video = v == null
         ? null
         : videoPhase(
-            id: session.id,
+            ids: v.parts,
             problem: v.problem != null,
             pending: v.pending,
             rejected: v.rejected,
