@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,8 +81,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
       ),
       const _TabItem(icon: Icons.cloud_upload_outlined, activeIcon: Icons.cloud_upload, label: 'Sessions'),
     ];
-    final viewPadding = MediaQuery.viewPaddingOf(context);
-    final strip = stripSide(viewPadding);
+    final media = MediaQuery.of(context);
+    final viewPadding = media.viewPadding;
+    final strip = stripSide(viewPadding) ?? (media.orientation == Orientation.landscape ? StripSide.right : null);
     final tabs = SideStrip(
       active: strip != null,
       child: IndexedStack(
@@ -120,11 +123,21 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
         ),
       );
     }
-    final width = strip == StripSide.right ? viewPadding.right : viewPadding.left;
+    final inset = strip == StripSide.right ? viewPadding.right : viewPadding.left;
+    final width = max(inset, _stripWidth);
+    EdgeInsets reserve(EdgeInsets insets) =>
+        strip == StripSide.right ? insets.copyWith(right: width) : insets.copyWith(left: width);
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(child: tabs),
+          Positioned.fill(
+            child: width > inset
+                ? MediaQuery(
+                    data: media.copyWith(padding: reserve(media.padding), viewPadding: reserve(viewPadding)),
+                    child: tabs,
+                  )
+                : tabs,
+          ),
           Positioned(
             top: 0,
             bottom: 0,
@@ -197,6 +210,10 @@ class _TabItem {
 }
 
 const _motion = Duration(milliseconds: 240);
+
+/// The narrowest the side bar gets. The iPhone Duo's strip is already wider;
+/// a landscape phone's safe area may not be, so pages are inset to make room.
+const _stripWidth = 76.0;
 
 /// A segmented control pinned above the home indicator: equal segments in an
 /// inset track, with a raised thumb that slides to the active one.
