@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$r := .Run}}
+<p class="crumbs"><a href="{{base}}/jobs">Jobs</a> / <a href="{{base}}/jobs/runs?kind={{$r.Kind}}">{{$r.Kind}}</a> /</p>
+<div class="title-row">
+  <h1 class="mono">{{$r.ID}}</h1>
+  {{if $r.Unresolved}}{{if not $r.RequeueRequestedAt}}
+  <div class="actions">
+    <form method="post" action="{{base}}/jobs/runs/{{$r.ID}}/requeue"><button type="submit">Requeue</button></form>
+    <form method="post" action="{{base}}/jobs/runs/{{$r.ID}}/discard"><button type="submit" class="danger" onclick="return confirm('Discard this job? It will not run again.')">Discard</button></form>
+  </div>
+  {{end}}{{end}}
+</div>
+<dl class="props">
+  <dt>Status</dt><dd><span class="badge badge-{{$r.Status}}">{{$r.Status}}</span>
+    {{with $r.RequeuedAt}} requeued <span class="muted" title="{{ts .}}">{{ago .}}</span>
+    {{else}}{{with $r.RequeueRequestedAt}} requeue requested <span class="muted" title="{{ts .}}">{{ago .}}</span>{{end}}{{end}}
+    {{with $r.DiscardedAt}} discarded <span class="muted" title="{{ts .}}">{{ago .}}</span>{{end}}</dd>
+  <dt>Kind</dt><dd class="mono">{{$r.Kind}}</dd>
+  <dt>Job</dt><dd><a class="mono" href="{{base}}/jobs/runs?job={{$r.JobID}}">{{$r.JobID}}</a></dd>
+  <dt>Key</dt><dd class="mono">{{with $r.Key}}<a href="{{base}}/jobs/runs?kind={{$r.Kind}}&key={{.}}">{{.}}</a>{{else}}<span class="muted">—</span>{{end}}</dd>
+  <dt>Attempt</dt><dd>{{$r.Attempt}}</dd>
+  <dt>Merged</dt><dd>{{$r.Merged}} queued job{{if ne $r.Merged 1}}s{{end}}</dd>
+  <dt>Origin</dt><dd class="mono">{{$r.Origin}}</dd>
+  <dt>Worker</dt><dd class="mono">{{$r.Worker}}</dd>
+  <dt>Enqueued</dt><dd title="{{ts $r.EnqueuedAt}}">{{ago $r.EnqueuedAt}} <span class="muted">· waited {{$r.Waited}}</span></dd>
+  <dt>Started</dt><dd title="{{ts $r.StartedAt}}">{{ago $r.StartedAt}}</dd>
+  <dt>Finished</dt><dd>{{with $r.FinishedAt}}<span title="{{ts .}}">{{ago .}}</span> <span class="muted">· took {{$r.Duration}}</span>{{else}}<span class="muted">running for {{$r.Duration}}</span>{{end}}</dd>
+  {{with $r.Error}}<dt>Error</dt><dd><pre>{{.}}</pre></dd>{{end}}
+  <dt>Payload</dt><dd><pre>{{$r.PrettyPayload}}</pre></dd>
+</dl>
+
+<h2>Attempts</h2>
+{{template "jobRunsTable" .Attempts}}
+{{end}}

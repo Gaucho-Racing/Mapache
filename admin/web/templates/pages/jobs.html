@@ -1,0 +1,54 @@
+{{define "content"}}
+<h1>Jobs</h1>
+<p class="hint">Background and scheduled work, queued through Kafka. Each kind runs in one service; workers report every 10 seconds.</p>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Kind</th><th>Service</th><th>Workers</th><th>Backlog</th><th>Retrying</th><th>Succeeded (24h)</th><th>Failed (24h)</th><th>Dead</th><th>p50 / p95</th><th>Last run</th><th>Schedule</th><th></th></tr></thead>
+  <tbody>
+  {{range .Kinds}}
+    <tr>
+      <td><a class="mono" href="{{base}}/jobs/runs?kind={{.Name}}">{{.Name}}</a><br><span class="muted">{{.Description}}</span></td>
+      <td>{{.Service}}</td>
+      <td>{{if .Workers}}<span class="badge badge-up">{{.Workers}} up</span>{{else}}<span class="badge badge-down">none</span>{{end}}</td>
+      <td>{{num .Backlog}}</td>
+      <td>{{num .Retrying}}</td>
+      <td><a href="{{base}}/jobs/runs?kind={{.Name}}&status=succeeded">{{num .Succeeded}}</a></td>
+      <td><a href="{{base}}/jobs/runs?kind={{.Name}}&status=failed">{{num .Failed}}</a>{{if .Abandoned}} <span class="muted">+{{.Abandoned}} abandoned</span>{{end}}</td>
+      <td>{{if .Dead}}<a class="badge badge-dead" href="{{base}}/jobs/runs?kind={{.Name}}&status=dead">{{.Dead}}</a>{{else}}0{{end}}</td>
+      <td class="mono">{{if .P50}}{{.P50Text}} / {{.P95Text}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .LastStatus}}<span class="badge badge-{{.}}">{{.}}</span>{{end}}{{with .LastStartedAt}} <span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
+      <td>
+        {{if .Every}}
+          every {{.Every}}
+          {{with .Schedule}}
+            {{if .PausedAt}}<br><span class="badge badge-paused">paused</span> <span class="muted" title="{{ts .PausedAt}}">{{ago .PausedAt}}</span>
+            {{else}}<br><span class="muted">next <span title="{{ts .NextRunAt}}">{{ago .NextRunAt}}</span></span>{{end}}
+          {{else}}<br><span class="muted">not synced yet</span>{{end}}
+        {{else}}<span class="muted">on demand</span>{{end}}
+      </td>
+      <td>
+        {{if .Schedule}}
+        <div class="actions">
+          <form method="post" action="{{base}}/jobs/kinds/{{.Name}}/run"><button type="submit" class="small">Run now</button></form>
+          {{if .Paused}}
+          <form method="post" action="{{base}}/jobs/kinds/{{.Name}}/resume"><button type="submit" class="small">Resume</button></form>
+          {{else}}
+          <form method="post" action="{{base}}/jobs/kinds/{{.Name}}/pause"><button type="submit" class="small danger" onclick="return confirm('Pause the {{.Name}} schedule?')">Pause</button></form>
+          {{end}}
+        </div>
+        {{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Dead jobs</h2>
+<p class="hint">Jobs that used up every attempt. Requeue one to run it again from attempt 1, or discard it.</p>
+{{template "jobRunsTable" .Dead}}
+
+<h2>Recent runs <a class="more" href="{{base}}/jobs/runs">All →</a></h2>
+{{template "jobRunsTable" .Runs}}
+{{end}}

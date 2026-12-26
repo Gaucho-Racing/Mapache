@@ -37,6 +37,7 @@ var nav = []navItem{
 	{"ingest", "Ingest", "/ingest"},
 	{"sessions", "Sessions", "/sessions"},
 	{"events", "Events", "/events"},
+	{"jobs", "Jobs", "/jobs"},
 	{"rate-limits", "Rate limits", "/rate-limits"},
 	{"databases", "Databases", "/databases"},
 	{"tokens", "Tokens", "/tokens"},
@@ -190,6 +191,10 @@ func renderError(c *gin.Context, err error) {
 	}
 	if errors.Is(err, service.ErrMigrationRunning) {
 		render(c, http.StatusConflict, "error", gin.H{"Title": "Migration in progress", "Message": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrJobNotDead) || errors.Is(err, service.ErrNotScheduled) {
+		render(c, http.StatusConflict, "error", gin.H{"Title": "Can't do that", "Message": err.Error()})
 		return
 	}
 	if errors.Is(err, service.ErrNotConfigured) {

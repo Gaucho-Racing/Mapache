@@ -31,5 +31,8 @@ func All() []any {
 		&AdminAuditEvent{},
 		&Video{},
 		&VideoSegment{},
+		&JobRun{},
+		&JobSchedule{},
+		&JobWorker{},
 	}
 }

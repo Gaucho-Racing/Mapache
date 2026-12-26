@@ -23,6 +23,7 @@ type Overview struct {
 	ActiveSessions  int64
 	Events24h       int64
 	FailedLogins24h int64
+	DeadJobs        int64
 	SchemaVersion   int64
 }
 
@@ -45,7 +46,9 @@ func GetOverview(ctx context.Context) (*Overview, error) {
 			(SELECT count(*) FROM auth.sessions WHERE revoked_at IS NULL AND expires_at > now()) AS active_sessions,
 			(SELECT count(*) FROM auth.auth_events WHERE created_at > now() - interval '24 hours') AS events24h,
 			(SELECT count(*) FROM auth.auth_events
-				WHERE event = 'login_failed' AND created_at > now() - interval '24 hours') AS failed_logins24h`).
+				WHERE event = 'login_failed' AND created_at > now() - interval '24 hours') AS failed_logins24h,
+			(SELECT count(*) FROM jobs.runs
+				WHERE status = 'dead' AND requeued_at IS NULL AND discarded_at IS NULL) AS dead_jobs`).
 		Scan(&o).Error
 	if err != nil {
 		return nil, fmt.Errorf("load overview: %w", err)

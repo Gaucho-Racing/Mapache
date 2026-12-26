@@ -1,0 +1,20 @@
+{{define "content"}}
+<p class="crumbs"><a href="{{base}}/jobs">Jobs</a> /</p>
+<h1>Runs</h1>
+<form class="filters" method="get">
+  <select name="kind">
+    <option value="">Any kind</option>
+    {{range .Kinds}}<option value="{{.Name}}"{{if eq .Name $.Filter.Kind}} selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <select name="status">
+    <option value="">Any status</option>
+    {{range .Statuses}}<option value="{{.}}"{{if eq (print .) $.Filter.Status}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <input type="search" name="key" value="{{.Filter.Key}}" placeholder="Key">
+  <input type="search" name="job" value="{{.Filter.JobID}}" placeholder="Job ID">
+  <button type="submit">Filter</button>
+  {{if or .Filter.Kind .Filter.Status .Filter.Key .Filter.JobID}}<a href="{{base}}/jobs/runs">Clear</a>{{end}}
+</form>
+{{template "jobRunsTable" .Runs}}
+{{template "pager" .}}
+{{end}}

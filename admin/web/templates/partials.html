@@ -179,3 +179,30 @@
 <p class="empty">No uploads in this range.</p>
 {{end}}
 {{end}}
+
+{{define "jobRunsTable"}}
+{{if .}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Run</th><th>Kind</th><th>Key</th><th>Status</th><th>Attempt</th><th>Merged</th><th>Started</th><th>Took</th><th>Error</th></tr></thead>
+  <tbody>
+  {{range .}}
+    <tr>
+      <td><a class="mono" href="{{base}}/jobs/runs/{{.ID}}">{{.ID}}</a></td>
+      <td class="mono">{{.Kind}}</td>
+      <td class="mono">{{with .Key}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td><span class="badge badge-{{.Status}}">{{.Status}}</span>{{if .RequeuedAt}} <span class="muted">requeued</span>{{else if .DiscardedAt}} <span class="muted">discarded</span>{{else if .RequeueRequestedAt}} <span class="muted">requeueing</span>{{end}}</td>
+      <td>{{.Attempt}}</td>
+      <td>{{.Merged}}</td>
+      <td title="{{ts .StartedAt}}">{{ago .StartedAt}}</td>
+      <td class="mono">{{.Duration}}</td>
+      <td class="truncate">{{with .Error}}<span title="{{.}}">{{.}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No runs.</p>
+{{end}}
+{{end}}

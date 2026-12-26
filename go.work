@@ -9,4 +9,5 @@ use (
 	./media
 	./migrator
 	./pkg
+	./sessions
 )

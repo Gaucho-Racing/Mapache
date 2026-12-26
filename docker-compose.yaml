@@ -73,7 +73,8 @@ services:
       KAFKA_OPTS: -Dorg.apache.kafka.sasl.oauthbearer.allowed.urls=http://auth:8080/auth/jwks.json
       KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG: >-
         org.apache.kafka.common.security.plain.PlainLoginModule required
-        username="ingest" password="local-ingest-kafka-password" user_ingest="local-ingest-kafka-password";
+        username="ingest" password="local-ingest-kafka-password" user_ingest="local-ingest-kafka-password"
+        user_sessions="local-sessions-kafka-password";
     ports:
       - "127.0.0.1:9092:9092"
     volumes:
@@ -227,6 +228,21 @@ services:
       seaweedfs:
         condition: service_started
 
+  sessions:
+    build:
+      context: .
+      dockerfile: sessions/Dockerfile
+    environment:
+      ENV: DEV
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      SESSIONS_KAFKA_BROKERS: kafka:9094
+      SESSIONS_KAFKA_PASSWORD: local-sessions-kafka-password
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
   # its links match that mount, so it isn't published on its own port.
   admin:
@@ -274,6 +290,7 @@ services:
       - core
       - ingest
       - media
+      - sessions
       - admin
       - web
 

@@ -63,7 +63,7 @@ jobs:
           NEW_TAG: ${{ steps.versions.outputs.new_tag }}
         run: |
           awk -v new="$NEW_TAG" '
-            $0 ~ "- name: ghcr.io/gaucho-racing/mapache/(auth|core|ingest|media|admin|web)$" { inmapache=1; print; next }
+            $0 ~ "- name: ghcr.io/gaucho-racing/mapache/(auth|core|ingest|media|sessions|admin|web)$" { inmapache=1; print; next }
             inmapache==1 && $1=="newTag:" { sub(/newTag:[[:space:]]*.*/, "newTag: " new); inmapache=0 }
             { print }
           ' "$KUSTOMIZATION" > "$KUSTOMIZATION.tmp" && mv "$KUSTOMIZATION.tmp" "$KUSTOMIZATION"
@@ -99,7 +99,7 @@ jobs:
           {
             echo "Bumps the mapache staging images to **${NEW_TAG}**:"
             echo
-            for service in auth core ingest media admin web; do echo "- \`mapache/$service\` → \`$NEW_TAG\`"; done
+            for service in auth core ingest media sessions admin web; do echo "- \`mapache/$service\` → \`$NEW_TAG\`"; done
             echo
             echo "## Changes since ${OLD_SHA}"
             echo

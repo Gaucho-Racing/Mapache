@@ -35,6 +35,11 @@ const (
 	AdminActionSetRateLimit   AdminAction = "rate_limit.set"
 	AdminActionResetRateLimit AdminAction = "rate_limit.reset"
 	AdminActionRunMigration   AdminAction = "migration.run"
+	AdminActionRunJob         AdminAction = "job.run"
+	AdminActionPauseJob       AdminAction = "job.pause"
+	AdminActionResumeJob      AdminAction = "job.resume"
+	AdminActionRequeueJob     AdminAction = "job.requeue"
+	AdminActionDiscardJob     AdminAction = "job.discard"
 )
 
 // AdminAuditEvent records who did what in admin. Target names what the
