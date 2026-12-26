@@ -86,6 +86,7 @@ class NetworkMonitor extends Notifier<NetworkState> {
       _resumeUploads();
     } else {
       ref.read(recorderProvider.notifier).wentOffline();
+      ref.read(videoUploadsProvider.notifier).wentOffline();
     }
   }
 

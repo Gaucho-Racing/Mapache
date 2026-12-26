@@ -124,7 +124,7 @@ class _Summary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final waiting = [for (final v in videos) ...v.segments.where((s) => s.uploadedAtUs == null && !s.rejected)];
-    final left = waiting.fold(0, (n, s) => n + s.sizeBytes) - (meters.videoFile?.sent ?? 0);
+    final left = waiting.fold(0, (n, s) => n + s.sizeBytes) - meters.videoInFlight;
     return Panel(
       title: 'Uploads',
       actions: Btn(
@@ -188,20 +188,21 @@ class _VideoCardState extends State<_VideoCard> {
   Widget build(BuildContext context) {
     final video = widget.video;
     final segments = widget.segments;
-    final file = widget.meters.videoFile?.videoId == video.localId ? widget.meters.videoFile : null;
+    final files = widget.meters.videoFilesOf(video.localId);
+    final inFlight = {for (final f in files) f.seq};
     final uploaded = segments.where((s) => s.status == SegmentStatus.uploaded).toList();
     final refused = segments.where((s) => s.status == SegmentStatus.rejected).toList();
-    final waiting = segments
-        .where((s) => s.uploadedAtUs == null && !s.rejected && !(file != null && file.seq == s.seq))
-        .toList();
+    final waiting = segments.where((s) => s.uploadedAtUs == null && !s.rejected && !inFlight.contains(s.seq)).toList();
     final initSize = video.initSize ?? 0;
     final total = segments.fold<int>(initSize, (n, s) => n + s.sizeBytes);
-    final done = uploaded.fold<int>(video.initDone ? initSize : 0, (n, s) => n + s.sizeBytes) + (file?.sent ?? 0);
+    final done =
+        uploaded.fold<int>(video.initDone ? initSize : 0, (n, s) => n + s.sizeBytes) +
+        files.fold<int>(0, (n, f) => n + f.sent);
     final left = total - done - refused.fold<int>(0, (n, s) => n + s.sizeBytes);
     final phase = videoPhase(
       id: video.localId,
       problem: video.problem != null,
-      pending: waiting.length + (file == null ? 0 : 1),
+      pending: waiting.length + files.length,
       rejected: refused.length,
       recording: video.recording,
       online: widget.online,
@@ -245,11 +246,11 @@ class _VideoCardState extends State<_VideoCard> {
             onToggle: () => setState(() => _showUploaded = !_showUploaded),
           ),
         ],
-        if (file != null) ...[
+        for (final file in files) ...[
           const SizedBox(height: 12),
-          _UploadingFile(file: file, speed: speed, meter: widget.meters.videoBytes),
+          _UploadingFile(file: file, speed: speed / widget.meters.videoFiles.length),
         ],
-        if (!video.initDone && video.initSize != null && !(file != null && file.seq == null)) ...[
+        if (!video.initDone && video.initSize != null && !inFlight.contains(null)) ...[
           const SizedBox(height: 12),
           _SegmentRow(label: 'init', detail: bytes(video.initSize!), status: UploadPhase.queued.status),
         ],
@@ -350,11 +351,12 @@ class _UploadedGroup extends StatelessWidget {
 }
 
 class _UploadingFile extends StatelessWidget {
-  const _UploadingFile({required this.file, required this.speed, required this.meter});
+  const _UploadingFile({required this.file, required this.speed});
 
   final VideoFileProgress file;
+
+  /// This file's share of the upload speed.
   final double speed;
-  final RateMeter meter;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -370,7 +372,7 @@ class _UploadingFile extends StatelessWidget {
       value: file.total == 0 ? null : file.sent / file.total,
       detail:
           '${bytes(file.sent)} of ${bytes(file.total)} · ${byteRate(speed)} · '
-          '${eta(meter.eta(file.total - file.sent))} left',
+          '${eta(speed <= 0 ? null : Duration(milliseconds: ((file.total - file.sent) / speed * 1000).round()))} left',
     ),
   );
 }
