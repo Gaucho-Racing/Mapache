@@ -12,6 +12,7 @@ import '../video/video_uploads.dart';
 import 'home_screen.dart';
 import 'nav.dart';
 import 'kit.dart';
+import 'motion.dart';
 import 'record_screen.dart';
 import 'sessions_screen.dart';
 import 'theme.dart';
@@ -112,7 +113,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (offline != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: offline),
+            Reveal(
+              child: offline == null ? null : Padding(padding: const EdgeInsets.only(bottom: 8), child: offline),
+            ),
             _TabBar(
               index: _tab,
               onSelect: _select,
@@ -153,13 +156,15 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
               record: target == null ? null : _RecordButton(target: target),
             ),
           ),
-          if (offline != null)
-            Positioned(
-              top: 0,
-              left: strip == StripSide.left ? width : 0,
-              right: strip == StripSide.right ? width : 0,
-              child: SafeArea(bottom: false, child: Align(child: offline)),
+          Positioned(
+            top: 0,
+            left: strip == StripSide.left ? width : 0,
+            right: strip == StripSide.right ? width : 0,
+            child: SafeArea(
+              bottom: false,
+              child: Align(child: Reveal(child: offline)),
             ),
+          ),
         ],
       ),
     );

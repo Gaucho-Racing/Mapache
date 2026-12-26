@@ -11,6 +11,7 @@ import '../video/video_store.dart';
 import '../video/video_uploads.dart';
 import 'format.dart';
 import 'kit.dart';
+import 'motion.dart';
 import 'nav.dart';
 import 'theme.dart';
 import 'uploads.dart';
@@ -90,24 +91,29 @@ class _VideosScreenState extends ConsumerState<VideosScreen> with Ticking {
           else if (videos.isEmpty)
             const Notice('No video recorded on this phone yet.')
           else
-            for (final (i, entry) in videos.indexed) ...[
-              if (i > 0) const SizedBox(height: 12),
-              _VideoCard(
-                key: ValueKey(entry.video.localId),
-                video: entry.video,
-                segments: entry.segments,
-                vehicle: vehicles[entry.video.scope.vehicleId],
-                online: online,
-                uploads: uploads,
-                meters: meters,
-                onRetry: () async {
-                  await ref.read(videoStoreProvider).clearProblem(entry.video.localId);
-                  ref.read(videoUploadsProvider.notifier)
-                    ..changed()
-                    ..kick();
-                },
-              ),
-            ],
+            RevealColumn(
+              children: [
+                for (final (i, entry) in videos.indexed)
+                  Padding(
+                    key: ValueKey(entry.video.localId),
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                    child: _VideoCard(
+                      video: entry.video,
+                      segments: entry.segments,
+                      vehicle: vehicles[entry.video.scope.vehicleId],
+                      online: online,
+                      uploads: uploads,
+                      meters: meters,
+                      onRetry: () async {
+                        await ref.read(videoStoreProvider).clearProblem(entry.video.localId);
+                        ref.read(videoUploadsProvider.notifier)
+                          ..changed()
+                          ..kick();
+                      },
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
     );
@@ -144,10 +150,14 @@ class _Summary extends ConsumerWidget {
               ('Time left', eta(meters.videoBytes.eta(left))),
             ],
           ),
-          if (uploads.error != null) ...[
-            const SizedBox(height: 12),
-            uploads.refused ? FormError(uploads.error!) : Notice(uploads.error!, tone: Tone.warning),
-          ],
+          Reveal(
+            child: uploads.error == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: uploads.refused ? FormError(uploads.error!) : Notice(uploads.error!, tone: Tone.warning),
+                  ),
+          ),
         ],
       ),
     );
@@ -156,7 +166,6 @@ class _Summary extends ConsumerWidget {
 
 class _VideoCard extends StatefulWidget {
   const _VideoCard({
-    super.key,
     required this.video,
     required this.segments,
     required this.vehicle,
@@ -221,70 +230,91 @@ class _VideoCardState extends State<_VideoCard> {
       subtitle: '${clock(started)} · ${elapsed(length)} · ${video.width}×${video.height} ${video.codec}',
       status: video.recording ? const Tag('Recording', variant: BadgeVariant.live, icon: Icons.circle) : phase.status,
       children: [
-        ProgressLine(
-          label: total == 0 ? 'Nothing recorded yet' : '${(done * 100 / total).floor()}% uploaded',
-          value: total == 0 ? null : done / total,
-          detail: [
-            '${bytes(done)} of ${bytes(total)} · ${uploaded.length} of ${segments.length} segments',
-            if (phase == UploadPhase.uploading && left > 0)
-              '${byteRate(speed)} · ${eta(widget.meters.videoBytes.eta(left))} left',
-          ].join('\n'),
-        ),
-        if (video.problem case final problem?) ...[
-          const SizedBox(height: 12),
-          Notice(
-            problem,
-            tone: Tone.critical,
-            action: Btn(label: 'Try again', variant: BtnVariant.outline, size: BtnSize.sm, onPressed: widget.onRetry),
-          ),
-        ],
-        if (uploaded.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _UploadedGroup(
-            segments: uploaded,
-            expanded: _showUploaded,
-            onToggle: () => setState(() => _showUploaded = !_showUploaded),
-          ),
-        ],
-        for (final file in files) ...[
-          const SizedBox(height: 12),
-          _UploadingFile(file: file, speed: speed / widget.meters.videoFiles.length),
-        ],
-        if (!video.initDone && video.initSize != null && !inFlight.contains(null)) ...[
-          const SizedBox(height: 12),
-          _SegmentRow(label: 'init', detail: bytes(video.initSize!), status: UploadPhase.queued.status),
-        ],
-        if (waiting.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          const SectionLabel('Waiting'),
-          for (final (i, s) in shown.indexed) ...[
-            if (i > 0) const Divider(height: 17),
-            _SegmentRow.of(s, waitingStatus: phase == UploadPhase.offline ? UploadPhase.offline : UploadPhase.queued),
-          ],
-          if (waiting.length > _preview) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Btn(
-                label: _showAllWaiting
-                    ? 'Show fewer'
-                    : 'Show ${waiting.length - _preview} more · '
-                          '${bytes(waiting.skip(_preview).fold(0, (n, s) => n + s.sizeBytes))}',
-                variant: BtnVariant.ghost,
-                size: BtnSize.sm,
-                onPressed: () => setState(() => _showAllWaiting = !_showAllWaiting),
-              ),
+        RevealColumn(
+          children: [
+            ProgressLine(
+              key: const ValueKey('progress'),
+              label: total == 0 ? 'Nothing recorded yet' : '${(done * 100 / total).floor()}% uploaded',
+              value: total == 0 ? null : done / total,
+              detail: [
+                '${bytes(done)} of ${bytes(total)} · ${uploaded.length} of ${segments.length} segments',
+                if (phase == UploadPhase.uploading && left > 0)
+                  '${byteRate(speed)} · ${eta(widget.meters.videoBytes.eta(left))} left',
+              ].join('\n'),
             ),
+            if (video.problem case final problem?)
+              _gap(
+                'problem',
+                Notice(
+                  problem,
+                  tone: Tone.critical,
+                  action: Btn(
+                    label: 'Try again',
+                    variant: BtnVariant.outline,
+                    size: BtnSize.sm,
+                    onPressed: widget.onRetry,
+                  ),
+                ),
+              ),
+            if (uploaded.isNotEmpty)
+              _gap(
+                'uploaded',
+                _UploadedGroup(
+                  segments: uploaded,
+                  expanded: _showUploaded,
+                  onToggle: () => setState(() => _showUploaded = !_showUploaded),
+                ),
+              ),
+            for (final file in files)
+              _gap('file ${file.seq}', _UploadingFile(file: file, speed: speed / widget.meters.videoFiles.length)),
+            if (!video.initDone && video.initSize != null && !inFlight.contains(null))
+              _gap(
+                'init',
+                _SegmentRow(label: 'init', detail: bytes(video.initSize!), status: UploadPhase.queued.status),
+              ),
+            if (waiting.isNotEmpty) _gap('waiting', const SectionLabel('Waiting')),
+            for (final (i, s) in shown.indexed)
+              _row(
+                'waiting ${s.seq}',
+                first: i == 0,
+                _SegmentRow.of(
+                  s,
+                  waitingStatus: phase == UploadPhase.offline ? UploadPhase.offline : UploadPhase.queued,
+                ),
+              ),
+            if (waiting.length > _preview)
+              Padding(
+                key: const ValueKey('more'),
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Btn(
+                    label: _showAllWaiting
+                        ? 'Show fewer'
+                        : 'Show ${waiting.length - _preview} more · '
+                              '${bytes(waiting.skip(_preview).fold(0, (n, s) => n + s.sizeBytes))}',
+                    variant: BtnVariant.ghost,
+                    size: BtnSize.sm,
+                    onPressed: () => setState(() => _showAllWaiting = !_showAllWaiting),
+                  ),
+                ),
+              ),
+            if (refused.isNotEmpty) _gap('refused', const SectionLabel('Refused')),
+            for (final (i, s) in refused.indexed) _row('refused ${s.seq}', first: i == 0, _SegmentRow.of(s)),
           ],
-        ],
-        if (refused.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          const SectionLabel('Refused'),
-          for (final (i, s) in refused.indexed) ...[if (i > 0) const Divider(height: 17), _SegmentRow.of(s)],
-        ],
+        ),
       ],
     );
   }
+
+  Widget _gap(String key, Widget child) =>
+      Padding(key: ValueKey(key), padding: const EdgeInsets.only(top: 12), child: child);
+
+  Widget _row(String key, Widget child, {required bool first}) => Column(
+    key: ValueKey(key),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [if (!first) const Divider(height: 17), child],
+  );
 }
 
 class _UploadedGroup extends StatelessWidget {
@@ -329,21 +359,32 @@ class _UploadedGroup extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18, color: Palette.mutedForeground),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: Motion.of(context, Motion.normal),
+                    curve: Motion.curve,
+                    child: const Icon(Icons.expand_more, size: 18, color: Palette.mutedForeground),
+                  ),
                 ],
               ),
             ),
           ),
-          if (expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, s) in segments.indexed) ...[if (i > 0) const Divider(height: 17), _SegmentRow.of(s)],
-                ],
-              ),
-            ),
+          Reveal(
+            child: expanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, s) in segments.indexed) ...[
+                          if (i > 0) const Divider(height: 17),
+                          _SegmentRow.of(s),
+                        ],
+                      ],
+                    ),
+                  )
+                : null,
+          ),
         ],
       ),
     );
