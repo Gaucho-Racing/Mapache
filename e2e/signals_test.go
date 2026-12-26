@@ -57,7 +57,7 @@ func readSeries(t *testing.T, o org, v vehicle, u user, names string, from, to t
 
 func TestUploadRejectsReservedUniversalNames(t *testing.T) {
 	_, _, _, c, _ := connectedDevice(t)
-	result := uploadOK(t, c.APIKey, readings(1, "mapache.gps.latitude"))
+	result := uploadOK(t, c.APIKey, readings(1, "mapache.location.latitude"))
 	if result.Accepted != 0 || result.Rejected != 1 || !strings.Contains(result.Errors[0].Error, "reserved") {
 		t.Errorf("upload of a universal name = %+v", result)
 	}
@@ -85,17 +85,17 @@ func TestUniversalSignalMappings(t *testing.T) {
 	member := join(t, o, owner)
 
 	defaults := universalOf(t, o, v, member)
-	lat := defaults["mapache.gps.latitude"]
+	lat := defaults["mapache.location.latitude"]
 	if lat.Source != "phone.gps.latitude" || lat.Default != "phone.gps.latitude" || lat.Custom || lat.Scale != 1 {
 		t.Fatalf("default latitude = %+v", lat)
 	}
 
 	body := map[string]any{"source": "tcm.gps.lat_e7", "scale": 1e-7}
-	path := signalsVehiclePath(o, v) + "/universal/mapache.gps.latitude"
+	path := signalsVehiclePath(o, v) + "/universal/mapache.location.latitude"
 	call(t, http.MethodPut, path, body, member.Token).expect(t, http.StatusForbidden)
-	call(t, http.MethodPut, path, map[string]any{"source": "mapache.gps.longitude"}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPut, path, map[string]any{"source": "mapache.location.longitude"}, owner.Token).expect(t, http.StatusBadRequest)
 	call(t, http.MethodPut, path, map[string]any{"source": "tcm.gps.lat_e7", "scale": 0}, owner.Token).expect(t, http.StatusBadRequest)
-	call(t, http.MethodPut, signalsVehiclePath(o, v)+"/universal/mapache.gps.warp", body, owner.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodPut, signalsVehiclePath(o, v)+"/universal/mapache.location.warp", body, owner.Token).expect(t, http.StatusNotFound)
 
 	var saved universalSignal
 	call(t, http.MethodPut, path, body, owner.Token).expect(t, http.StatusOK).decode(t, &saved)
@@ -109,7 +109,7 @@ func TestUniversalSignalMappings(t *testing.T) {
 		{Name: "tcm.gps.lat_e7", TS: start.Add(time.Second).UnixMicro(), Value: 344_150_000},
 		{Name: "phone.gps.latitude", TS: start.UnixMicro(), Value: 1},
 	})
-	s := readSeries(t, o, v, member, "mapache.gps.latitude,tcm.gps.lat_e7", start, start.Add(2*time.Second), "1s")
+	s := readSeries(t, o, v, member, "mapache.location.latitude,tcm.gps.lat_e7", start, start.Add(2*time.Second), "1s")
 	if s.BucketMS != 1000 || len(s.Series) != 2 || len(s.Series[0].Points) != 2 ||
 		!near(s.Series[0].Points[0][1], 34.414) || !near(s.Series[0].Points[1][1], 34.415) ||
 		s.Series[0].Points[1][0] != float64(start.Add(time.Second).UnixMilli()) ||
@@ -122,13 +122,13 @@ func TestUniversalSignalMappings(t *testing.T) {
 	if reset.Custom || reset.Source != "phone.gps.latitude" {
 		t.Errorf("reset mapping = %+v", reset)
 	}
-	s = readSeries(t, o, v, member, "mapache.gps.latitude", start, start.Add(2*time.Second), "1s")
+	s = readSeries(t, o, v, member, "mapache.location.latitude", start, start.Add(2*time.Second), "1s")
 	if len(s.Series[0].Points) != 1 || s.Series[0].Points[0][1] != 1 {
 		t.Errorf("series after reset = %+v", s)
 	}
 
 	other := createVehicle(t, o, owner, "GR25", "gr25")
-	if universalOf(t, o, other, owner)["mapache.gps.latitude"].Custom {
+	if universalOf(t, o, other, owner)["mapache.location.latitude"].Custom {
 		t.Error("a mapping leaked to another vehicle")
 	}
 

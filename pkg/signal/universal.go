@@ -15,18 +15,18 @@ type Universal struct {
 }
 
 const (
-	GPSLatitude  = "mapache.gps.latitude"
-	GPSLongitude = "mapache.gps.longitude"
-	GPSAltitude  = "mapache.gps.altitude"
-	GPSHeading   = "mapache.gps.heading"
-	Speed        = "mapache.speed"
+	Latitude  = "mapache.location.latitude"
+	Longitude = "mapache.location.longitude"
+	Altitude  = "mapache.location.altitude"
+	Heading   = "mapache.location.heading"
+	Speed     = "mapache.speed"
 )
 
 var UniversalCatalog = []Universal{
-	{GPSLatitude, "Latitude", "°", "WGS 84 latitude", "phone.gps.latitude"},
-	{GPSLongitude, "Longitude", "°", "WGS 84 longitude", "phone.gps.longitude"},
-	{GPSAltitude, "Altitude", "m", "Height above sea level", "phone.gps.altitude"},
-	{GPSHeading, "Heading", "°", "Direction of travel, clockwise from true north", "phone.gps.course"},
+	{Latitude, "Latitude", "°", "WGS 84 latitude", "phone.gps.latitude"},
+	{Longitude, "Longitude", "°", "WGS 84 longitude", "phone.gps.longitude"},
+	{Altitude, "Altitude", "m", "Height above sea level", "phone.gps.altitude"},
+	{Heading, "Heading", "°", "Direction of travel, clockwise from true north", "phone.gps.course"},
 	{Speed, "Speed", "m/s", "Ground speed", "phone.gps.speed"},
 }
 
