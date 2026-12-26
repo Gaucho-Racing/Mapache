@@ -15,5 +15,8 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "VideoCapturePlugin") {
       VideoCapturePlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PhoneHealthPlugin") {
+      PhoneHealthPlugin.register(with: registrar)
+    }
   }
 }

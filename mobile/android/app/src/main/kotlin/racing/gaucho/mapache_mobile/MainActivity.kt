@@ -17,5 +17,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        PhoneHealth(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
     }
 }
