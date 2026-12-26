@@ -205,8 +205,9 @@ StripSide? stripSide(EdgeInsets viewPadding) {
   return null;
 }
 
-/// Set by the shell while its navigation lives in the side strip, which then
-/// also carries the Back button.
+/// Set by the shell while its navigation lives in the side strip, as on the
+/// iPhone Duo or any phone in landscape, which then also carries the Back
+/// button.
 class SideStrip extends InheritedWidget {
   const SideStrip({super.key, required this.active, required super.child});
 
