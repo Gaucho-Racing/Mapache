@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -8,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../data/network.dart';
 import '../providers.dart';
 import '../video/camera.dart';
 import '../video/video_settings.dart';
@@ -93,6 +96,12 @@ class Recorder extends Notifier<RecorderState> {
   LiveState? _live;
   String? _liveError;
 
+  /// The upload key while this recording wants live video, so the stream can
+  /// be started again after it drops.
+  String? _liveKey;
+  Timer? _liveRetry;
+  int _liveFailures = 0;
+
   @override
   RecorderState build() {
     ref.onDispose(() {
@@ -123,7 +132,11 @@ class Recorder extends Notifier<RecorderState> {
       _recordingId = recordingId;
       if (video != null) {
         await _startVideo(scope, video, recordingId);
-        if (video.live) unawaited(_startLive(apiKey));
+        if (video.live) {
+          _liveKey = apiKey;
+          _liveFailures = 0;
+          unawaited(_startLive());
+        }
       }
 
       await backlog.exclude(scope);
@@ -171,8 +184,25 @@ class Recorder extends Notifier<RecorderState> {
     if (!state.recording) backlog.include();
   }
 
-  /// Skips the rest of the reconnect backoff, for when the network comes back.
-  void reconnectNow() => _uploader?.reconnectNow();
+  /// The network is back: skip the reconnect backoff and restart live video
+  /// if it is waiting or gave up.
+  void reconnectNow() {
+    _uploader?.reconnectNow();
+    if (_live == LiveState.waiting || _live == LiveState.failed) {
+      _liveFailures = 0;
+      unawaited(_startLive());
+    }
+  }
+
+  /// The network is gone: stop retrying live video until it is back.
+  void wentOffline() {
+    _liveRetry?.cancel();
+    if (_live == LiveState.failed) {
+      _live = LiveState.waiting;
+      _liveError = null;
+      _publish();
+    }
+  }
 
   Future<void> _abandon() async {
     await _teardown();
@@ -338,9 +368,12 @@ class Recorder extends Notifier<RecorderState> {
         ref.read(videoUploadsProvider.notifier)
           ..changed()
           ..kick();
+      case LiveChanged(state: LiveState.failed):
+        _liveFailed(event.message ?? 'disconnected');
       case LiveChanged():
+        if (event.state == LiveState.live) _liveFailures = 0;
         _live = event.state;
-        _liveError = event.state == LiveState.failed ? 'Live video stopped: ${event.message ?? 'disconnected'}' : null;
+        _liveError = null;
         _publish();
       case CameraFailed():
         _videoError = event.message;
@@ -348,27 +381,53 @@ class Recorder extends Notifier<RecorderState> {
     }
   }
 
-  /// Streaming to the web is best effort: if it fails the recording carries
-  /// on and the error is only shown.
-  Future<void> _startLive(String apiKey) async {
+  /// Streaming to the web is best effort: the recording never depends on it.
+  /// Offline it waits for the connection; when it fails online it tries
+  /// again with backoff, and as soon as the network comes back.
+  Future<void> _startLive() async {
+    final apiKey = _liveKey;
+    if (apiKey == null || _cameraEvents == null) return;
+    _liveRetry?.cancel();
+    if (!ref.read(networkProvider).online) {
+      _live = LiveState.waiting;
+      _liveError = null;
+      _publish();
+      return;
+    }
     _live = LiveState.connecting;
     _liveError = null;
+    _publish();
     try {
       final token = await ref.read(mediaClientProvider).publishLive(apiKey);
-      if (_cameraEvents == null) return;
+      if (_cameraEvents == null || _liveKey == null) return;
       await ref.read(cameraProvider).startLive(url: token.url, token: token.token);
     } on Exception catch (e) {
-      if (_cameraEvents == null) return;
-      _live = LiveState.failed;
-      _liveError = 'Could not start live video: $e';
-      _publish();
+      _liveFailed('$e');
     }
+  }
+
+  void _liveFailed(String message) {
+    if (_cameraEvents == null || _liveKey == null) return;
+    _liveRetry?.cancel();
+    if (!ref.read(networkProvider).online) {
+      _live = LiveState.waiting;
+      _liveError = null;
+    } else {
+      final wait = Duration(seconds: min(30, 5 * pow(2, min(_liveFailures, 3)).toInt()));
+      _liveFailures++;
+      _live = LiveState.failed;
+      _liveError = 'Live video stopped: $message. Retrying in ${wait.inSeconds}s.';
+      _liveRetry = Timer(wait, () => unawaited(_startLive()));
+    }
+    _publish();
   }
 
   Future<void> _stopVideo() async {
     final events = _cameraEvents;
     if (events == null) return;
     _cameraEvents = null;
+    _liveKey = null;
+    _liveRetry?.cancel();
     _live = null;
     _liveError = null;
     int? endedAtUs;

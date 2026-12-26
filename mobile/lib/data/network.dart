@@ -82,7 +82,11 @@ class NetworkMonitor extends Notifier<NetworkState> {
     final now = DateTime.now();
     state = NetworkState(online: online, since: now, checking: state.checking, checkedAt: state.checkedAt);
     _schedule();
-    if (online) _resumeUploads();
+    if (online) {
+      _resumeUploads();
+    } else {
+      ref.read(recorderProvider.notifier).wentOffline();
+    }
   }
 
   void _schedule() {

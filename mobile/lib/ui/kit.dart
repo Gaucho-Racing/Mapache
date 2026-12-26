@@ -225,8 +225,8 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.panel,
+    decoration: BoxDecoration(color: Palette.panel, borderRadius: BorderRadius.circular(Radii.xl)),
+    foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(Radii.xl),
       border: Border.all(color: Palette.border),
     ),
@@ -348,35 +348,43 @@ class StatGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.border,
+    decoration: BoxDecoration(color: Palette.border, borderRadius: BorderRadius.circular(Radii.lg)),
+    foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(Radii.lg),
       border: Border.all(color: Palette.border),
     ),
-    child: Row(
-      children: [
-        for (final (i, (label, value)) in cells.indexed) ...[
-          if (i > 0) const SizedBox(width: 1),
-          Expanded(
-            child: Container(
-              color: Palette.panel,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: const TextStyle(fontSize: 12, color: Palette.mutedForeground)),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(value, style: mono(size: 15, weight: FontWeight.w500)),
-                  ),
-                ],
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (label, value)) in cells.indexed) ...[
+            if (i > 0) const SizedBox(width: 1),
+            Expanded(
+              child: Container(
+                color: Palette.panel,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: Palette.mutedForeground),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(value, style: mono(size: 15, weight: FontWeight.w500)),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     ),
   );
 }
@@ -480,8 +488,8 @@ class RowGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.panel,
+    decoration: BoxDecoration(color: Palette.panel, borderRadius: BorderRadius.circular(Radii.xl)),
+    foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(Radii.xl),
       border: Border.all(color: Palette.border),
     ),
