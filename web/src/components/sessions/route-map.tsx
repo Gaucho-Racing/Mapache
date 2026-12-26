@@ -1,0 +1,230 @@
+import { useEffect, useRef, useState } from 'react'
+import mapboxgl from 'mapbox-gl'
+import 'mapbox-gl/dist/mapbox-gl.css'
+import { useIsDark } from '@/lib/theme'
+
+export type RoutePoint = { i: number; lng: number; lat: number; speed: number; inSession: boolean }
+
+type RouteMapProps = {
+  points: RoutePoint[]
+  cursor: RoutePoint | null
+  maxSpeed: number
+  onCursor: (index: number) => void
+}
+
+const token = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN as string | undefined
+const seqSteps = ['--seq-1', '--seq-2', '--seq-3', '--seq-4', '--seq-5', '--seq-6', '--seq-7']
+
+function cssVar(name: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
+function speedBand(speed: number, maxSpeed: number) {
+  return Math.min(seqSteps.length - 1, Math.max(0, Math.floor((speed / Math.max(maxSpeed, 1)) * seqSteps.length)))
+}
+
+// routeData joins consecutive points into one line per run of the same speed
+// band, since many two-point segments are dropped when the source is tiled.
+function routeData(points: RoutePoint[], maxSpeed: number): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+  const features: GeoJSON.Feature<GeoJSON.LineString>[] = []
+  let line: GeoJSON.Position[] = []
+  let key = ''
+  const flush = (props: { band: number; inSession: boolean }) => {
+    if (line.length > 1)
+      features.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: line } })
+  }
+  let props = { band: 0, inSession: false }
+  for (let k = 0; k < points.length; k++) {
+    const p = points[k]
+    const prev = points[k - 1]
+    const next = { band: speedBand(p.speed, maxSpeed), inSession: p.inSession }
+    const nextKey = `${next.band}:${next.inSession}`
+    if (!prev || p.i - prev.i > 1) {
+      flush(props)
+      line = [[p.lng, p.lat]]
+    } else if (nextKey !== key) {
+      line.push([p.lng, p.lat])
+      flush(props)
+      line = [
+        [prev.lng, prev.lat],
+        [p.lng, p.lat],
+      ]
+    } else {
+      line.push([p.lng, p.lat])
+    }
+    key = nextKey
+    props = next
+  }
+  flush(props)
+  return { type: 'FeatureCollection', features }
+}
+
+function nearest(points: RoutePoint[], lng: number, lat: number) {
+  const scale = Math.cos((lat * Math.PI) / 180)
+  let best: RoutePoint | null = null
+  let bestDistance = Infinity
+  for (const p of points) {
+    const d = ((p.lng - lng) * scale) ** 2 + (p.lat - lat) ** 2
+    if (d < bestDistance) {
+      bestDistance = d
+      best = p
+    }
+  }
+  return best
+}
+
+function pointData(points: (RoutePoint | null | undefined)[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: 'FeatureCollection',
+    features: points
+      .filter((p): p is RoutePoint => !!p)
+      .map((p, k) => ({
+        type: 'Feature',
+        properties: { k },
+        geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+      })),
+  }
+}
+
+function bandColor(): mapboxgl.ExpressionSpecification {
+  return ['to-color', ['at', ['get', 'band'], ['literal', seqSteps.map(cssVar)]]] as mapboxgl.ExpressionSpecification
+}
+
+export function RouteMap({ points, cursor, maxSpeed, onCursor }: RouteMapProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<mapboxgl.Map | null>(null)
+  const [ready, setReady] = useState(false)
+  const onCursorRef = useRef(onCursor)
+  const pointsRef = useRef(points)
+  const dark = useIsDark()
+  const darkRef = useRef(dark)
+
+  useEffect(() => {
+    onCursorRef.current = onCursor
+    pointsRef.current = points
+  }, [onCursor, points])
+
+  useEffect(() => {
+    if (!containerRef.current || !token) return
+    const map = new mapboxgl.Map({
+      container: containerRef.current,
+      accessToken: token,
+      style: 'mapbox://styles/mapbox/standard',
+      config: {
+        basemap: {
+          theme: 'monochrome',
+          lightPreset: darkRef.current ? 'night' : 'day',
+          show3dObjects: false,
+          showPointOfInterestLabels: false,
+          showTransitLabels: false,
+        },
+      },
+      attributionControl: false,
+      projection: 'mercator',
+    })
+    map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right')
+    map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right')
+    mapRef.current = map
+
+    map.on('style.load', () => {
+      const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+      map.addSource('route', { type: 'geojson', data: empty, tolerance: 0.1 })
+      map.addSource('ends', { type: 'geojson', data: empty })
+      map.addSource('cursor', { type: 'geojson', data: empty })
+      map.addLayer({
+        id: 'route-context',
+        type: 'line',
+        slot: 'top',
+        source: 'route',
+        filter: ['!', ['get', 'inSession']],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-width': 2, 'line-dasharray': [1.5, 1.5], 'line-emissive-strength': 1 },
+      })
+      map.addLayer({
+        id: 'route-session',
+        type: 'line',
+        slot: 'top',
+        source: 'route',
+        filter: ['get', 'inSession'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-width': 4, 'line-emissive-strength': 1 },
+      })
+      map.addLayer({
+        id: 'route-hit',
+        type: 'line',
+        slot: 'top',
+        source: 'route',
+        paint: { 'line-width': 16, 'line-opacity': 0 },
+      })
+      map.addLayer({
+        id: 'ends',
+        type: 'circle',
+        slot: 'top',
+        source: 'ends',
+        paint: { 'circle-radius': 5, 'circle-stroke-width': 2, 'circle-emissive-strength': 1 },
+      })
+      map.addLayer({
+        id: 'cursor',
+        type: 'circle',
+        slot: 'top',
+        source: 'cursor',
+        paint: { 'circle-radius': 7, 'circle-stroke-width': 2.5, 'circle-emissive-strength': 1 },
+      })
+      setReady(true)
+    })
+
+    map.on('mousemove', 'route-hit', (e) => {
+      const p = nearest(pointsRef.current, e.lngLat.lng, e.lngLat.lat)
+      if (p) onCursorRef.current(p.i)
+    })
+    map.on('mouseenter', 'route-hit', () => (map.getCanvas().style.cursor = 'crosshair'))
+    map.on('mouseleave', 'route-hit', () => (map.getCanvas().style.cursor = ''))
+
+    return () => {
+      setReady(false)
+      mapRef.current = null
+      map.remove()
+    }
+  }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    ;(map.getSource('route') as mapboxgl.GeoJSONSource).setData(routeData(points, maxSpeed))
+    const session = points.filter((p) => p.inSession)
+    ;(map.getSource('ends') as mapboxgl.GeoJSONSource).setData(pointData([session[0], session.at(-1)]))
+    const fit = session.length > 1 ? session : points
+    if (fit.length > 0) {
+      const bounds = new mapboxgl.LngLatBounds()
+      for (const p of fit) bounds.extend([p.lng, p.lat])
+      map.fitBounds(bounds, { padding: 48, maxZoom: 16, duration: 0 })
+    }
+  }, [ready, points, maxSpeed])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    map.setConfigProperty('basemap', 'lightPreset', dark ? 'night' : 'day')
+    map.setPaintProperty('route-context', 'line-color', cssVar('--muted-foreground'))
+    map.setPaintProperty('route-session', 'line-color', bandColor())
+    map.setPaintProperty('ends', 'circle-color', ['match', ['get', 'k'], 0, cssVar('--foreground'), cssVar('--panel')])
+    map.setPaintProperty('ends', 'circle-stroke-color', cssVar('--foreground'))
+    map.setPaintProperty('cursor', 'circle-color', cssVar('--hud'))
+    map.setPaintProperty('cursor', 'circle-stroke-color', cssVar('--panel'))
+  }, [ready, dark])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    ;(map.getSource('cursor') as mapboxgl.GeoJSONSource).setData(pointData([cursor]))
+  }, [ready, cursor])
+
+  if (!token) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">
+        Maps aren’t set up for this deployment.
+      </div>
+    )
+  }
+  return <div ref={containerRef} className="h-full w-full" />
+}

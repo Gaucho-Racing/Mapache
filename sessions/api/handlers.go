@@ -83,6 +83,14 @@ func GetSession(c *gin.Context) {
 	respond(c, http.StatusOK, s, err)
 }
 
+func GetNeighbors(c *gin.Context) {
+	if _, ok := requireMember(c); !ok {
+		return
+	}
+	n, err := service.SessionNeighbors(c.Request.Context(), deps.DB, c.Param("org"), c.Param("session"))
+	respond(c, http.StatusOK, n, err)
+}
+
 func UpdateSession(c *gin.Context) {
 	m, ok := requireSessionManager(c)
 	if !ok {

@@ -52,3 +52,16 @@ export function formatBytes(n: number): [string, string] {
   }
   return [value.toFixed(value < 10 && unit > 0 ? 1 : 0), byteUnits[unit]]
 }
+
+export function formatDuration(seconds: number) {
+  const total = Math.max(0, Math.round(seconds))
+  if (total === 0) return '0m'
+  const d = Math.floor(total / 86_400)
+  const h = Math.floor((total % 86_400) / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (d > 0) return `${d}d ${h}h ${m}m`
+  if (h > 0) return `${h}h ${m}m`
+  if (m > 0) return `${m}m ${s}s`
+  return `${s}s`
+}

@@ -22,7 +22,25 @@ export type UniversalSignal = {
   updated_at?: string
 }
 
+export const universal = {
+  latitude: 'mapache.location.latitude',
+  longitude: 'mapache.location.longitude',
+  altitude: 'mapache.location.altitude',
+  heading: 'mapache.location.heading',
+  speed: 'mapache.speed',
+} as const
+
 export type MappingInput = { source: string; scale: number; offset: number }
+
+export type Series = {
+  name: string
+  source: { name: string; scale: number; offset: number }
+  points: [number, number][]
+}
+
+export type SeriesResult = { bucket_ms: number; series: Series[] }
+
+export type SeriesWindow = { names: string[]; from: string; to: string; bucket: string }
 
 const vehiclePath = (orgId: string, vehicleId: string) =>
   `/signals/orgs/${encodeURIComponent(orgId)}/vehicles/${encodeURIComponent(vehicleId)}`
@@ -37,6 +55,16 @@ export const vehicleSignalsQuery = (orgId: string, vehicleId: string) =>
     queryKey: keys.signals(orgId, vehicleId),
     queryFn: () => request<SignalInfo[]>('GET', `${vehiclePath(orgId, vehicleId)}/signals`),
     staleTime: 60_000,
+  })
+
+export const seriesQuery = (orgId: string, vehicleId: string, w: SeriesWindow) =>
+  queryOptions({
+    queryKey: ['signals', orgId, vehicleId, 'series', w] as const,
+    queryFn: () => {
+      const params = new URLSearchParams({ names: w.names.join(','), from: w.from, to: w.to, bucket: w.bucket })
+      return request<SeriesResult>('GET', `${vehiclePath(orgId, vehicleId)}/series?${params}`)
+    },
+    staleTime: 30_000,
   })
 
 export const universalSignalsQuery = (orgId: string, vehicleId: string) =>

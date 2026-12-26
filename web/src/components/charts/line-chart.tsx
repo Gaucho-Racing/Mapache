@@ -17,6 +17,9 @@ type LineChartProps = {
   // Pass both to sync the crosshair across stacked charts that share an x axis.
   hover?: number | null
   onHover?: (index: number | null) => void
+  // x ranges to dim, such as data outside the span being inspected.
+  dim?: [number, number][]
+  ticks?: (min: number, max: number, count: number) => number[]
 }
 
 const PAD = { top: 10, right: 12, left: 40 }
@@ -34,6 +37,8 @@ export function LineChart({
   formatValue,
   hover: controlledHover,
   onHover,
+  dim = [],
+  ticks = niceTicks,
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [localHover, setLocalHover] = useState<number | null>(null)
@@ -49,7 +54,7 @@ export function LineChart({
   const sx = linear([x[0], x[last]], [PAD.left, PAD.left + innerWidth])
   const sy = linear(domain, [baseline, PAD.top])
   const yTicks = niceTicks(domain[0], domain[1], 4).filter((t) => t >= domain[0] && t <= domain[1])
-  const xTicks = niceTicks(x[0], x[last], Math.max(2, Math.floor(innerWidth / 110))).filter(
+  const xTicks = ticks(x[0], x[last], Math.max(2, Math.floor(innerWidth / 110))).filter(
     (t) => t >= x[0] && t <= x[last],
   )
   const single = series.length === 1
@@ -60,8 +65,24 @@ export function LineChart({
     setHover(Math.min(last, Math.max(0, Math.round(ratio * last))))
   }
 
-  const points = (values: number[]) => values.map((v, i) => `${sx(x[i]).toFixed(1)},${sy(v).toFixed(1)}`).join(' ')
+  const runs = (values: number[]) => {
+    const out: number[][] = []
+    let run: number[] = []
+    values.forEach((v, i) => {
+      if (Number.isFinite(v)) run.push(i)
+      else if (run.length) {
+        out.push(run)
+        run = []
+      }
+    })
+    if (run.length) out.push(run)
+    return out
+  }
+  const points = (values: number[], run: number[]) =>
+    run.map((i) => `${sx(x[i]).toFixed(1)},${sy(values[i]).toFixed(1)}`).join(' ')
   const marker = hover ?? last
+  const readout = (v: number) =>
+    Number.isFinite(v) ? `${formatValue ? formatValue(v) : v.toFixed(decimals)} ${unit}` : '—'
 
   return (
     <div className="space-y-2">
@@ -119,23 +140,37 @@ export function LineChart({
                   {formatX(t)}
                 </text>
               ))}
-            {single && (
-              <polygon
-                points={`${PAD.left},${baseline} ${points(series[0].values)} ${PAD.left + innerWidth},${baseline}`}
-                fill={`url(#${CSS.escape(gradientId)})`}
-              />
-            )}
-            {series.map((s) => (
-              <polyline
-                key={s.key}
-                points={points(s.values)}
-                fill="none"
-                stroke={s.color}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
+            {dim.map(([from, to]) => (
+              <rect
+                key={`${from}-${to}`}
+                x={sx(Math.max(from, x[0]))}
+                y={PAD.top}
+                width={Math.max(0, sx(Math.min(to, x[last])) - sx(Math.max(from, x[0])))}
+                height={innerHeight}
+                className="fill-muted/60"
               />
             ))}
+            {single &&
+              runs(series[0].values).map((run) => (
+                <polygon
+                  key={run[0]}
+                  points={`${sx(x[run[0]])},${baseline} ${points(series[0].values, run)} ${sx(x[run[run.length - 1]])},${baseline}`}
+                  fill={`url(#${CSS.escape(gradientId)})`}
+                />
+              ))}
+            {series.flatMap((s) =>
+              runs(s.values).map((run) => (
+                <polyline
+                  key={`${s.key}-${run[0]}`}
+                  points={points(s.values, run)}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              )),
+            )}
             {hover !== null && (
               <line
                 x1={sx(x[hover])}
@@ -146,17 +181,19 @@ export function LineChart({
                 strokeWidth={1}
               />
             )}
-            {series.map((s) => (
-              <circle
-                key={s.key}
-                cx={sx(x[marker])}
-                cy={sy(s.values[marker])}
-                r={4}
-                fill={s.color}
-                className="stroke-panel"
-                strokeWidth={2}
-              />
-            ))}
+            {series
+              .filter((s) => Number.isFinite(s.values[marker]))
+              .map((s) => (
+                <circle
+                  key={s.key}
+                  cx={sx(x[marker])}
+                  cy={sy(s.values[marker])}
+                  r={4}
+                  fill={s.color}
+                  className="stroke-panel"
+                  strokeWidth={2}
+                />
+              ))}
             <rect
               x={PAD.left}
               y={PAD.top}
@@ -177,9 +214,7 @@ export function LineChart({
             {series.map((s) => (
               <div key={s.key} className="flex items-center gap-2 text-xs">
                 <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
-                <span className="font-mono font-semibold tabular-nums">
-                  {formatValue ? formatValue(s.values[hover]) : s.values[hover].toFixed(decimals)} {unit}
-                </span>
+                <span className="font-mono font-semibold tabular-nums">{readout(s.values[hover])}</span>
                 {!single && <span className="text-muted-foreground">{s.label}</span>}
               </div>
             ))}
