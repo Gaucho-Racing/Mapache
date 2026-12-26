@@ -109,13 +109,16 @@ class MediaClient {
       LiveToken.fromJson(await _send(apiKey, 'POST', '/api/media/live/publish') as Map<String, dynamic>);
 
   /// Streams the file to storage with exactly the headers that were signed.
-  Future<void> put(PresignedUpload upload, File file) async {
+  /// [onProgress] gets the bytes sent so far; the signed headers carry the
+  /// Content-Length that progress needs.
+  Future<void> put(PresignedUpload upload, File file, {void Function(int sent)? onProgress}) async {
     final Response<dynamic> response;
     try {
       response = await _storage.requestUri<dynamic>(
         Uri.parse(upload.url),
         data: file.openRead(),
         options: Options(method: upload.method, headers: upload.headers, responseType: ResponseType.plain),
+        onSendProgress: onProgress == null ? null : (sent, _) => onProgress(sent),
       );
     } on DioException catch (e) {
       throw NetworkException(e);

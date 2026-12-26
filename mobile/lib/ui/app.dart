@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/gateway.dart';
+import '../data/network.dart';
 import '../providers.dart';
 import 'home_shell.dart';
 import 'kit.dart';
@@ -22,6 +23,9 @@ class AppGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(networkProvider.select((s) => s.online), (was, online) {
+      if (online && was == false && ref.read(organizationsProvider).hasError) ref.invalidate(organizationsProvider);
+    });
     if (!ref.watch(signedInProvider)) return const SignInScreen();
     final orgs = ref.watch(organizationsProvider);
     final selected = ref.watch(selectedOrgProvider);

@@ -61,6 +61,48 @@ class LocalVideo {
   bool get recording => endedAtUs == null;
 }
 
+/// Where a video's segments stand, for listing it with its recording.
+class VideoSummary {
+  const VideoSummary({
+    required this.recording,
+    required this.finished,
+    this.problem,
+    required this.segments,
+    required this.uploaded,
+    required this.pending,
+    required this.retrying,
+    required this.rejected,
+    required this.bytes,
+    required this.pendingBytes,
+  });
+
+  factory VideoSummary.fromRow(Map<String, Object?> r) => VideoSummary(
+    recording: r['ended_at_us'] == null,
+    finished: r['finished'] == 1,
+    problem: r['problem'] as String?,
+    segments: r['segments']! as int,
+    uploaded: r['uploaded']! as int,
+    pending: r['pending']! as int,
+    retrying: r['retrying']! as int,
+    rejected: r['rejected']! as int,
+    bytes: r['bytes']! as int,
+    pendingBytes: r['pending_bytes']! as int,
+  );
+
+  final bool recording;
+  final bool finished;
+  final String? problem;
+  final int segments;
+  final int uploaded;
+
+  /// Segments still to send, [retrying] among them.
+  final int pending;
+  final int retrying;
+  final int rejected;
+  final int bytes;
+  final int pendingBytes;
+}
+
 enum SegmentStatus { uploaded, waiting, retrying, rejected }
 
 class LocalSegment {
@@ -254,6 +296,23 @@ class VideoStore {
         await _db.rawQuery('SELECT COUNT(*) FROM segment WHERE uploaded_at_us IS NULL AND rejected = 0'),
       ) ??
       0;
+
+  Future<Map<String, VideoSummary>> summaries() async {
+    final rows = await _db.rawQuery('''
+      SELECT v.local_id, v.ended_at_us, v.finished, v.problem,
+        COUNT(s.seq) AS segments,
+        COALESCE(SUM(s.uploaded_at_us IS NOT NULL), 0) AS uploaded,
+        COALESCE(SUM(s.uploaded_at_us IS NULL AND s.rejected = 0), 0) AS pending,
+        COALESCE(SUM(s.uploaded_at_us IS NULL AND s.rejected = 0 AND s.attempts > 0), 0) AS retrying,
+        COALESCE(SUM(s.rejected), 0) AS rejected,
+        COALESCE(SUM(s.size_bytes), 0) AS bytes,
+        COALESCE(SUM(CASE WHEN s.uploaded_at_us IS NULL AND s.rejected = 0 THEN s.size_bytes ELSE 0 END), 0)
+          AS pending_bytes
+      FROM video v LEFT JOIN segment s ON s.local_id = v.local_id
+      GROUP BY v.local_id
+    ''');
+    return {for (final r in rows) r['local_id']! as String: VideoSummary.fromRow(r)};
+  }
 
   /// Forgets videos that finished uploading more than [keepUploaded] ago.
   /// Only videos with nothing left on the phone qualify.
