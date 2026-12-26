@@ -23,6 +23,7 @@ var (
 	ErrNameMissing  = errors.New("name is required")
 	ErrNameTooLong  = errors.New("name is longer than 128 characters")
 	ErrNameFormat   = errors.New("name must be lowercase dotted segments of a-z, 0-9 and _")
+	ErrNameReserved = errors.New("names starting with mapache. are reserved for universal signals")
 	ErrTSMissing    = errors.New("ts is required")
 	ErrTSTooOld     = errors.New("ts is before 2000")
 	ErrTSInFuture   = errors.New("ts is more than a day ahead of the server clock")
@@ -38,6 +39,8 @@ func ValidateName(name string) error {
 		return ErrNameTooLong
 	case !namePattern.MatchString(name):
 		return ErrNameFormat
+	case IsUniversal(name):
+		return ErrNameReserved
 	}
 	return nil
 }

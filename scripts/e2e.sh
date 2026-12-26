@@ -19,10 +19,10 @@ fi
 "${compose[@]}" up -d --wait postgres clickhouse valkey
 "${compose[@]}" run --rm --build migrator up
 "${compose[@]}" run --rm migrator -db clickhouse up
-"${compose[@]}" up -d --build auth core ingest media sessions admin web kerbecs
+"${compose[@]}" up -d --build auth core ingest media sessions signals admin web kerbecs
 
 base_url=http://localhost:20310
-for path in /api/auth/ping /api/core/ping /api/ingest/ping /api/media/ping /api/sessions/ping /admin/ping /; do
+for path in /api/auth/ping /api/core/ping /api/ingest/ping /api/media/ping /api/sessions/ping /api/signals/ping /admin/ping /; do
   for attempt in $(seq 1 60); do
     curl -sf "$base_url$path" >/dev/null && break
     if [[ $attempt == 60 ]]; then

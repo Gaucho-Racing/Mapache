@@ -324,6 +324,11 @@ func GetMemberAccess(c *gin.Context) {
 	respond(c, http.StatusOK, perms, err)
 }
 
+func GetInternalVehicle(c *gin.Context) {
+	vehicle, err := service.LookupVehicle(c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, vehicle, err)
+}
+
 func GetKeyConnection(c *gin.Context) {
 	conn, err := service.GetKeyConnection(c.Param("key"))
 	respond(c, http.StatusOK, conn, err)

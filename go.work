@@ -10,4 +10,5 @@ use (
 	./migrator
 	./pkg
 	./sessions
+	./signals
 )

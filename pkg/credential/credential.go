@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gaucho-racing/mapache/pkg/authtoken"
 	"github.com/gaucho-racing/mapache/pkg/model"
+	"github.com/gaucho-racing/mapache/pkg/permission"
 	"github.com/gaucho-racing/mapache/pkg/ratelimit"
 )
 
@@ -28,6 +30,7 @@ var (
 	ErrUnavailable       = errors.New("cannot verify credentials right now; retry later")
 	ErrMembersOnly       = errors.New("only members of an organization can read its ingest activity")
 	ErrNotMember         = errors.New("organization not found")
+	ErrVehicleNotFound   = errors.New("vehicle not found")
 )
 
 // Uploader is who an upload is attributed to, worked out from its credential
@@ -81,7 +84,7 @@ type Resolver struct {
 	// secret, so a cache hit on it would let a wrong secret through.
 	keys    map[[sha256.Size]byte]cached[Identity]
 	conns   map[string]cached[connection]
-	members map[string]time.Time
+	members map[string]cached[Member]
 }
 
 func NewResolver(authURL, coreURL, issuer string, ttl time.Duration) *Resolver {
@@ -93,7 +96,7 @@ func NewResolver(authURL, coreURL, issuer string, ttl time.Duration) *Resolver {
 		client:   &http.Client{Timeout: 5 * time.Second},
 		keys:     map[[sha256.Size]byte]cached[Identity]{},
 		conns:    map[string]cached[connection]{},
-		members:  map[string]time.Time{},
+		members:  map[string]cached[Member]{},
 	}
 	go r.evictExpired()
 	return r
@@ -147,46 +150,96 @@ func (r *Resolver) ResolveKeyID(ctx context.Context, keyID string) (*Uploader, e
 	return up, nil
 }
 
+// Member is who an access token belongs to within one organization.
+type Member struct {
+	EntityID    string
+	Owner       bool
+	Permissions []string
+}
+
+func (m Member) Can(p permission.Permission) bool {
+	return m.Owner || slices.Contains(m.Permissions, string(p))
+}
+
 // RequireMember checks that an access token belongs to a member of the
-// organization and returns the member's entity ID. Only successful checks
-// are cached, so removing a member takes effect within one TTL.
+// organization and returns the member's entity ID.
 func (r *Resolver) RequireMember(ctx context.Context, bearer, orgID string) (string, error) {
+	m, err := r.RequireAccess(ctx, bearer, orgID)
+	if err != nil {
+		return "", err
+	}
+	return m.EntityID, nil
+}
+
+// RequireAccess checks that an access token belongs to a member of the
+// organization and returns the member's permissions there. Only successful
+// checks are cached, so removing a member or a role takes effect within one
+// TTL.
+func (r *Resolver) RequireAccess(ctx context.Context, bearer, orgID string) (*Member, error) {
 	if strings.HasPrefix(bearer, "mpk_") {
-		return "", ErrMembersOnly
+		return nil, ErrMembersOnly
 	}
 	claims, err := r.verifier.Verify(ctx, bearer)
 	if errors.Is(err, authtoken.ErrEmailUnverified) {
-		return "", err
+		return nil, err
 	}
 	if err != nil {
-		return "", ErrInvalidCredential
+		return nil, ErrInvalidCredential
 	}
 	if claims.EntityType == model.EntityTypeDevice {
-		return "", ErrMembersOnly
+		return nil, ErrMembersOnly
 	}
 	cacheKey := orgID + "/" + claims.Subject
 	r.mu.Lock()
-	expires, ok := r.members[cacheKey]
+	hit, ok := r.members[cacheKey]
 	r.mu.Unlock()
-	if ok && time.Now().Before(expires) {
-		return claims.Subject, nil
+	if ok && time.Now().Before(hit.expires) {
+		m := hit.value
+		return &m, nil
 	}
 
-	var access json.RawMessage
+	var access struct {
+		Owner       bool     `json:"owner"`
+		Permissions []string `json:"permissions"`
+	}
 	target := r.coreURL + "/internal/orgs/" + url.PathEscape(orgID) + "/members/" + url.PathEscape(claims.Subject)
 	status, err := r.do(ctx, http.MethodGet, target, nil, &access)
 	switch {
 	case err != nil:
-		return "", err
+		return nil, err
 	case status == http.StatusNotFound:
-		return "", ErrNotMember
+		return nil, ErrNotMember
 	case status != http.StatusOK:
-		return "", fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
+		return nil, fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
 	}
+	m := Member{EntityID: claims.Subject, Owner: access.Owner, Permissions: access.Permissions}
 	r.mu.Lock()
-	r.members[cacheKey] = time.Now().Add(r.ttl)
+	r.members[cacheKey] = cached[Member]{value: m, expires: time.Now().Add(r.ttl)}
 	r.mu.Unlock()
-	return claims.Subject, nil
+	return &m, nil
+}
+
+type Vehicle struct {
+	ID         string     `json:"id"`
+	OrgID      string     `json:"org_id"`
+	ArchivedAt *time.Time `json:"archived_at"`
+}
+
+// Vehicle looks a vehicle up in core, uncached, for writes that must not
+// outlive an archive.
+func (r *Resolver) Vehicle(ctx context.Context, orgID, vehicleID string) (*Vehicle, error) {
+	var v Vehicle
+	target := r.coreURL + "/internal/orgs/" + url.PathEscape(orgID) + "/vehicles/" + url.PathEscape(vehicleID)
+	status, err := r.do(ctx, http.MethodGet, target, nil, &v)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusNotFound:
+		return nil, ErrVehicleNotFound
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("%w: core answered %d", ErrUnavailable, status)
+	}
+	return &v, nil
 }
 
 func (r *Resolver) verifyToken(ctx context.Context, raw string) (*Identity, error) {
@@ -288,8 +341,8 @@ func (r *Resolver) evictExpired() {
 				delete(r.conns, k)
 			}
 		}
-		for k, expires := range r.members {
-			if now.After(expires) {
+		for k, v := range r.members {
+			if now.After(v.expires) {
 				delete(r.members, k)
 			}
 		}
