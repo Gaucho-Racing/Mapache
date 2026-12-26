@@ -66,7 +66,7 @@ func LiveEnabled() bool {
 }
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 13
+const SchemaVersion = 18
 
 var CacheTTL = 30 * time.Second
 

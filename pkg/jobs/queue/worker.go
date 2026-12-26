@@ -51,10 +51,14 @@ type Worker struct {
 
 	// Concurrency caps how many keys one batch runs at once.
 	Concurrency int
+
+	// Batch caps how many jobs one poll takes, which bounds how long a
+	// replica holds them before others can rebalance.
+	Batch int
 }
 
 func NewWorker(client *Client, db *sql.DB) *Worker {
-	return &Worker{client: client, store: store{db: db}, started: time.Now(), Concurrency: 4}
+	return &Worker{client: client, store: store{db: db}, started: time.Now(), Concurrency: 4, Batch: 256}
 }
 
 func (w *Worker) Handle(kind string, h Handler) { w.register(kind, h, nil) }
@@ -139,7 +143,7 @@ func (w *Worker) Run(ctx context.Context) error {
 
 func (w *Worker) consume(ctx context.Context, cl *kgo.Client, r registration) {
 	for {
-		fetches := cl.PollRecords(ctx, 256)
+		fetches := cl.PollRecords(ctx, max(w.Batch, 1))
 		if ctx.Err() != nil || fetches.IsClientClosed() {
 			cl.AllowRebalance()
 			return

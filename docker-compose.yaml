@@ -75,7 +75,8 @@ services:
         org.apache.kafka.common.security.plain.PlainLoginModule required
         username="ingest" password="local-ingest-kafka-password" user_ingest="local-ingest-kafka-password"
         user_sessions="local-sessions-kafka-password"
-        user_signals="local-signals-kafka-password";
+        user_signals="local-signals-kafka-password"
+        user_transcoder="local-transcoder-kafka-password";
     ports:
       - "127.0.0.1:9092:9092"
     volumes:
@@ -225,6 +226,29 @@ services:
       LIVEKIT_API_SECRET: mapache-local-livekit-secret-0123456789
     depends_on:
       postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
+  # Encodes uploaded video into lower quality renditions, reading segments
+  # from and writing renditions to the same bucket as media.
+  transcoder:
+    build:
+      context: .
+      dockerfile: transcoder/Dockerfile
+    environment:
+      ENV: DEV
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      TRANSCODER_KAFKA_BROKERS: kafka:9094
+      TRANSCODER_KAFKA_PASSWORD: local-transcoder-kafka-password
+      MEDIA_S3_BUCKET: mapache-video-local
+      MEDIA_S3_ENDPOINT: http://seaweedfs:8333
+      MEDIA_S3_ACCESS_KEY_ID: mapache
+      MEDIA_S3_SECRET_ACCESS_KEY: mapache-local-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       seaweedfs:
         condition: service_started

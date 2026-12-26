@@ -11,4 +11,5 @@ use (
 	./pkg
 	./sessions
 	./signals
+	./transcoder
 )

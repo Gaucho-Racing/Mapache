@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Video is one recording a device made for a vehicle. Its init segment and
 // numbered segments live in object storage; StartedAt is on the device's
@@ -19,6 +22,10 @@ type Video struct {
 	InitUploadedAt *time.Time `json:"init_uploaded_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+
+	Source              json.RawMessage `json:"-" gorm:"type:jsonb"`
+	SourceCodecs        *string         `json:"-"`
+	RenditionsPlannedAt *time.Time      `json:"-"`
 }
 
 func (Video) TableName() string { return "media.videos" }
@@ -33,6 +40,27 @@ type VideoSegment struct {
 	SizeBytes  int64      `json:"size_bytes"`
 	UploadedAt *time.Time `json:"uploaded_at"`
 	CreatedAt  time.Time  `json:"created_at"`
+
+	TranscodeEnqueuedAt *time.Time `json:"-"`
+	TranscodedAt        *time.Time `json:"-"`
+	TranscodeError      *string    `json:"-"`
 }
 
 func (VideoSegment) TableName() string { return "media.video_segments" }
+
+// VideoRendition is a lower quality copy of a video, encoded segment by
+// segment as they arrive. Name is its short side, such as 720p.
+type VideoRendition struct {
+	VideoID        string     `json:"video_id" gorm:"primaryKey"`
+	Name           string     `json:"name" gorm:"primaryKey"`
+	Width          int        `json:"width"`
+	Height         int        `json:"height"`
+	FrameRate      float64    `json:"frame_rate"`
+	Bitrate        int        `json:"bitrate"`
+	Bandwidth      int        `json:"bandwidth"`
+	Codecs         *string    `json:"codecs"`
+	InitUploadedAt *time.Time `json:"init_uploaded_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+func (VideoRendition) TableName() string { return "media.video_renditions" }

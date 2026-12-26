@@ -16,7 +16,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
-import { ControlButton, Scrubber, type TimeRange } from '@/components/video/player-controls'
+import { ControlButton, QualityMenu, Scrubber, type TimeRange } from '@/components/video/player-controls'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,6 +25,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
 import { playlistUrl, videosQuery, videoToWall, wallToVideo, type Video } from '@/lib/media'
+import { noQuality, QualityControl, type QualityState } from '@/lib/quality'
 import { prefetchingLoader, SegmentPrefetcher, type Download, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -181,6 +182,8 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [quality, setQuality] = useState<QualityState>(noQuality)
+  const qualityControl = useRef<QualityControl | null>(null)
   const supported = Hls.isSupported()
 
   useEffect(() => {
@@ -192,6 +195,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
       startPosition: 0,
       // Played footage is let go sooner so 4K's forward buffer fits the browser's quota.
       backBufferLength: 60,
+      capLevelToPlayerSize: true,
       fLoader: prefetchingLoader(segments),
       xhrSetup: async (xhr, url) => {
         // Segments are presigned storage URLs that must not carry our token.
@@ -208,9 +212,13 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) setError(`Playback stopped: ${data.details}`)
     })
+    const control = new QualityControl(hls, setQuality)
+    qualityControl.current = control
     hls.loadSource(playlistUrl(orgId, video.id))
     hls.attachMedia(element)
     return () => {
+      control.destroy()
+      qualityControl.current = null
       hls.destroy()
       segments.destroy()
       prefetcher.current = null
@@ -327,6 +335,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
               <span className="ml-auto font-mono text-xs text-white/70 tabular-nums">
                 {wall == null ? '' : `${formatDay(wall)} ${formatTime(wall)}`}
               </span>
+              <QualityMenu state={quality} onSelect={(level) => qualityControl.current?.select(level)} />
               <ControlButton label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={toggleFullscreen}>
                 {fullscreen ? <Minimize /> : <Maximize />}
               </ControlButton>

@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,8 +19,9 @@ import (
 )
 
 var (
-	ErrVideoNotFound   = errors.New("video not found")
-	ErrSegmentNotFound = errors.New("segment not found")
+	ErrVideoNotFound     = errors.New("video not found")
+	ErrSegmentNotFound   = errors.New("segment not found")
+	ErrRenditionNotFound = errors.New("rendition not found")
 )
 
 // ValidationError is a request the client must change before retrying.
@@ -44,6 +47,14 @@ func InitKey(v *model.Video) string {
 
 func SegmentKey(v *model.Video, seq int) string {
 	return fmt.Sprintf("orgs/%s/vehicles/%s/videos/%s/segments/%08d.m4s", v.OrgID, v.VehicleID, v.ID, seq)
+}
+
+func renditionInitKey(v *model.Video, name string) string {
+	return fmt.Sprintf("orgs/%s/vehicles/%s/videos/%s/renditions/%s/init.mp4", v.OrgID, v.VehicleID, v.ID, name)
+}
+
+func renditionSegmentKey(v *model.Video, name string, seq int) string {
+	return fmt.Sprintf("orgs/%s/vehicles/%s/videos/%s/renditions/%s/%08d.m4s", v.OrgID, v.VehicleID, v.ID, name, seq)
 }
 
 func fromMicros(us int64) time.Time {
@@ -196,7 +207,9 @@ func CompleteSegmentUpload(ctx context.Context, store *storage.Store, up *creden
 		return nil, err
 	}
 	now := time.Now()
-	if err := database.DB.Model(&seg).Where("uploaded_at IS NULL").Update("uploaded_at", now).Error; err != nil {
+	err = database.DB.Model(&model.VideoSegment{}).Where("video_id = ? AND seq = ? AND uploaded_at IS NULL", seg.VideoID, seg.Seq).
+		Update("uploaded_at", now).Error
+	if err != nil {
 		return nil, err
 	}
 	seg.UploadedAt = &now
@@ -305,22 +318,128 @@ func GetVideo(orgID, videoID string) (*VideoSummary, error) {
 	return &videos[0], nil
 }
 
-// Playlist renders the video as an HLS event playlist of the segments that
-// have arrived, each stamped with its wall-clock start so players can line it
-// up with signals. A missing segment becomes a discontinuity, and the
-// playlist ends once recording has finished.
-func Playlist(ctx context.Context, store *storage.Store, orgID, videoID string) (string, error) {
+// OriginalPlaylist names the variant that plays the footage as uploaded.
+const OriginalPlaylist = "original"
+
+func playableVideo(orgID, videoID string) (*model.Video, error) {
 	var v model.Video
 	err := database.DB.Where("org_id = ? AND id = ?", orgID, videoID).Take(&v).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", ErrVideoNotFound
+		return nil, ErrVideoNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if v.InitUploadedAt == nil {
+		return nil, &ConflictError{"this video has no footage yet"}
+	}
+	return &v, nil
+}
+
+func readyRenditions(videoID string) ([]model.VideoRendition, error) {
+	var renditions []model.VideoRendition
+	err := database.DB.Where("video_id = ? AND init_uploaded_at IS NOT NULL", videoID).
+		Order("height * width DESC").Find(&renditions).Error
+	return renditions, err
+}
+
+// Playlist is what players open. Once a video has lower quality renditions
+// it is a multivariant playlist offering them and the original, so players
+// can pick one for their connection; until then it plays the original.
+func Playlist(ctx context.Context, store *storage.Store, orgID, videoID string) (string, error) {
+	v, err := playableVideo(orgID, videoID)
+	if err != nil {
+		return "", err
+	}
+	renditions, err := readyRenditions(v.ID)
+	if err != nil {
+		return "", err
+	}
+	if len(renditions) == 0 {
+		return mediaPlaylist(ctx, store, v, nil)
+	}
+
+	// The source as the transcoder found it, which beats the size the device
+	// declared.
+	source := struct {
+		Width     int    `json:"width"`
+		Height    int    `json:"height"`
+		Rotation  int    `json:"rotation"`
+		FrameRate string `json:"frame_rate"`
+	}{Width: v.Width, Height: v.Height}
+	if len(v.Source) > 0 {
+		_ = json.Unmarshal(v.Source, &source)
+	}
+	if r := ((source.Rotation % 360) + 360) % 360; r == 90 || r == 270 {
+		source.Width, source.Height = source.Height, source.Width
+	}
+	var peak int64
+	err = database.DB.Raw(`
+		SELECT COALESCE(MAX(size_bytes * 8000000 / duration_us), 0) FROM media.video_segments
+		WHERE video_id = ? AND uploaded_at IS NOT NULL`, v.ID).Scan(&peak).Error
+	if err != nil {
+		return "", err
+	}
+
+	var b strings.Builder
+	b.WriteString("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n")
+	for _, r := range renditions {
+		fmt.Fprintf(&b, "#EXT-X-STREAM-INF:BANDWIDTH=%d,CODECS=%q,RESOLUTION=%dx%d,FRAME-RATE=%.3f\nplaylists/%s.m3u8\n",
+			r.Bandwidth, *r.Codecs, r.Width, r.Height, r.FrameRate, r.Name)
+	}
+	fmt.Fprintf(&b, "#EXT-X-STREAM-INF:BANDWIDTH=%d", max(peak, 1))
+	if v.SourceCodecs != nil {
+		fmt.Fprintf(&b, ",CODECS=%q", *v.SourceCodecs)
+	}
+	fmt.Fprintf(&b, ",RESOLUTION=%dx%d", source.Width, source.Height)
+	if rate := frameRate(source.FrameRate); rate > 0 {
+		fmt.Fprintf(&b, ",FRAME-RATE=%.3f", rate)
+	}
+	fmt.Fprintf(&b, "\nplaylists/%s.m3u8\n", OriginalPlaylist)
+	return b.String(), nil
+}
+
+// VariantPlaylist is one variant of a multivariant playlist: the original,
+// or a rendition by name.
+func VariantPlaylist(ctx context.Context, store *storage.Store, orgID, videoID, name string) (string, error) {
+	v, err := playableVideo(orgID, videoID)
+	if err != nil {
+		return "", err
+	}
+	if name == OriginalPlaylist {
+		return mediaPlaylist(ctx, store, v, nil)
+	}
+	var r model.VideoRendition
+	err = database.DB.Where("video_id = ? AND name = ? AND init_uploaded_at IS NOT NULL", v.ID, name).Take(&r).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", ErrRenditionNotFound
 	}
 	if err != nil {
 		return "", err
 	}
-	if v.InitUploadedAt == nil {
-		return "", &ConflictError{"this video has no footage yet"}
+	return mediaPlaylist(ctx, store, v, &r)
+}
+
+func frameRate(s string) float64 {
+	num, den, ok := strings.Cut(s, "/")
+	if !ok {
+		den = "1"
 	}
+	n, err1 := strconv.ParseFloat(num, 64)
+	d, err2 := strconv.ParseFloat(den, 64)
+	if err1 != nil || err2 != nil || n <= 0 || d <= 0 {
+		return 0
+	}
+	return n / d
+}
+
+// mediaPlaylist renders the original, or a rendition of it, as an HLS event
+// playlist of the segments that have arrived, each stamped with its
+// wall-clock start so players can line it up with signals. A missing segment
+// becomes a discontinuity, and the playlist ends once recording has finished.
+// Every variant lists the same segments; one a rendition does not have yet
+// is a gap, which players fill from another variant.
+func mediaPlaylist(ctx context.Context, store *storage.Store, v *model.Video, r *model.VideoRendition) (string, error) {
 	var segments []model.VideoSegment
 	if err := database.DB.Where("video_id = ? AND uploaded_at IS NOT NULL", v.ID).Order("seq").Find(&segments).Error; err != nil {
 		return "", err
@@ -330,7 +449,11 @@ func Playlist(ctx context.Context, store *storage.Store, orgID, videoID string) 
 	for _, s := range segments {
 		target = max(target, (s.DurationUS+999_999)/1_000_000)
 	}
-	initURL, err := store.PresignGet(ctx, InitKey(&v), config.PlaybackURLExpiry)
+	mapKey := InitKey(v)
+	if r != nil {
+		mapKey = renditionInitKey(v, r.Name)
+	}
+	initURL, err := store.PresignGet(ctx, mapKey, config.PlaybackURLExpiry)
 	if err != nil {
 		return "", err
 	}
@@ -342,12 +465,21 @@ func Playlist(ctx context.Context, store *storage.Store, orgID, videoID string) 
 		if i > 0 && s.Seq != segments[i-1].Seq+1 {
 			b.WriteString("#EXT-X-DISCONTINUITY\n")
 		}
-		segURL, err := store.PresignGet(ctx, SegmentKey(&v, s.Seq), config.PlaybackURLExpiry)
+		fmt.Fprintf(&b, "#EXT-X-PROGRAM-DATE-TIME:%s\n", s.StartedAt.UTC().Format("2006-01-02T15:04:05.000Z"))
+		fmt.Fprintf(&b, "#EXTINF:%.6f,\n", float64(s.DurationUS)/1e6)
+		if r != nil && s.TranscodedAt == nil {
+			fmt.Fprintf(&b, "#EXT-X-GAP\nmissing/%08d.m4s\n", s.Seq)
+			continue
+		}
+		key := SegmentKey(v, s.Seq)
+		if r != nil {
+			key = renditionSegmentKey(v, r.Name, s.Seq)
+		}
+		segURL, err := store.PresignGet(ctx, key, config.PlaybackURLExpiry)
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&b, "#EXT-X-PROGRAM-DATE-TIME:%s\n", s.StartedAt.UTC().Format("2006-01-02T15:04:05.000Z"))
-		fmt.Fprintf(&b, "#EXTINF:%.6f,\n%s\n", float64(s.DurationUS)/1e6, segURL)
+		b.WriteString(segURL + "\n")
 	}
 	if v.EndedAt != nil {
 		b.WriteString("#EXT-X-ENDLIST\n")
