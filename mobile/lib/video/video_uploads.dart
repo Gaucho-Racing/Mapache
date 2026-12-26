@@ -47,11 +47,20 @@ class _Refused implements Exception {
 class VideoUploads extends Notifier<VideoUploadsState> {
   static const _maxBackoff = Duration(seconds: 30);
 
+  /// Segments of one video upload this many at a time at most.
+  static const maxParallel = 3;
+
   Future<void>? _running;
   bool _again = false;
   int _uploaded = 0;
   int _revision = 0;
   Completer<void>? _wake;
+
+  /// How many segments may upload at once right now. It starts at one, grows
+  /// by one with each segment that uploads, and drops back to one on any
+  /// failure or when the phone goes offline, so a connection that has just
+  /// come back is not flooded.
+  int _parallel = 1;
 
   @override
   VideoUploadsState build() {
@@ -69,6 +78,9 @@ class VideoUploads extends Notifier<VideoUploadsState> {
     }
     _running = _drain().whenComplete(() => _running = null);
   }
+
+  /// The phone went offline: start slow again once it is back.
+  void wentOffline() => _parallel = 1;
 
   /// Something changed in the store outside the uploader, such as a new
   /// segment, so anything listing segments should reload.
@@ -141,44 +153,7 @@ class VideoUploads extends Notifier<VideoUploadsState> {
         await _changed();
       }
 
-      for (final segment in await store.unsent(video.localId)) {
-        if (!await File(segment.path).exists()) {
-          await store.segmentRejected(video.localId, segment, 'The file is missing from the phone.');
-          await _changed();
-          continue;
-        }
-        try {
-          await _send(
-            request: () => media.requestSegment(
-              apiKey,
-              remoteId!,
-              segment.seq,
-              startedAtUs: segment.startedAtUs,
-              durationUs: segment.durationUs,
-              sizeBytes: segment.sizeBytes,
-            ),
-            file: segment.path,
-            videoId: video.localId,
-            seq: segment.seq,
-            size: segment.sizeBytes,
-            complete: () => media.completeSegment(apiKey, remoteId!, segment.seq),
-          );
-        } on _Refused {
-          rethrow;
-        } on Exception catch (e) {
-          if (e is ApiException && e.status == 400) {
-            await store.segmentRejected(video.localId, segment, e.message);
-            await _changed();
-            continue;
-          }
-          await store.segmentFailed(video.localId, segment, _describe(e));
-          await _changed();
-          rethrow;
-        }
-        await store.segmentUploaded(video.localId, segment);
-        _uploaded++;
-        await _changed();
-      }
+      await _uploadSegments(store, apiKey, video, remoteId);
 
       final endedAtUs = video.endedAtUs;
       if (endedAtUs != null && !video.finished) {
@@ -200,6 +175,81 @@ class VideoUploads extends Notifier<VideoUploadsState> {
           rethrow;
       }
     }
+  }
+
+  /// Uploads the video's unsent segments up to [_parallel] at a time. The
+  /// first failure stops new uploads, lets the running ones finish, and is
+  /// rethrown.
+  Future<void> _uploadSegments(VideoStore store, String apiKey, LocalVideo video, String remoteId) async {
+    final running = <Future<void>>{};
+    Object? failure;
+    StackTrace? failureTrace;
+    for (final segment in await store.unsent(video.localId)) {
+      while (failure == null && running.length >= _parallel) {
+        await Future.any(running);
+      }
+      if (failure != null || !ref.mounted) break;
+      late final Future<void> task;
+      task = _uploadSegment(store, apiKey, video, remoteId, segment)
+          .then<void>((_) {
+            _parallel = min(maxParallel, _parallel + 1);
+          })
+          .catchError((Object e, StackTrace trace) {
+            _parallel = 1;
+            failure ??= e;
+            failureTrace ??= trace;
+          })
+          .whenComplete(() => running.remove(task));
+      running.add(task);
+    }
+    await Future.wait(running.toList());
+    if (failure case final error?) Error.throwWithStackTrace(error, failureTrace!);
+  }
+
+  Future<void> _uploadSegment(
+    VideoStore store,
+    String apiKey,
+    LocalVideo video,
+    String remoteId,
+    LocalSegment segment,
+  ) async {
+    final media = ref.read(mediaClientProvider);
+    if (!await File(segment.path).exists()) {
+      await store.segmentRejected(video.localId, segment, 'The file is missing from the phone.');
+      await _changed();
+      return;
+    }
+    try {
+      await _send(
+        request: () => media.requestSegment(
+          apiKey,
+          remoteId,
+          segment.seq,
+          startedAtUs: segment.startedAtUs,
+          durationUs: segment.durationUs,
+          sizeBytes: segment.sizeBytes,
+        ),
+        file: segment.path,
+        videoId: video.localId,
+        seq: segment.seq,
+        size: segment.sizeBytes,
+        complete: () => media.completeSegment(apiKey, remoteId, segment.seq),
+      );
+    } on _Refused {
+      rethrow;
+    } on Exception catch (e) {
+      if (e is ApiException && e.status == 400) {
+        await store.segmentRejected(video.localId, segment, e.message);
+        await _changed();
+        return;
+      }
+      await store.segmentFailed(video.localId, segment, _describe(e));
+      await _changed();
+      rethrow;
+    }
+    await store.segmentUploaded(video.localId, segment);
+    _uploaded++;
+    await _changed();
   }
 
   /// Presigns, uploads and confirms one file. Media answers 409 when it
@@ -226,8 +276,9 @@ class VideoUploads extends Notifier<VideoUploadsState> {
       }
     }
     final meters = ref.read(uploadMetersProvider);
+    final key = '$videoId/${seq ?? 'init'}';
     var reported = 0;
-    meters.videoFile = (videoId: videoId, seq: seq, sent: 0, total: size);
+    meters.videoFiles[key] = (videoId: videoId, seq: seq, sent: 0, total: size);
     try {
       await ref
           .read(mediaClientProvider)
@@ -237,11 +288,11 @@ class VideoUploads extends Notifier<VideoUploadsState> {
             onProgress: (sent) {
               meters.videoBytes.add(sent - reported);
               reported = sent;
-              meters.videoFile = (videoId: videoId, seq: seq, sent: sent, total: size);
+              meters.videoFiles[key] = (videoId: videoId, seq: seq, sent: sent, total: size);
             },
           );
     } finally {
-      meters.videoFile = null;
+      meters.videoFiles.remove(key);
     }
     await complete();
   }

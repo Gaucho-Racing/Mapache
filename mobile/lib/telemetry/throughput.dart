@@ -44,7 +44,7 @@ class RateMeter {
   }
 }
 
-/// The file video is uploading right now.
+/// A file video is uploading right now.
 typedef VideoFileProgress = ({String videoId, int? seq, int sent, int total});
 
 /// How fast everything is leaving the phone, shared by the recorder, the
@@ -54,7 +54,17 @@ class UploadMeters {
   final signals = RateMeter();
   final signalBytes = RateMeter();
   final videoBytes = RateMeter();
-  VideoFileProgress? videoFile;
+
+  /// Files uploading right now, by video and segment.
+  final videoFiles = <String, VideoFileProgress>{};
+
+  /// Bytes of the files uploading now that have already gone.
+  int get videoInFlight => videoFiles.values.fold(0, (n, f) => n + f.sent);
+
+  List<VideoFileProgress> videoFilesOf(String videoId) => [
+    for (final f in videoFiles.values)
+      if (f.videoId == videoId) f,
+  ]..sort((a, b) => (a.seq ?? -1).compareTo(b.seq ?? -1));
 
   void signalsSent(int count, int bytes) {
     signals.add(count);

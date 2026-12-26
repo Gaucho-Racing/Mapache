@@ -213,7 +213,7 @@ class _UploadsPanel extends StatelessWidget {
     final signals = saved == null ? 0 : saved.recordings.fold(saved.untracked, (n, r) => n + r.pending);
     final videos = saved?.videos.values ?? const <VideoSummary>[];
     final segments = videos.fold(0, (n, v) => n + v.pending);
-    final videoLeft = videos.fold(0, (n, v) => n + v.pendingBytes) - (meters.videoFile?.sent ?? 0);
+    final videoLeft = videos.fold(0, (n, v) => n + v.pendingBytes) - meters.videoInFlight;
     return Panel(
       title: 'Uploads',
       padded: false,

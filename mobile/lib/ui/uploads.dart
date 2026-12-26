@@ -206,7 +206,7 @@ UploadPhase videoPhase({
   }
   if (uploads.refused) return UploadPhase.blocked;
   if (!online) return UploadPhase.offline;
-  if (recording || meters.videoFile?.videoId == id) return UploadPhase.uploading;
+  if (recording || meters.videoFiles.values.any((f) => f.videoId == id)) return UploadPhase.uploading;
   return UploadPhase.queued;
 }
 
