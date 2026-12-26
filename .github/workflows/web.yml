@@ -71,7 +71,7 @@ jobs:
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: Gaucho-Racing/vault-pull-secrets@v1
         with:
-          secrets: mapache.mapbox_access_token
+          secrets: mapache-staging.mapbox_public_key
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -104,7 +104,7 @@ jobs:
             VITE_GIT_SHA=${{ github.sha }}
             VITE_BUILD_TIME=${{ steps.buildtime.outputs.value }}
             VITE_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
-            VITE_MAPBOX_ACCESS_TOKEN=${{ env.MAPBOX_ACCESS_TOKEN }}
+            VITE_MAPBOX_ACCESS_TOKEN=${{ env.MAPBOX_PUBLIC_KEY }}
           outputs: type=image,name=ghcr.io/gaucho-racing/mapache/web,push-by-digest=true,name-canonical=true,push=true
           cache-from: |
             type=gha,scope=build-${{ github.workflow }}-${{ steps.platform.outputs.pair }}-${{ github.ref_name }}
