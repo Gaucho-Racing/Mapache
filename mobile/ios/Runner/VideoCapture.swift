@@ -150,6 +150,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
 
   override init() {
     super.init()
+    session.automaticallyConfiguresApplicationAudioSession = false
     let center = NotificationCenter.default
     center.addObserver(self, selector: #selector(interrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
     center.addObserver(self, selector: #selector(interrupted), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -284,6 +285,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
       if session.outputs.contains(audioOutput) { session.removeOutput(audioOutput) }
       return nil
     }
+    if let error = Self.mixWithOtherAudio() { return error }
     if audioInput == nil {
       guard let mic = AVCaptureDevice.default(for: .audio) else { return "This phone has no microphone." }
       do {
@@ -301,6 +303,22 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
       session.addOutput(audioOutput)
     }
     return nil
+  }
+
+  /// The capture session's own audio setup interrupts music and navigation
+  /// playing in other apps, so the microphone records alongside them instead.
+  /// Other apps keep the speaker and Bluetooth audio rather than being moved
+  /// to the earpiece, which recording would otherwise do.
+  private static func mixWithOtherAudio() -> String? {
+    do {
+      let audio = AVAudioSession.sharedInstance()
+      try audio.setCategory(
+        .playAndRecord, mode: .videoRecording, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+      try audio.setActive(true)
+      return nil
+    } catch {
+      return "The microphone could not start: \(error.localizedDescription)"
+    }
   }
 
   private func locked<T>(_ body: () -> T) -> T {
