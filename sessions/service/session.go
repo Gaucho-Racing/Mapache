@@ -134,7 +134,7 @@ func (d Deps) stats(ctx context.Context, orgID, vehicleID string, start, end tim
 		return Stats{}
 	}
 	series, err := d.Signals.Series(ctx, orgID, vehicleID,
-		[]string{signal.GPSLatitude, signal.GPSLongitude, signal.GPSSpeed}, start, end, config.Bucket)
+		[]string{signal.GPSLatitude, signal.GPSLongitude, signal.Speed}, start, end, config.Bucket)
 	if err != nil {
 		slog.Warn("session stats", "vehicle_id", vehicleID, "error", err)
 		return Stats{}

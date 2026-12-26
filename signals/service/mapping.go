@@ -16,7 +16,7 @@ import (
 )
 
 // SessionSignals are the universal signals session detection reads.
-var SessionSignals = []string{signal.GPSLatitude, signal.GPSLongitude, signal.GPSSpeed}
+var SessionSignals = []string{signal.GPSLatitude, signal.GPSLongitude, signal.Speed}
 
 // Source is what a universal signal reads for one vehicle.
 type Source struct {

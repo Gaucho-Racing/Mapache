@@ -191,7 +191,7 @@ func (d Deps) read(ctx context.Context, orgID, vehicleID string, from, to time.T
 			return nil, err
 		}
 		series, err := d.Signals.Series(ctx, orgID, vehicleID,
-			[]string{signal.GPSLatitude, signal.GPSLongitude, signal.GPSSpeed}, start, end, config.Bucket)
+			[]string{signal.GPSLatitude, signal.GPSLongitude, signal.Speed}, start, end, config.Bucket)
 		if err != nil {
 			return nil, err
 		}
