@@ -44,6 +44,15 @@ func SaveMyProfile(c *gin.Context) {
 	respond(c, http.StatusOK, user, err)
 }
 
+func SaveMyUnits(c *gin.Context) {
+	var in service.UnitsInput
+	if !bind(c, &in) {
+		return
+	}
+	user, err := service.SaveUnits(actor(c), in)
+	respond(c, http.StatusOK, user, err)
+}
+
 func GetUser(c *gin.Context) {
 	user, err := service.GetUser(actor(c), c.Param("entity"))
 	respond(c, http.StatusOK, user, err)

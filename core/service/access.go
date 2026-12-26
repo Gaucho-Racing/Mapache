@@ -20,6 +20,7 @@ var (
 	ErrRoleTaken    = errors.New("a role with that name already exists")
 	ErrAlreadyIn    = errors.New("already a member of this organization")
 	ErrInviteExists = errors.New("there is already a pending invite for that email")
+	ErrNoProfile    = errors.New("save your profile first")
 )
 
 // ValidationError is a problem with the request itself.

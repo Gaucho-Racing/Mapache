@@ -9,8 +9,19 @@ import { PersonAvatar } from '@/components/app/person-avatar'
 import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Segmented } from '@/components/ui/segmented'
 import { changePassword } from '@/lib/auth'
-import { displayName, meQuery, uploadsQuery, useSaveProfile, useSetAvatar, type User } from '@/lib/core'
+import {
+  displayName,
+  meQuery,
+  uploadsQuery,
+  useSaveProfile,
+  useSaveUnits,
+  useSetAvatar,
+  type Units,
+  type User,
+} from '@/lib/core'
+import { unitLabels } from '@/lib/units'
 
 export const Route = createFileRoute('/_app/account')({
   component: Account,
@@ -24,6 +35,7 @@ function Account() {
       <PageHeader title="Account" scope="org" />
       <div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
         <Profile me={me} />
+        <Preferences me={me} />
         <Password email={me.entity.email} />
       </div>
     </>
@@ -166,6 +178,33 @@ function Password({ email }: { email: string }) {
           </Button>
         </div>
       </form>
+    </Panel>
+  )
+}
+
+function Preferences({ me }: { me: User }) {
+  const save = useSaveUnits()
+  const value: Units | 'org' = me.units ?? 'org'
+  return (
+    <Panel title="Preferences" bodyClassName="pt-1">
+      <div className="space-y-3">
+        <Field label="Units" hint="Speed, distance and altitude everywhere you look.">
+          <Segmented
+            label="Units"
+            value={value}
+            options={[
+              { value: 'org', label: 'Organization’s' },
+              { value: 'metric', label: unitLabels.metric },
+              { value: 'imperial', label: unitLabels.imperial },
+            ]}
+            onChange={(next) => save.mutate(next === 'org' ? null : next)}
+            disabled={save.isPending || me.first_name === null}
+            className="max-w-md"
+          />
+        </Field>
+        {me.first_name === null && <p className="text-sm text-muted-foreground">Save your profile first.</p>}
+        <FormError error={save.error} />
+      </div>
     </Panel>
   )
 }

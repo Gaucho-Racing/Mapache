@@ -33,6 +33,7 @@ import {
   useResetSession,
   type VehicleSession,
 } from '@/lib/sessions'
+import { useUnits } from '@/lib/units'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/sessions/')({
@@ -60,6 +61,7 @@ function Sessions() {
   const access = useAccess(org.id)
   const manage = access.can('sessions.manage') && vehicle.archived_at === null
   const scope = { orgId: org.id, vehicleId: vehicle.id }
+  const units = useUnits()
 
   const [view, setView] = useState<View>('Current')
   const removed = view === 'Removed'
@@ -125,11 +127,16 @@ function Sessions() {
             <StatGrid className="grid-cols-2">
               <Stat label="Sessions" value={list.data ? String(totals.count) : '—'} size="lg" />
               <Stat label="Drive time" value={list.data ? formatDuration(totals.seconds) : '—'} size="lg" />
-              <Stat label="Distance" value={list.data ? (totals.meters / 1000).toFixed(1) : '—'} unit="km" size="lg" />
+              <Stat
+                label="Distance"
+                value={list.data ? units.distance(totals.meters).value.toFixed(1) : '—'}
+                unit={units.distance(0).unit}
+                size="lg"
+              />
               <Stat
                 label="Top speed"
-                value={totals.topSpeed === null ? '—' : (totals.topSpeed * 3.6).toFixed(0)}
-                unit="km/h"
+                value={totals.topSpeed === null ? '—' : units.speed(totals.topSpeed).value.toFixed(0)}
+                unit={units.speed(0).unit}
                 size="lg"
               />
             </StatGrid>
@@ -207,10 +214,12 @@ function Sessions() {
                     </TableCell>
                     <Num>{formatDuration(sessionSeconds(s))}</Num>
                     <Num>
-                      {s.distance_m === null ? '—' : (s.distance_m / 1000).toFixed(2)} <Unit>km</Unit>
+                      {s.distance_m === null ? '—' : units.distance(s.distance_m).value.toFixed(2)}{' '}
+                      <Unit>{units.distance(0).unit}</Unit>
                     </Num>
                     <Num>
-                      {s.max_speed === null ? '—' : (s.max_speed * 3.6).toFixed(0)} <Unit>km/h</Unit>
+                      {s.max_speed === null ? '—' : units.speed(s.max_speed).value.toFixed(0)}{' '}
+                      <Unit>{units.speed(0).unit}</Unit>
                     </Num>
                     <TableCell>
                       <Badge variant="outline">{originOf(s)}</Badge>
