@@ -18,18 +18,16 @@ const (
 	GPSLatitude  = "mapache.gps.latitude"
 	GPSLongitude = "mapache.gps.longitude"
 	GPSAltitude  = "mapache.gps.altitude"
-	GPSSpeed     = "mapache.gps.speed"
 	GPSHeading   = "mapache.gps.heading"
-	GPSAccuracy  = "mapache.gps.accuracy"
+	Speed        = "mapache.speed"
 )
 
 var UniversalCatalog = []Universal{
 	{GPSLatitude, "Latitude", "°", "WGS 84 latitude", "phone.gps.latitude"},
 	{GPSLongitude, "Longitude", "°", "WGS 84 longitude", "phone.gps.longitude"},
 	{GPSAltitude, "Altitude", "m", "Height above sea level", "phone.gps.altitude"},
-	{GPSSpeed, "Speed", "m/s", "Ground speed", "phone.gps.speed"},
 	{GPSHeading, "Heading", "°", "Direction of travel, clockwise from true north", "phone.gps.course"},
-	{GPSAccuracy, "Position accuracy", "m", "Horizontal accuracy radius of the position", "phone.gps.accuracy"},
+	{Speed, "Speed", "m/s", "Ground speed", "phone.gps.speed"},
 }
 
 func LookupUniversal(name string) (Universal, bool) {
