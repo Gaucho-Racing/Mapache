@@ -28,6 +28,7 @@ import {
   type VehicleSession,
 } from '@/lib/sessions'
 import { seriesQuery, universal, type SeriesResult } from '@/lib/signals'
+import { useUnits } from '@/lib/units'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/sessions/$session')({
   component: SessionPage,
@@ -81,6 +82,9 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
   const manage = access.can('sessions.manage') && vehicle.archived_at === null
   const scope = { orgId: org.id, vehicleId: vehicle.id }
   const removed = session.dismissed_at !== null
+  const units = useUnits()
+  const speedUnit = units.speed(0).unit
+  const altitudeUnit = units.altitude(0).unit
 
   const neighbors = useQuery(sessionNeighborsQuery(org.id, vehicle.id, session.id))
   const previous = neighbors.data?.previous ?? null
@@ -196,13 +200,13 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
           <Stat label="Duration" value={formatDuration(sessionSeconds(session))} />
           <Stat
             label="Distance"
-            value={session.distance_m === null ? '—' : (session.distance_m / 1000).toFixed(2)}
-            unit="km"
+            value={session.distance_m === null ? '—' : units.distance(session.distance_m).value.toFixed(2)}
+            unit={units.distance(0).unit}
           />
           <Stat
             label="Top speed"
-            value={session.max_speed === null ? '—' : (session.max_speed * 3.6).toFixed(0)}
-            unit="km/h"
+            value={session.max_speed === null ? '—' : units.speed(session.max_speed).value.toFixed(0)}
+            unit={speedUnit}
           />
           <Stat
             label="Origin"
@@ -216,7 +220,11 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
         <div className="grid gap-4 xl:grid-cols-12">
           <Panel
             title="Route"
-            meta={data.points.length > 0 ? <SpeedLegend max={data.maxSpeed * 3.6} /> : undefined}
+            meta={
+              data.points.length > 0 ? (
+                <SpeedLegend max={units.speed(data.maxSpeed).value} unit={speedUnit} />
+              ) : undefined
+            }
             className="xl:col-span-9"
             bodyClassName="p-0"
           >
@@ -242,8 +250,12 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
 
           <Panel title="At cursor" channel={clockFormat.format(new Date(at))} className="xl:col-span-3">
             <dl className="divide-y text-sm">
-              <Readout label="Speed" value={fixed(data.speed[cursor] * 3.6, 0)} unit="km/h" />
-              <Readout label="Altitude" value={fixed(data.altitude[cursor], 0)} unit="m" />
+              <Readout label="Speed" value={fixed(units.speed(data.speed[cursor]).value, 0)} unit={speedUnit} />
+              <Readout
+                label="Altitude"
+                value={fixed(units.altitude(data.altitude[cursor]).value, 0)}
+                unit={altitudeUnit}
+              />
               <Readout label="Heading" value={fixed(data.heading[cursor], 0)} unit="°" />
               <Readout
                 label="Position"
@@ -274,10 +286,15 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
             <LineChart
               x={data.x}
               series={[
-                { key: 'speed', label: 'Speed', color: 'var(--series-1)', values: data.speed.map((v) => v * 3.6) },
+                {
+                  key: 'speed',
+                  label: 'Speed',
+                  color: 'var(--series-1)',
+                  values: data.speed.map((v) => units.speed(v).value),
+                },
               ]}
-              domain={[0, niceMax(data.maxSpeed * 3.6)]}
-              unit="km/h"
+              domain={[0, niceMax(units.speed(data.maxSpeed).value)]}
+              unit={speedUnit}
               height={200}
               formatX={formatTick}
               ticks={timeTicks}
@@ -289,9 +306,19 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
           <Panel title="Altitude" channel={universal.altitude}>
             <LineChart
               x={data.x}
-              series={[{ key: 'altitude', label: 'Altitude', color: 'var(--series-2)', values: data.altitude }]}
-              domain={data.altitudeDomain}
-              unit="m"
+              series={[
+                {
+                  key: 'altitude',
+                  label: 'Altitude',
+                  color: 'var(--series-2)',
+                  values: data.altitude.map((v) => units.altitude(v).value),
+                },
+              ]}
+              domain={[
+                Math.floor(units.altitude(data.altitudeDomain[0]).value),
+                Math.ceil(units.altitude(data.altitudeDomain[1]).value),
+              ]}
+              unit={altitudeUnit}
               height={200}
               formatX={formatTick}
               ticks={timeTicks}
@@ -412,7 +439,7 @@ function Readout({ label, value, unit }: { label: string; value: string; unit?: 
   )
 }
 
-function SpeedLegend({ max }: { max: number }) {
+function SpeedLegend({ max, unit }: { max: number; unit: string }) {
   return (
     <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
       <span className="flex items-center gap-1.5 font-sans text-xs">
@@ -431,7 +458,9 @@ function SpeedLegend({ max }: { max: number }) {
             'linear-gradient(to right, var(--seq-1), var(--seq-2), var(--seq-3), var(--seq-4), var(--seq-5), var(--seq-6), var(--seq-7))',
         }}
       />
-      <span>{max.toFixed(0)} km/h</span>
+      <span>
+        {max.toFixed(0)} {unit}
+      </span>
     </div>
   )
 }

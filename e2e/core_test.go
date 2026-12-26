@@ -474,3 +474,41 @@ func TestPermissionCatalogIsLabeled(t *testing.T) {
 		}
 	}
 }
+
+func TestUnits(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	var got struct {
+		Units string `json:"units"`
+	}
+	call(t, http.MethodGet, "/api/core/orgs/"+o.ID, nil, owner.Token).expect(t, http.StatusOK).decode(t, &got)
+	if got.Units != "metric" {
+		t.Errorf("new organization units = %q, want metric", got.Units)
+	}
+	call(t, http.MethodPatch, "/api/core/orgs/"+o.ID, map[string]string{"units": "furlongs"}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPatch, "/api/core/orgs/"+o.ID, map[string]string{"units": "imperial"}, owner.Token).
+		expect(t, http.StatusOK).decode(t, &got)
+	if got.Units != "imperial" {
+		t.Errorf("units after update = %q, want imperial", got.Units)
+	}
+	member := join(t, o, owner, rolesOf(t, o, owner)["Member"].ID)
+	call(t, http.MethodPatch, "/api/core/orgs/"+o.ID, map[string]string{"units": "metric"}, member.Token).expect(t, http.StatusForbidden)
+
+	call(t, http.MethodPut, "/api/core/users/@me/units", map[string]string{"units": "metric"}, member.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": "Sam", "last_name": "Lee"}, member.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPut, "/api/core/users/@me/units", map[string]string{"units": "parsecs"}, member.Token).expect(t, http.StatusBadRequest)
+	var me struct {
+		Units *string `json:"units"`
+	}
+	call(t, http.MethodPut, "/api/core/users/@me/units", map[string]string{"units": "metric"}, member.Token).
+		expect(t, http.StatusOK).decode(t, &me)
+	if me.Units == nil || *me.Units != "metric" {
+		t.Errorf("user units = %v, want metric", me.Units)
+	}
+	call(t, http.MethodPut, "/api/core/users/@me", map[string]string{"first_name": "Sam", "last_name": "Lee-Park"}, member.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPut, "/api/core/users/@me/units", map[string]any{"units": nil}, member.Token).
+		expect(t, http.StatusOK).decode(t, &me)
+	if me.Units != nil {
+		t.Errorf("user units after clearing = %v, want null", *me.Units)
+	}
+}

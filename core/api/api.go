@@ -54,6 +54,7 @@ func InitializeRoutes(router *gin.Engine) {
 
 	core.GET("/users/@me", GetMyProfile)
 	core.PUT("/users/@me", SaveMyProfile)
+	core.PUT("/users/@me/units", SaveMyUnits)
 	core.PUT("/users/@me/avatar", SetMyAvatar)
 	core.DELETE("/users/@me/avatar", RemoveMyAvatar)
 	core.GET("/uploads", GetUploads)
@@ -158,7 +159,7 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
 		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
-		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff):
+		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrNoProfile):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrKafkaUnavailable):
 		slog.Error("kafka topics", "path", c.FullPath(), "error", err)

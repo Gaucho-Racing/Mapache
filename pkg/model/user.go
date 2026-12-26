@@ -8,6 +8,7 @@ type User struct {
 	FirstName string    `json:"first_name"`
 	LastName  string    `json:"last_name"`
 	AvatarURL *string   `json:"avatar_url" gorm:"column:avatar_url"`
+	Units     *string   `json:"units"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }

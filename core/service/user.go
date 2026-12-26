@@ -24,6 +24,7 @@ type UserView struct {
 	FirstName *string      `json:"first_name"`
 	LastName  *string      `json:"last_name"`
 	AvatarURL *string      `json:"avatar_url"`
+	Units     *string      `json:"units"`
 	CreatedAt *time.Time   `json:"created_at"`
 	UpdatedAt *time.Time   `json:"updated_at"`
 }
@@ -46,7 +47,7 @@ func GetProfile(entityID string) (*UserView, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get profile: %w", err)
 	}
-	view.FirstName, view.LastName, view.AvatarURL = &user.FirstName, &user.LastName, user.AvatarURL
+	view.FirstName, view.LastName, view.AvatarURL, view.Units = &user.FirstName, &user.LastName, user.AvatarURL, user.Units
 	view.CreatedAt, view.UpdatedAt = &user.CreatedAt, &user.UpdatedAt
 	return view, nil
 }
@@ -88,6 +89,31 @@ func SaveProfile(actor Actor, in ProfileInput) (*UserView, error) {
 		actor.ID, first, last).Error
 	if err != nil {
 		return nil, fmt.Errorf("save profile: %w", err)
+	}
+	return GetProfile(actor.ID)
+}
+
+type UnitsInput struct {
+	Units *string `json:"units"`
+}
+
+// SaveUnits sets the units a user sees everywhere, or clears them to follow
+// each organization's choice.
+func SaveUnits(actor Actor, in UnitsInput) (*UserView, error) {
+	if err := actor.requireUser(); err != nil {
+		return nil, err
+	}
+	if in.Units != nil {
+		if err := checkUnits(*in.Units); err != nil {
+			return nil, err
+		}
+	}
+	result := database.DB.Exec(`UPDATE core.users SET units = ?, updated_at = now() WHERE entity_id = ?`, in.Units, actor.ID)
+	if result.Error != nil {
+		return nil, fmt.Errorf("save units: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return nil, ErrNoProfile
 	}
 	return GetProfile(actor.ID)
 }

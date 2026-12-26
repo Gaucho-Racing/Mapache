@@ -32,8 +32,21 @@ var defaultRoles = []struct {
 }
 
 type OrgInput struct {
-	Name *string `json:"name"`
-	Slug *string `json:"slug"`
+	Name  *string `json:"name"`
+	Slug  *string `json:"slug"`
+	Units *string `json:"units"`
+}
+
+const (
+	UnitsMetric   = "metric"
+	UnitsImperial = "imperial"
+)
+
+func checkUnits(units string) error {
+	if units != UnitsMetric && units != UnitsImperial {
+		return invalid("units must be metric or imperial")
+	}
+	return nil
 }
 
 func CreateOrg(actor Actor, in OrgInput) (*model.Organization, error) {
@@ -124,6 +137,12 @@ func UpdateOrg(actor Actor, orgID string, in OrgInput) (*model.Organization, err
 			return nil, err
 		}
 		updates["slug"] = slug
+	}
+	if in.Units != nil {
+		if err := checkUnits(*in.Units); err != nil {
+			return nil, err
+		}
+		updates["units"] = *in.Units
 	}
 	if len(updates) > 0 {
 		updates["updated_at"] = gorm.Expr("now()")

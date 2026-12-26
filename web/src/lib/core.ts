@@ -15,15 +15,19 @@ export type User = {
   first_name: string | null
   last_name: string | null
   avatar_url: string | null
+  units: Units | null
   created_at: string | null
   updated_at: string | null
 }
+
+export type Units = 'metric' | 'imperial'
 
 export type Organization = {
   id: string
   slug: string
   name: string
   logo_url: string | null
+  units: Units
   created_by: string | null
   created_at: string
   updated_at: string
@@ -112,7 +116,7 @@ export type InviteCodeInput = { role_ids: string[]; expires_at: string | null; m
 export type InviteCodePreview = { org: OrgRef; roles: RoleRef[]; member: boolean }
 
 export type ProfileInput = { first_name: string; last_name: string }
-export type OrgInput = { name?: string; slug?: string }
+export type OrgInput = { name?: string; slug?: string; units?: Units }
 export type APIKey = {
   id: string
   expires_at: string | null
@@ -271,6 +275,14 @@ export function useSaveProfile() {
       client.setQueryData(keys.me, user)
       void client.invalidateQueries({ queryKey: keys.orgs, predicate: (q) => q.queryKey[2] === 'members' })
     },
+  })
+}
+
+export function useSaveUnits() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (units: Units | null) => request<User>('PUT', '/core/users/@me/units', { units }),
+    onSuccess: (user) => client.setQueryData(keys.me, user),
   })
 }
 

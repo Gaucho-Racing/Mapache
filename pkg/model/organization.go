@@ -7,6 +7,7 @@ type Organization struct {
 	Slug      string    `json:"slug"`
 	Name      string    `json:"name"`
 	LogoURL   *string   `json:"logo_url" gorm:"column:logo_url"`
+	Units     string    `json:"units" gorm:"default:metric"`
 	CreatedBy *string   `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

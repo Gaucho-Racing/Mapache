@@ -13,9 +13,11 @@ import { MembersPanel } from '@/components/settings/members-panel'
 import { RolesPanel } from '@/components/settings/roles-panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Segmented } from '@/components/ui/segmented'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
-import { uploadsQuery, useDeleteOrg, useSetOrgLogo, useUpdateOrg, type Organization } from '@/lib/core'
+import { uploadsQuery, useDeleteOrg, useSetOrgLogo, useUpdateOrg, type Organization, type Units } from '@/lib/core'
+import { unitLabels } from '@/lib/units'
 
 export const Route = createFileRoute('/_app/$org/settings')({
   component: Settings,
@@ -75,7 +77,8 @@ function General({ org }: { org: Organization }) {
   const editable = access.can('org.update')
   const [name, setName] = useState(org.name)
   const [slug, setSlug] = useState(org.slug)
-  const dirty = name !== org.name || slug !== org.slug
+  const [units, setUnits] = useState<Units>(org.units)
+  const dirty = name !== org.name || slug !== org.slug || units !== org.units
 
   return (
     <Panel id="general" title="General" className="scroll-mt-20" bodyClassName="pt-1">
@@ -84,7 +87,7 @@ function General({ org }: { org: Organization }) {
         onSubmit={(event) => {
           event.preventDefault()
           update.mutate(
-            { name, slug: slugify(slug) },
+            { name, slug: slugify(slug), units },
             {
               onSuccess: (updated) => {
                 if (updated.slug !== org.slug) {
@@ -115,6 +118,18 @@ function General({ org }: { org: Organization }) {
               minLength={3}
               maxLength={40}
               className="font-mono"
+            />
+          </Field>
+          <Field label="Units" hint="Speed, distance and altitude, unless a member picks their own.">
+            <Segmented
+              label="Units"
+              value={units}
+              options={[
+                { value: 'metric', label: unitLabels.metric },
+                { value: 'imperial', label: unitLabels.imperial },
+              ]}
+              onChange={setUnits}
+              disabled={!editable}
             />
           </Field>
         </div>
