@@ -35,5 +35,7 @@ func All() []any {
 		&JobSchedule{},
 		&JobWorker{},
 		&SignalMapping{},
+		&SessionSettings{},
+		&VehicleSession{},
 	}
 }

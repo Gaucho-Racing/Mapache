@@ -12,6 +12,7 @@ const (
 	MembersInvite  Permission = "members.invite"
 	VehiclesManage Permission = "vehicles.manage"
 	DevicesManage  Permission = "devices.manage"
+	SessionsManage Permission = "sessions.manage"
 )
 
 type Definition struct {
@@ -28,6 +29,7 @@ var Catalog = []Definition{
 	{MembersInvite, "Invite members", "Invite people and revoke pending invites"},
 	{VehiclesManage, "Manage vehicles", "Add, edit and archive vehicles"},
 	{DevicesManage, "Manage devices", "Add and disable devices, connect them to vehicles and manage their upload keys"},
+	{SessionsManage, "Manage sessions", "Create, rename, trim, split, merge and remove sessions, and change how they are detected"},
 }
 
 func Valid(key string) bool {

@@ -252,7 +252,13 @@ func InsertParts(ctx context.Context, conn driver.Conn, parts []Part, blockSize 
 			}
 		}
 	}
-	return send()
+	if err := send(); err != nil {
+		return err
+	}
+	if touches != nil {
+		touches.record(parts)
+	}
+	return nil
 }
 
 func NewUploadID() string {

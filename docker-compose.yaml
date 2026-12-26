@@ -74,7 +74,8 @@ services:
       KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG: >-
         org.apache.kafka.common.security.plain.PlainLoginModule required
         username="ingest" password="local-ingest-kafka-password" user_ingest="local-ingest-kafka-password"
-        user_sessions="local-sessions-kafka-password";
+        user_sessions="local-sessions-kafka-password"
+        user_signals="local-signals-kafka-password";
     ports:
       - "127.0.0.1:9092:9092"
     volumes:
@@ -235,6 +236,10 @@ services:
     environment:
       ENV: DEV
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      AUTH_ISSUER: https://mapache-development.racing
+      AUTH_SERVICE_URL: http://auth:8080
+      CORE_SERVICE_URL: http://core:8082
+      SIGNALS_SERVICE_URL: http://signals:8086
       SESSIONS_KAFKA_BROKERS: kafka:9094
       SESSIONS_KAFKA_PASSWORD: local-sessions-kafka-password
     depends_on:
@@ -254,10 +259,14 @@ services:
       CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache
       AUTH_SERVICE_URL: http://auth:8080
       CORE_SERVICE_URL: http://core:8082
+      SIGNALS_KAFKA_BROKERS: kafka:9094
+      SIGNALS_KAFKA_PASSWORD: local-signals-kafka-password
     depends_on:
       postgres:
         condition: service_healthy
       clickhouse:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes

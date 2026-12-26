@@ -173,8 +173,8 @@ function VehicleDetails() {
           )}
         </div>
 
-        <DevicesPanel org={org} vehicle={vehicle} manage={manageDevices} />
         <UniversalSignalsPanel org={org} vehicle={vehicle} manage={manage} />
+        <DevicesPanel org={org} vehicle={vehicle} manage={manageDevices} />
       </div>
 
       <VehicleDialog

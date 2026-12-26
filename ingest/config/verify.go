@@ -55,6 +55,14 @@ func Verify() {
 		}
 		ActivityFlushInterval = interval
 	}
+	if v := os.Getenv("INGEST_SESSIONS_FLUSH_INTERVAL"); v != "" {
+		interval, err := time.ParseDuration(v)
+		if err != nil || interval <= 0 {
+			slog.Error("INGEST_SESSIONS_FLUSH_INTERVAL must be a positive duration", "value", v)
+			os.Exit(1)
+		}
+		SessionsFlushInterval = interval
+	}
 	positiveInt("INGEST_MAX_CONCURRENT_UPLOADS", &MaxConcurrentUploads)
 
 	if MQTTURL == "" {
@@ -64,7 +72,7 @@ func Verify() {
 		os.Exit(1)
 	}
 	if KafkaBrokers == "" {
-		slog.Info("INGEST_KAFKA_BROKERS is not set, Kafka ingest is off")
+		slog.Info("INGEST_KAFKA_BROKERS is not set, Kafka ingest and session detection are off")
 	} else if len(KafkaPassword) < 16 {
 		slog.Error("INGEST_KAFKA_PASSWORD must be at least 16 characters when INGEST_KAFKA_BROKERS is set")
 		os.Exit(1)

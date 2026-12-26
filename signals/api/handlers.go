@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/gaucho-racing/mapache/pkg/buildinfo"
 	"github.com/gaucho-racing/mapache/pkg/credential"
 	"github.com/gaucho-racing/mapache/pkg/dbversion"
+	pkgjobs "github.com/gaucho-racing/mapache/pkg/jobs"
 	"github.com/gaucho-racing/mapache/pkg/permission"
 	"github.com/gaucho-racing/mapache/signals/config"
 	"github.com/gaucho-racing/mapache/signals/database"
@@ -81,6 +83,9 @@ func SetMapping(c *gin.Context) {
 		return
 	}
 	view, err := service.SetMapping(c.Request.Context(), c.Param("org"), c.Param("vehicle"), c.Param("name"), m.EntityID, in)
+	if err == nil {
+		redetect(c, c.Param("name"))
+	}
 	respond(c, http.StatusOK, view, err)
 }
 
@@ -89,6 +94,9 @@ func ResetMapping(c *gin.Context) {
 		return
 	}
 	view, err := service.ResetMapping(c.Request.Context(), c.Param("org"), c.Param("vehicle"), c.Param("name"))
+	if err == nil {
+		redetect(c, c.Param("name"))
+	}
 	respond(c, http.StatusOK, view, err)
 }
 
@@ -225,4 +233,17 @@ func unavailable(c *gin.Context, what string, err error) {
 
 func fail(c *gin.Context, status int, message string) {
 	c.AbortWithStatusJSON(status, gin.H{"message": message})
+}
+
+// redetect has a vehicle's sessions found again across all of its data when
+// a signal detection reads changes source. The mapping is already saved, so
+// a failure here is logged rather than refused.
+func redetect(c *gin.Context, universal string) {
+	if !slices.Contains(service.SessionSignals, universal) {
+		return
+	}
+	p := pkgjobs.InferSessionsPayload{OrgID: c.Param("org"), VehicleID: c.Param("vehicle"), Full: true}
+	if _, err := jobs.Enqueue(c.Request.Context(), pkgjobs.InferSessions, p.VehicleID, p); err != nil {
+		slog.Error("enqueue session inference", "vehicle_id", p.VehicleID, "error", err)
+	}
 }

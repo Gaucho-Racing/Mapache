@@ -31,6 +31,7 @@ services:
     environment:
       INGEST_CACHE_TTL: 1s
       INGEST_ACTIVITY_FLUSH_INTERVAL: 1s
+      INGEST_SESSIONS_FLUSH_INTERVAL: 1s
 
   seaweedfs:
     ports: !override
@@ -45,6 +46,10 @@ services:
   signals:
     environment:
       SIGNALS_CACHE_TTL: 1s
+
+  sessions:
+    environment:
+      SESSIONS_CACHE_TTL: 1s
 
   # The suite never sends real email, whatever the developer's .env holds.
   auth:

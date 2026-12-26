@@ -34,7 +34,8 @@ type Kind struct {
 }
 
 const (
-	Prune = "jobs.prune"
+	Prune         = "jobs.prune"
+	InferSessions = "sessions.infer"
 )
 
 // RunRetention is how long finished runs stay visible. Dead runs nobody has
@@ -53,6 +54,26 @@ var Catalog = []Kind{
 		Partitions:  1,
 		Every:       time.Hour,
 	},
+	{
+		Name:        InferSessions,
+		Service:     "sessions",
+		Description: "Detects a vehicle's sessions from its data, keyed by vehicle",
+		MaxAttempts: 5,
+		Backoff:     30 * time.Second,
+		MaxBackoff:  10 * time.Minute,
+		Timeout:     10 * time.Minute,
+		Partitions:  4,
+	},
+}
+
+// InferSessionsPayload asks for a vehicle's sessions to be detected again
+// over a range of its data, or over all of it when Full is set.
+type InferSessionsPayload struct {
+	OrgID     string     `json:"org_id"`
+	VehicleID string     `json:"vehicle_id"`
+	From      *time.Time `json:"from,omitempty"`
+	To        *time.Time `json:"to,omitempty"`
+	Full      bool       `json:"full,omitempty"`
 }
 
 func Lookup(name string) (Kind, bool) {

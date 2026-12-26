@@ -14,6 +14,8 @@ import (
 	"github.com/gaucho-racing/mapache/sessions/api"
 	"github.com/gaucho-racing/mapache/sessions/config"
 	"github.com/gaucho-racing/mapache/sessions/database"
+	"github.com/gaucho-racing/mapache/sessions/service"
+	"github.com/gaucho-racing/mapache/sessions/signals"
 )
 
 func main() {
@@ -38,7 +40,9 @@ func main() {
 	}
 	defer client.Close()
 	worker := queue.NewWorker(client, sqlDB)
+	deps := service.Deps{DB: database.DB, Signals: signals.NewClient(config.SignalsServiceURL), Jobs: client}
 	worker.Handle(jobs.Prune, queue.Prune(sqlDB))
+	worker.HandleMerged(jobs.InferSessions, deps.Infer, service.MergeInfer)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -49,7 +53,7 @@ func main() {
 			stop()
 		}
 	})
-	if err := api.Run(ctx); err != nil {
+	if err := api.Run(ctx, deps); err != nil {
 		slog.Error("failed to start server", "error", err)
 		stop()
 	}
