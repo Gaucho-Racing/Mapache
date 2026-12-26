@@ -17,6 +17,8 @@ type LineChartProps = {
   // Pass both to sync the crosshair across stacked charts that share an x axis.
   hover?: number | null
   onHover?: (index: number | null) => void
+  // Called on click and drag, for charts that seek a shared playhead.
+  onSelect?: (index: number) => void
   // x ranges to dim, such as data outside the span being inspected.
   dim?: [number, number][]
   ticks?: (min: number, max: number, count: number) => number[]
@@ -37,6 +39,7 @@ export function LineChart({
   formatValue,
   hover: controlledHover,
   onHover,
+  onSelect,
   dim = [],
   ticks = niceTicks,
 }: LineChartProps) {
@@ -59,10 +62,20 @@ export function LineChart({
   )
   const single = series.length === 1
 
-  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
+  const indexAt = (e: React.PointerEvent<SVGRectElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const ratio = (e.clientX - box.left) / box.width
-    setHover(Math.min(last, Math.max(0, Math.round(ratio * last))))
+    return Math.min(last, Math.max(0, Math.round(ratio * last)))
+  }
+  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const i = indexAt(e)
+    setHover(i)
+    if (onSelect && e.buttons & 1) onSelect(i)
+  }
+  const onDown = (e: React.PointerEvent<SVGRectElement>) => {
+    if (!onSelect) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    onSelect(indexAt(e))
   }
 
   const runs = (values: number[]) => {
@@ -200,6 +213,8 @@ export function LineChart({
               width={innerWidth}
               height={innerHeight}
               fill="transparent"
+              className={onSelect ? 'cursor-pointer' : undefined}
+              onPointerDown={onDown}
               onPointerMove={onMove}
               onPointerLeave={() => setHover(null)}
             />

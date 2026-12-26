@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
+import { type Playback } from '@/lib/playback'
 import { useIsDark } from '@/lib/theme'
 
-export type RoutePoint = { i: number; lng: number; lat: number; speed: number; inSession: boolean }
+export type RoutePoint = { i: number; t: number; lng: number; lat: number; speed: number; inSession: boolean }
+export type RoutePosition = { lng: number; lat: number; bearing: number | null }
 
 type RouteMapProps = {
   points: RoutePoint[]
-  cursor: RoutePoint | null
   maxSpeed: number
-  onCursor: (index: number) => void
+  playback: Playback
+  locate: (ms: number) => RoutePosition | null
 }
 
 const token = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN as string | undefined
@@ -73,11 +75,13 @@ function nearest(points: RoutePoint[], lng: number, lat: number) {
   return best
 }
 
-function pointData(points: (RoutePoint | null | undefined)[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
+type LngLat = { lng: number; lat: number }
+
+function pointData(points: (LngLat | null | undefined)[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {
     type: 'FeatureCollection',
     features: points
-      .filter((p): p is RoutePoint => !!p)
+      .filter((p): p is LngLat => !!p)
       .map((p, k) => ({
         type: 'Feature',
         properties: { k },
@@ -90,19 +94,28 @@ function bandColor(): mapboxgl.ExpressionSpecification {
   return ['to-color', ['at', ['get', 'band'], ['literal', seqSteps.map(cssVar)]]] as mapboxgl.ExpressionSpecification
 }
 
-export function RouteMap({ points, cursor, maxSpeed, onCursor }: RouteMapProps) {
+function markerElement() {
+  const element = document.createElement('div')
+  element.className = 'pointer-events-none relative size-5'
+  element.innerHTML =
+    '<div data-arrow class="absolute -top-2 left-1/2 hidden -translate-x-1/2 border-x-[5px] border-b-[8px] border-x-transparent border-b-hud"></div>' +
+    '<div class="size-5 rounded-full border-[3px] border-panel bg-hud shadow-md"></div>'
+  return element
+}
+
+export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const [ready, setReady] = useState(false)
-  const onCursorRef = useRef(onCursor)
   const pointsRef = useRef(points)
+  const locateRef = useRef(locate)
   const dark = useIsDark()
   const darkRef = useRef(dark)
 
   useEffect(() => {
-    onCursorRef.current = onCursor
     pointsRef.current = points
-  }, [onCursor, points])
+    locateRef.current = locate
+  }, [points, locate])
 
   useEffect(() => {
     if (!containerRef.current || !token) return
@@ -130,7 +143,7 @@ export function RouteMap({ points, cursor, maxSpeed, onCursor }: RouteMapProps) 
       const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
       map.addSource('route', { type: 'geojson', data: empty, tolerance: 0.1 })
       map.addSource('ends', { type: 'geojson', data: empty })
-      map.addSource('cursor', { type: 'geojson', data: empty })
+      map.addSource('hover', { type: 'geojson', data: empty })
       map.addLayer({
         id: 'route-context',
         type: 'line',
@@ -164,28 +177,41 @@ export function RouteMap({ points, cursor, maxSpeed, onCursor }: RouteMapProps) 
         paint: { 'circle-radius': 5, 'circle-stroke-width': 2, 'circle-emissive-strength': 1 },
       })
       map.addLayer({
-        id: 'cursor',
+        id: 'hover',
         type: 'circle',
         slot: 'top',
-        source: 'cursor',
-        paint: { 'circle-radius': 7, 'circle-stroke-width': 2.5, 'circle-emissive-strength': 1 },
+        source: 'hover',
+        paint: {
+          'circle-radius': 6,
+          'circle-stroke-width': 2,
+          'circle-opacity': 0.7,
+          'circle-emissive-strength': 1,
+        },
       })
       setReady(true)
     })
 
     map.on('mousemove', 'route-hit', (e) => {
       const p = nearest(pointsRef.current, e.lngLat.lng, e.lngLat.lat)
-      if (p) onCursorRef.current(p.i)
+      if (p) playback.setHover(p.t)
     })
-    map.on('mouseenter', 'route-hit', () => (map.getCanvas().style.cursor = 'crosshair'))
-    map.on('mouseleave', 'route-hit', () => (map.getCanvas().style.cursor = ''))
+    map.on('click', 'route-hit', (e) => {
+      const p = nearest(pointsRef.current, e.lngLat.lng, e.lngLat.lat)
+      if (p) playback.seek(p.t)
+    })
+    map.on('mouseenter', 'route-hit', () => (map.getCanvas().style.cursor = 'pointer'))
+    map.on('mouseleave', 'route-hit', () => {
+      map.getCanvas().style.cursor = ''
+      playback.setHover(null)
+    })
+    map.on('mouseout', () => playback.setHover(null))
 
     return () => {
       setReady(false)
       mapRef.current = null
       map.remove()
     }
-  }, [])
+  }, [playback])
 
   useEffect(() => {
     const map = mapRef.current
@@ -209,15 +235,51 @@ export function RouteMap({ points, cursor, maxSpeed, onCursor }: RouteMapProps) 
     map.setPaintProperty('route-session', 'line-color', bandColor())
     map.setPaintProperty('ends', 'circle-color', ['match', ['get', 'k'], 0, cssVar('--foreground'), cssVar('--panel')])
     map.setPaintProperty('ends', 'circle-stroke-color', cssVar('--foreground'))
-    map.setPaintProperty('cursor', 'circle-color', cssVar('--hud'))
-    map.setPaintProperty('cursor', 'circle-stroke-color', cssVar('--panel'))
+    map.setPaintProperty('hover', 'circle-color', cssVar('--hud'))
+    map.setPaintProperty('hover', 'circle-stroke-color', cssVar('--panel'))
   }, [ready, dark])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    ;(map.getSource('cursor') as mapboxgl.GeoJSONSource).setData(pointData([cursor]))
-  }, [ready, cursor])
+    const element = markerElement()
+    const arrow = element.querySelector<HTMLElement>('[data-arrow]')!
+    const marker = new mapboxgl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' })
+    let placed = false
+    let hover: number | null | undefined
+    let following = false
+    const settle = () => (following = false)
+    map.on('moveend', settle)
+
+    const update = () => {
+      const position = locateRef.current(playback.time)
+      if (position) {
+        marker.setLngLat([position.lng, position.lat])
+        if (!placed) {
+          marker.addTo(map)
+          placed = true
+        }
+        arrow.classList.toggle('hidden', position.bearing === null)
+        marker.setRotation(position.bearing ?? 0)
+        if (playback.playing && !following && !map.getBounds()?.contains([position.lng, position.lat])) {
+          following = true
+          map.easeTo({ center: [position.lng, position.lat], duration: 600 })
+        }
+      }
+      if (playback.hover !== hover) {
+        hover = playback.hover
+        const at = hover === null ? null : locateRef.current(hover)
+        ;(map.getSource('hover') as mapboxgl.GeoJSONSource).setData(pointData([at]))
+      }
+    }
+    update()
+    const unsubscribe = playback.subscribe(update)
+    return () => {
+      unsubscribe()
+      map.off('moveend', settle)
+      marker.remove()
+    }
+  }, [ready, playback])
 
   if (!token) {
     return (
