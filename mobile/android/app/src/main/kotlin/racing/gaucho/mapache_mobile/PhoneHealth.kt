@@ -51,28 +51,8 @@ class PhoneHealth(private val context: Context) {
                 BatteryManager.BATTERY_STATUS_DISCHARGING -> 1.0
                 BatteryManager.BATTERY_STATUS_CHARGING -> 2.0
                 BatteryManager.BATTERY_STATUS_FULL -> 3.0
-                BatteryManager.BATTERY_STATUS_NOT_CHARGING -> 4.0
                 else -> null
             }?.let { values["battery.state"] = it }
-            when (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)) {
-                0 -> 0.0
-                BatteryManager.BATTERY_PLUGGED_AC -> 1.0
-                BatteryManager.BATTERY_PLUGGED_USB -> 2.0
-                BatteryManager.BATTERY_PLUGGED_WIRELESS -> 3.0
-                else -> null
-            }?.let { values["battery.plugged"] = it }
-            val tenthsCelsius = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-            if (tenthsCelsius != Int.MIN_VALUE) values["battery.temperature"] = tenthsCelsius / 10.0
-            val millivolts = battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
-            if (millivolts > 0) values["battery.voltage"] = millivolts / 1000.0
-        }
-
-        // Positive while charging per the docs, though some vendors flip the
-        // sign or report milliamps; phones without a fuel gauge report 0.
-        val microamps = context.getSystemService(BatteryManager::class.java)
-            ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-        if (microamps != null && microamps != Int.MIN_VALUE && microamps != 0) {
-            values["battery.current"] = microamps / 1_000_000.0
         }
 
         context.getSystemService(PowerManager::class.java)?.let { power ->
@@ -83,7 +63,6 @@ class PhoneHealth(private val context: Context) {
     /**
      * Android's seven thermal statuses folded onto iOS's four states
      * (nominal, fair, serious, critical) so one signal reads the same on both.
-     * Headroom adds Android's finer forecast: 1.0 is where throttling starts.
      */
     private fun thermal(values: MutableMap<String, Double>) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
@@ -93,10 +72,6 @@ class PhoneHealth(private val context: Context) {
             PowerManager.THERMAL_STATUS_LIGHT, PowerManager.THERMAL_STATUS_MODERATE -> 1.0
             PowerManager.THERMAL_STATUS_SEVERE -> 2.0
             else -> 3.0
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val headroom = power.getThermalHeadroom(THERMAL_FORECAST_SECONDS)
-            if (headroom.isFinite()) values["thermal.headroom"] = headroom.toDouble()
         }
     }
 
@@ -111,8 +86,6 @@ class PhoneHealth(private val context: Context) {
             val info = ActivityManager.MemoryInfo()
             activity.getMemoryInfo(info)
             values["memory.total"] = info.totalMem.toDouble()
-            values["memory.available"] = info.availMem.toDouble()
-            values["memory.low"] = if (info.lowMemory) 1.0 else 0.0
         }
         val app = Debug.MemoryInfo()
         Debug.getMemoryInfo(app)
@@ -137,7 +110,6 @@ class PhoneHealth(private val context: Context) {
     }
 
     private companion object {
-        const val THERMAL_FORECAST_SECONDS = 10
         const val CPU_BASELINE_MAX_AGE_MS = 60_000L
     }
 }

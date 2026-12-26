@@ -1,10 +1,9 @@
 import Flutter
 import UIKit
-import os
 
 /// Samples the phone's own health for the recorder. Keys are signal names
 /// under `phone.`; anything iOS does not measure is left out rather than sent
-/// as zero. iOS exposes no battery temperature, voltage or current.
+/// as zero.
 final class PhoneHealthPlugin: NSObject {
   /// A CPU baseline older than this would average over time the app spent
   /// not recording, so the next sample only sets a new one.
@@ -56,7 +55,6 @@ final class PhoneHealthPlugin: NSObject {
     }
 
     values["memory.total"] = Double(process.physicalMemory)
-    values["memory.app_available"] = Double(os_proc_available_memory())
     if let footprint = Self.footprint() {
       values["memory.app_used"] = Double(footprint)
     }

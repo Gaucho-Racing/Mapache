@@ -4,41 +4,25 @@ import 'package:flutter/services.dart';
 import 'signal.dart';
 
 /// The phone's own health while recording. Units: percent for battery level
-/// and CPU, °C, volts, amps (positive while charging) and bytes. Enums are
-/// integers and on/off is 0/1. Some readings exist on only one platform.
+/// and CPU, bytes for storage and memory. Enums are integers and on/off is
+/// 0/1. Every reading exists on both iOS and Android.
 abstract final class PhoneSignals {
   static const batteryLevel = 'phone.battery.level';
 
-  /// 1 discharging, 2 charging, 3 full, 4 plugged in but not charging (Android).
+  /// 1 discharging, 2 charging, 3 full.
   static const batteryState = 'phone.battery.state';
 
   /// Low Power Mode on iOS, Battery Saver on Android.
   static const batteryLowPower = 'phone.battery.low_power';
 
-  /// Android only: 0 unplugged, 1 AC, 2 USB, 3 wireless.
-  static const batteryPlugged = 'phone.battery.plugged';
-  static const batteryTemperature = 'phone.battery.temperature';
-  static const batteryVoltage = 'phone.battery.voltage';
-  static const batteryCurrent = 'phone.battery.current';
-
   /// 0 nominal, 1 fair, 2 serious, 3 critical.
   static const thermalState = 'phone.thermal.state';
-
-  /// Android 11+ only: forecast load against the throttling point, 1.0.
-  static const thermalHeadroom = 'phone.thermal.headroom';
 
   static const storageFree = 'phone.storage.free';
   static const storageTotal = 'phone.storage.total';
 
   static const memoryTotal = 'phone.memory.total';
   static const memoryAppUsed = 'phone.memory.app_used';
-
-  /// iOS only: how much more the app may use before iOS ends it.
-  static const memoryAppAvailable = 'phone.memory.app_available';
-
-  /// Android only: memory free across the system, and whether it is low.
-  static const memoryAvailable = 'phone.memory.available';
-  static const memoryLow = 'phone.memory.low';
 
   /// The app's CPU use as a percentage of one core.
   static const cpuApp = 'phone.cpu.app';
