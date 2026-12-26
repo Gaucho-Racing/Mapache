@@ -299,8 +299,8 @@ class _UploadedGroup extends StatelessWidget {
     final first = segments.first.startedAtUs;
     final last = segments.last.startedAtUs + segments.last.durationUs;
     return Container(
-      decoration: BoxDecoration(
-        color: Palette.panelRaised,
+      decoration: BoxDecoration(color: Palette.panelRaised, borderRadius: BorderRadius.circular(Radii.lg)),
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(Radii.lg),
         border: Border.all(color: Palette.border),
       ),

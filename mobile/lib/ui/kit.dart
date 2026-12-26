@@ -225,8 +225,8 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.panel,
+    decoration: BoxDecoration(color: Palette.panel, borderRadius: BorderRadius.circular(Radii.xl)),
+    foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(Radii.xl),
       border: Border.all(color: Palette.border),
     ),
@@ -348,8 +348,8 @@ class StatGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.border,
+    decoration: BoxDecoration(color: Palette.border, borderRadius: BorderRadius.circular(Radii.lg)),
+    foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(Radii.lg),
       border: Border.all(color: Palette.border),
     ),
@@ -488,8 +488,8 @@ class RowGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Palette.panel,
+    decoration: BoxDecoration(color: Palette.panel, borderRadius: BorderRadius.circular(Radii.xl)),
+    foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(Radii.xl),
       border: Border.all(color: Palette.border),
     ),
