@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
 import 'theme.dart';
 
 /// The logo and "Mapache" wordmark from the web header.
@@ -176,33 +177,47 @@ class Notice extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: tone == Tone.muted ? Palette.panelRaised : toneColor(tone).withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(Radii.lg),
-      border: Border.all(color: tone == Tone.muted ? Palette.border : toneColor(tone).withValues(alpha: 0.3)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget build(BuildContext context) {
+    final duration = Motion.of(context, Motion.normal);
+    final iconData = icon ?? _defaultIcon;
+    return AnimatedContainer(
+      duration: duration,
+      curve: Motion.curve,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone == Tone.muted ? Palette.panelRaised : toneColor(tone).withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(Radii.lg),
+        border: Border.all(color: tone == Tone.muted ? Palette.border : toneColor(tone).withValues(alpha: 0.3)),
+      ),
+      child: AnimatedSize(
+        duration: duration,
+        curve: Motion.curve,
+        alignment: Alignment.topCenter,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(icon ?? _defaultIcon, size: 16, color: toneColor(tone)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Swap(
+                    id: (iconData, tone),
+                    child: Icon(iconData, size: 16, color: toneColor(tone)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(text, style: const TextStyle(fontSize: 13, height: 1.45, color: Palette.foreground)),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(text, style: const TextStyle(fontSize: 13, height: 1.45, color: Palette.foreground)),
-            ),
+            if (action != null) ...[const SizedBox(height: 10), action!],
           ],
         ),
-        if (action != null) ...[const SizedBox(height: 10), action!],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   IconData get _defaultIcon => switch (tone) {
     Tone.good => Icons.check_circle_outline,
@@ -243,7 +258,7 @@ class Panel extends StatelessWidget {
                 const Spacer(),
                 if (meta != null) Text(meta!, style: mono(size: 11, color: Palette.mutedForeground)),
                 if (meta != null && actions != null) const SizedBox(width: 12),
-                ?actions,
+                if (actions case final actions?) Swap(child: actions),
               ],
             ),
           ),
@@ -303,18 +318,23 @@ class Tag extends StatelessWidget {
       BadgeVariant.live => (Palette.good.withValues(alpha: 0.12), Palette.good, null),
       BadgeVariant.warning => (Palette.warning.withValues(alpha: 0.12), Palette.warning, null),
     };
-    return Container(
+    return AnimatedContainer(
+      duration: Motion.of(context, Motion.normal),
+      curve: Motion.curve,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(color: fill, border: border, borderRadius: BorderRadius.circular(Radii.md)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[Icon(icon, size: 12, color: text), const SizedBox(width: 6)],
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: text),
-          ),
-        ],
+      child: Swap(
+        id: (label, variant, icon),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[Icon(icon, size: 12, color: text), const SizedBox(width: 6)],
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: text),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -329,13 +349,16 @@ class StatusLabel extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 14, color: toneColor(tone)),
-      const SizedBox(width: 6),
-      Text(label, style: const TextStyle(fontSize: 12, color: Palette.foreground)),
-    ],
+  Widget build(BuildContext context) => Swap(
+    id: (tone, label, icon),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: toneColor(tone)),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(fontSize: 12, color: Palette.foreground)),
+      ],
+    ),
   );
 }
 
@@ -493,10 +516,14 @@ class RowGroup extends StatelessWidget {
       borderRadius: BorderRadius.circular(Radii.xl),
       border: Border.all(color: Palette.border),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    child: RevealColumn(
       children: [
-        for (final (i, child) in children.indexed) ...[if (i > 0) const Divider(height: 1), child],
+        for (final (i, child) in children.indexed)
+          Column(
+            key: child.key,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [if (i > 0) const Divider(height: 1), child],
+          ),
       ],
     ),
   );

@@ -13,6 +13,7 @@ import '../telemetry/recorder.dart';
 import '../telemetry/throughput.dart';
 import '../video/video_uploads.dart';
 import 'kit.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 /// Ordered from most to least in need of attention, so a session shows the
@@ -94,7 +95,10 @@ class StatusCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (status != null) ...[const SizedBox(width: 12), status!],
+            Swap(
+              id: status?.runtimeType,
+              child: status == null ? null : Padding(padding: const EdgeInsets.only(left: 12), child: status),
+            ),
           ],
         ),
         if (children.isNotEmpty) const SizedBox(height: 14),
@@ -124,7 +128,7 @@ class ProgressLine extends StatelessWidget {
           Expanded(
             child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
           ),
-          ?status,
+          Swap(child: status),
         ],
       ),
       const SizedBox(height: 8),
@@ -141,15 +145,7 @@ class ProgressBar extends StatelessWidget {
   final double? value;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(2),
-    child: LinearProgressIndicator(
-      value: value?.clamp(0, 1),
-      minHeight: 4,
-      backgroundColor: Palette.muted,
-      color: Palette.hud,
-    ),
-  );
+  Widget build(BuildContext context) => AnimatedBar(value: value, color: Palette.hud, track: Palette.muted);
 }
 
 /// A row in a panel that opens a page.

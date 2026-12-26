@@ -16,6 +16,7 @@ import '../video/video_uploads.dart';
 import 'camera_preview.dart';
 import 'format.dart' as format;
 import 'kit.dart';
+import 'motion.dart';
 import 'nav.dart';
 import 'phone_panels.dart';
 import 'theme.dart';
@@ -213,7 +214,14 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
 
     final backlog = ref.watch(backlogProvider);
     final main = [
-      if (backlog.pending > 0) ...[_BacklogNotice(backlog: backlog), gap],
+      Reveal(
+        child: backlog.pending > 0
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: _BacklogNotice(backlog: backlog),
+              )
+            : null,
+      ),
       if (device.disabled) ...[
         const Notice(
           'This phone is disabled in this organization, so uploads are refused. Someone with Manage devices can enable it in Mapache on the web.',
@@ -257,22 +265,31 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                           busy: recorder.starting,
                           onPressed: start,
                         ),
-                  if (recorder.error != null) ...[
-                    const SizedBox(height: 12),
-                    FormError(recorder.error!),
-                    if (recorder.needsSettings) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Btn(
-                          label: 'Open Settings',
-                          variant: BtnVariant.outline,
-                          size: BtnSize.sm,
-                          onPressed: Geolocator.openAppSettings,
-                        ),
-                      ),
-                    ],
-                  ],
+                  Reveal(
+                    child: recorder.error == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                FormError(recorder.error!),
+                                if (recorder.needsSettings) ...[
+                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Btn(
+                                      label: 'Open Settings',
+                                      variant: BtnVariant.outline,
+                                      size: BtnSize.sm,
+                                      onPressed: Geolocator.openAppSettings,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                  ),
                 ],
               ),
       ),
@@ -531,12 +548,16 @@ class _UploadPanel extends StatelessWidget {
           StatGrid(
             cells: [('Sent', '${recorder.sent}'), ('Queued', '${recorder.queued}'), ('Dropped', '${recorder.dropped}')],
           ),
-          if (recorder.linkError != null && recorder.link != LinkState.connected) ...[
-            const SizedBox(height: 12),
-            recorder.link == LinkState.refused
-                ? FormError(recorder.linkError!)
-                : Notice(recorder.linkError!, tone: Tone.warning),
-          ],
+          Reveal(
+            child: recorder.linkError == null || recorder.link == LinkState.connected
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: recorder.link == LinkState.refused
+                        ? FormError(recorder.linkError!)
+                        : Notice(recorder.linkError!, tone: Tone.warning),
+                  ),
+          ),
         ],
       ),
     );

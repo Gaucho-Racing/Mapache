@@ -11,6 +11,7 @@ import '../telemetry/outbox.dart';
 import '../telemetry/recorder.dart';
 import 'format.dart';
 import 'kit.dart';
+import 'motion.dart';
 import 'nav.dart';
 import 'theme.dart';
 import 'uploads.dart';
@@ -87,7 +88,14 @@ class _SignalsScreenState extends ConsumerState<SignalsScreen> with Ticking {
                   '${count(meters.signals.total)} sent since the app opened · ${bytes(meters.signalBytes.total)}',
                   style: mono(size: 12, color: Palette.mutedForeground),
                 ),
-                if (error != null) ...[const SizedBox(height: 12), Notice(error, tone: Tone.warning)],
+                Reveal(
+                  child: error == null
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Notice(error, tone: Tone.warning),
+                        ),
+                ),
               ],
             ),
           ),
@@ -102,6 +110,7 @@ class _SignalsScreenState extends ConsumerState<SignalsScreen> with Ticking {
               children: [
                 for (final MapEntry(key: scope, value: n) in pending.entries)
                   SettingRow(
+                    key: ValueKey(scope),
                     title: vehicles[scope.vehicleId]?.name ?? 'Vehicle',
                     description: Text('${count(n)} signals', style: mono(size: 12, color: Palette.mutedForeground)),
                     trailing: signalsPhase(

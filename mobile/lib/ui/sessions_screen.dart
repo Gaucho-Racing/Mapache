@@ -14,6 +14,7 @@ import '../video/video_store.dart';
 import '../video/video_uploads.dart';
 import 'format.dart';
 import 'kit.dart';
+import 'motion.dart';
 import 'nav.dart';
 import 'signals_screen.dart';
 import 'theme.dart';
@@ -135,19 +136,25 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> with Ticking {
               else if (sessions.isEmpty)
                 const Notice('No sessions recorded on this phone yet.')
               else
-                for (final (i, s) in sessions.indexed) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  _SessionCard(
-                    session: s,
-                    vehicle: vehicles[s.scope.vehicleId],
-                    active: recorder.recording && recorder.recordingId == s.id,
-                    network: network,
-                    recorder: recorder,
-                    backlog: backlog,
-                    uploads: uploads,
-                    meters: meters,
-                  ),
-                ],
+                RevealColumn(
+                  children: [
+                    for (final (i, s) in sessions.indexed)
+                      Padding(
+                        key: ValueKey(s.id),
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                        child: _SessionCard(
+                          session: s,
+                          vehicle: vehicles[s.scope.vehicleId],
+                          active: recorder.recording && recorder.recordingId == s.id,
+                          network: network,
+                          recorder: recorder,
+                          backlog: backlog,
+                          uploads: uploads,
+                          meters: meters,
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -306,37 +313,47 @@ class _SessionCard extends StatelessWidget {
           ? const Tag('Recording', variant: BadgeVariant.live, icon: Icons.circle)
           : UploadPhase.worst([?signals, ?video]).status,
       children: [
-        if (r != null)
-          ProgressLine(
-            label: 'Signals',
-            status: both ? signals.status : null,
-            value: r.collected == 0 ? (active ? null : 1) : r.sent / r.collected,
-            detail: [
-              '${count(r.sent)} of ${count(r.collected)} sent',
-              if (r.pending > 0) '${count(r.pending)} on phone',
-              if (r.dropped > 0) '${count(r.dropped)} dropped',
-            ].join(' · '),
-          ),
-        if (both) const SizedBox(height: 14),
-        if (v != null)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => openVideos(context),
-            child: ProgressLine(
-              label: 'Video',
-              status: both ? video.status : null,
-              value: v.bytes == 0 ? (v.recording ? null : 1) : (v.bytes - v.pendingBytes) / v.bytes,
-              detail: [
-                '${v.uploaded} of ${v.segments} segments',
-                if (v.pending > 0) '${bytes(v.pendingBytes)} on phone' else bytes(v.bytes),
-                if (v.rejected > 0) '${v.rejected} refused',
-              ].join(' · '),
-            ),
-          ),
-        if (v?.problem case final problem?) ...[
-          const SizedBox(height: 8),
-          Text(problem, style: const TextStyle(fontSize: 12, color: Palette.mutedForeground)),
-        ],
+        RevealColumn(
+          children: [
+            if (r != null)
+              ProgressLine(
+                key: const ValueKey('signals'),
+                label: 'Signals',
+                status: both ? signals.status : null,
+                value: r.collected == 0 ? (active ? null : 1) : r.sent / r.collected,
+                detail: [
+                  '${count(r.sent)} of ${count(r.collected)} sent',
+                  if (r.pending > 0) '${count(r.pending)} on phone',
+                  if (r.dropped > 0) '${count(r.dropped)} dropped',
+                ].join(' · '),
+              ),
+            if (v != null)
+              GestureDetector(
+                key: const ValueKey('video'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => openVideos(context),
+                child: Padding(
+                  padding: EdgeInsets.only(top: r == null ? 0 : 14),
+                  child: ProgressLine(
+                    label: 'Video',
+                    status: both ? video.status : null,
+                    value: v.bytes == 0 ? (v.recording ? null : 1) : (v.bytes - v.pendingBytes) / v.bytes,
+                    detail: [
+                      '${v.uploaded} of ${v.segments} segments',
+                      if (v.pending > 0) '${bytes(v.pendingBytes)} on phone' else bytes(v.bytes),
+                      if (v.rejected > 0) '${v.rejected} refused',
+                    ].join(' · '),
+                  ),
+                ),
+              ),
+            if (v?.problem case final problem?)
+              Padding(
+                key: const ValueKey('problem'),
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(problem, style: const TextStyle(fontSize: 12, color: Palette.mutedForeground)),
+              ),
+          ],
+        ),
       ],
     );
   }
