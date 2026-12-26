@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import 'reachability.dart';
+
 class ApiException implements Exception {
   ApiException(this.status, this.message, {this.retryAfterSeconds, this.data});
 
@@ -28,7 +30,7 @@ class NetworkException implements Exception {
 
 /// Sends JSON to kerbecs and unwraps its `{"data": ...}` envelope.
 class Gateway {
-  Gateway(Uri baseUrl, {Dio? dio})
+  Gateway(Uri baseUrl, {Dio? dio, this.reachability})
     : _dio =
           dio ??
           Dio(
@@ -42,10 +44,11 @@ class Gateway {
           );
 
   final Dio _dio;
+  final Reachability? reachability;
 
   Future<Response<dynamic>> send(String method, String path, {Object? body, String? token}) async {
     try {
-      return await _dio.request<dynamic>(
+      final response = await _dio.request<dynamic>(
         path,
         data: body,
         options: Options(
@@ -54,10 +57,19 @@ class Gateway {
           headers: {if (token != null) 'Authorization': 'Bearer $token'},
         ),
       );
+      reachability?.report(true);
+      return response;
     } on DioException catch (e) {
+      if (unreachable(e)) reachability?.report(false);
       throw NetworkException(e);
     }
   }
+
+  /// Errors that mean nothing answered, as opposed to a slow or broken reply.
+  static bool unreachable(DioException e) => switch (e.type) {
+    DioExceptionType.connectionError || DioExceptionType.connectionTimeout || DioExceptionType.unknown => true,
+    _ => false,
+  };
 
   static dynamic unwrap(Response<dynamic> response) {
     final body = response.data;

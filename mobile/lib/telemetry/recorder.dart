@@ -24,6 +24,7 @@ class RecorderState {
     this.recording = false,
     this.starting = false,
     this.vehicleId,
+    this.recordingId,
     this.link,
     this.linkError,
     this.latest = const {},
@@ -43,6 +44,9 @@ class RecorderState {
   final bool recording;
   final bool starting;
   final String? vehicleId;
+
+  /// The local recording this session saves under, which its video shares.
+  final String? recordingId;
   final LinkState? link;
   final String? linkError;
   final Map<String, Signal> latest;
@@ -77,6 +81,7 @@ class Recorder extends Notifier<RecorderState> {
 
   UploadQueue? _queue;
   MqttUploader? _uploader;
+  String? _recordingId;
   StreamSubscription<Position>? _gps;
   Map<String, Signal> _latest = const {};
   List<IngestReport> _reports = const [];
@@ -100,6 +105,10 @@ class Recorder extends Notifier<RecorderState> {
   Future<void> start({required String deviceId, required String vehicleId}) async {
     if (state.recording || state.starting) return;
     state = RecorderState(starting: true, vehicleId: vehicleId);
+    final scope = (deviceId: deviceId, vehicleId: vehicleId);
+    _recordingId = null;
+    final outbox = ref.read(outboxProvider);
+    final backlog = ref.read(backlogProvider.notifier);
     try {
       final apiKey = await ref.read(keyStoreProvider).read(deviceId, vehicleId);
       if (apiKey == null) {
@@ -107,21 +116,27 @@ class Recorder extends Notifier<RecorderState> {
       }
       await _ensureLocation();
       final video = await _videoSettings();
+      if (video != null) await _ensureCamera(microphone: video.audio);
+
+      final recordingId = const Uuid().v4();
+      await outbox.startRecording(recordingId, scope, video: video != null);
+      _recordingId = recordingId;
       if (video != null) {
-        await _ensureCamera(microphone: video.audio);
-        await _startVideo((deviceId: deviceId, vehicleId: vehicleId), video);
+        await _startVideo(scope, video, recordingId);
         if (video.live) unawaited(_startLive(apiKey));
       }
 
-      await ref.read(backlogProvider.notifier).pause();
-      final queue = UploadQueue(outbox: ref.read(outboxProvider), scope: (deviceId: deviceId, vehicleId: vehicleId))
+      await backlog.exclude(scope);
+      final queue = UploadQueue(outbox: outbox, scope: scope, recordingId: recordingId)
         ..onChange = _publish
+        ..onSent = ref.read(uploadMetersProvider).signalsSent
         ..onError = (e) => state = _snapshot(error: 'Could not save readings: $e');
       await queue.open();
       final uploader = MqttUploader(
         config: ref.read(configProvider),
         apiKey: apiKey,
         queue: queue,
+        reachability: ref.read(reachabilityProvider),
         onChange: _publish,
         onReport: (report) {
           _reports = [report, ..._reports].take(_maxReports).toList();
@@ -147,13 +162,23 @@ class Recorder extends Notifier<RecorderState> {
       uploader.start();
       state = _snapshot(recording: true);
     } on CannotRecord catch (e) {
-      await _teardown();
+      await _abandon();
       state = RecorderState(error: e.message, needsSettings: e.needsSettings);
     } on Exception catch (e) {
-      await _teardown();
+      await _abandon();
       state = RecorderState(error: 'Could not start recording: $e');
     }
-    if (!state.recording) ref.read(backlogProvider.notifier).resume();
+    if (!state.recording) backlog.include();
+  }
+
+  /// Skips the rest of the reconnect backoff, for when the network comes back.
+  void reconnectNow() => _uploader?.reconnectNow();
+
+  Future<void> _abandon() async {
+    await _teardown();
+    final id = _recordingId;
+    _recordingId = null;
+    if (id != null) await ref.read(outboxProvider).discardRecording(id);
   }
 
   Future<void> stop() async {
@@ -165,8 +190,11 @@ class Recorder extends Notifier<RecorderState> {
     await _queue?.close();
     final last = _snapshot(recording: false);
     await _teardown();
+    final id = _recordingId;
+    _recordingId = null;
+    if (id != null) await ref.read(outboxProvider).endRecording(id);
     state = last;
-    ref.read(backlogProvider.notifier).resume();
+    ref.read(backlogProvider.notifier).include();
   }
 
   Future<void> _teardown() async {
@@ -189,6 +217,7 @@ class Recorder extends Notifier<RecorderState> {
     return RecorderState(
       recording: recording ?? state.recording,
       vehicleId: state.vehicleId,
+      recordingId: _recordingId,
       link: uploader?.state,
       linkError: uploader?.lastError,
       latest: _latest,
@@ -245,10 +274,9 @@ class Recorder extends Notifier<RecorderState> {
   /// Starts the camera writing segments into a new video's directory. Events
   /// are saved one at a time, in order, so the video row exists before its
   /// init and segments arrive.
-  Future<void> _startVideo(Scope scope, VideoSettings settings) async {
+  Future<void> _startVideo(Scope scope, VideoSettings settings, String videoId) async {
     final camera = ref.read(cameraProvider);
     final store = ref.read(videoStoreProvider);
-    final videoId = const Uuid().v4();
     final dir = p.join(store.root.path, videoId);
     _videoOps = Future.value();
     _videoSegments = 0;
@@ -275,7 +303,7 @@ class Recorder extends Notifier<RecorderState> {
       throw CannotRecord('Could not start video: ${e.message ?? e.code}');
     }
     _videoId = videoId;
-    state = RecorderState(starting: true, vehicleId: state.vehicleId, video: true);
+    state = RecorderState(starting: true, vehicleId: state.vehicleId, recordingId: videoId, video: true);
   }
 
   Future<void> _onCameraEvent(VideoStore store, Scope scope, String videoId, String dir, CameraEvent event) async {

@@ -2,12 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/network.dart';
+import '../providers.dart';
 import '../telemetry/backlog.dart';
 import '../telemetry/recorder.dart';
 import '../video/video_uploads.dart';
 import 'home_screen.dart';
 import 'nav.dart';
+import 'kit.dart';
 import 'record_screen.dart';
+import 'sessions_screen.dart';
 import 'theme.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
@@ -20,9 +24,11 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProviderStateMixin {
-  final _navigators = List.generate(2, (_) => GlobalKey<NavigatorState>());
-  final _wordmarks = List.generate(2, (_) => WordmarkRegistry());
-  final _canPop = List.generate(2, (_) => ValueNotifier(false));
+  static const _sessionsTab = 2;
+
+  final _navigators = List.generate(3, (_) => GlobalKey<NavigatorState>());
+  final _wordmarks = List.generate(3, (_) => WordmarkRegistry());
+  final _canPop = List.generate(3, (_) => ValueNotifier(false));
   late final _flight = WordmarkFlight(this);
   int _tab = 0;
 
@@ -49,10 +55,20 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     final org = widget.org;
     ref.listen(backlogProvider, (_, _) {});
     ref.listen(videoUploadsProvider, (_, _) {});
+    ref.listen(networkProvider.select((s) => s.online), (was, online) {
+      if (!online || was != false) return;
+      ref
+        ..invalidate(profileProvider)
+        ..invalidate(permissionsProvider(org.id))
+        ..invalidate(vehiclesProvider(org.id))
+        ..invalidate(devicesProvider(org.id));
+    });
+    final online = ref.watch(networkProvider.select((s) => s.online));
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
     final shortcut = ref.watch(recordShortcutProvider);
     final target = _tab == 1 ? shortcut : null;
-    final roots = [HomeScreen(org: org), RecordScreen(org: org)];
+    final roots = [HomeScreen(org: org), RecordScreen(org: org), SessionsScreen(org: org)];
+    final offline = online ? null : _OfflineBar(onTap: () => _select(_sessionsTab));
     final items = [
       const _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
       _TabItem(
@@ -61,6 +77,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
         label: recording ? 'Recording' : 'Record',
         color: recording ? Palette.critical : null,
       ),
+      const _TabItem(icon: Icons.cloud_upload_outlined, activeIcon: Icons.cloud_upload, label: 'Sessions'),
     ];
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final strip = stripSide(viewPadding);
@@ -89,11 +106,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     if (strip == null) {
       return Scaffold(
         body: tabs,
-        bottomNavigationBar: _TabBar(
-          index: _tab,
-          onSelect: _select,
-          items: items,
-          record: target == null ? null : _RecordButton(target: target, size: 48),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (offline != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: offline),
+            _TabBar(
+              index: _tab,
+              onSelect: _select,
+              items: items,
+              record: target == null ? null : _RecordButton(target: target, size: 48),
+            ),
+          ],
         ),
       );
     }
@@ -117,10 +140,51 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
               record: target == null ? null : _RecordButton(target: target),
             ),
           ),
+          if (offline != null)
+            Positioned(
+              top: 0,
+              left: strip == StripSide.left ? width : 0,
+              right: strip == StripSide.right ? width : 0,
+              child: SafeArea(bottom: false, child: Align(child: offline)),
+            ),
         ],
       ),
     );
   }
+}
+
+/// Shown under every tab while Mapache cannot be reached.
+class _OfflineBar extends StatelessWidget {
+  const _OfflineBar({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Palette.panel,
+    shape: const StadiumBorder(side: BorderSide(color: Palette.borderStrong)),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const StatusLabel(tone: Tone.warning, label: 'Offline', icon: Icons.cloud_off_outlined),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Recording saves to this phone',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: Palette.mutedForeground),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _TabItem {

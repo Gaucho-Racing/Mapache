@@ -11,27 +11,37 @@ class Batch {
   final int seq;
   final List<StoredSignal> stored;
 
+  /// The payload's size once published.
+  int bytes = 0;
+  DateTime? ackedAt;
+
   List<Signal> get signals => [for (final s in stored) s.signal];
 }
 
 /// One scope's readings on their way to the broker. The outbox on disk holds
 /// every reading until it is acknowledged; memory holds a window of it, the
 /// batches awaiting a broker ack, and recently acked batches that ingest may
-/// still drop for a rate limit. Resending is safe because the signal table
+/// still drop for a rate limit. A recording's own readings are tagged with it
+/// as they are added; the queue still sends every reading of its scope.
+/// Resending is safe because the signal table
 /// replaces rows with the same key.
 class UploadQueue {
   UploadQueue({
     required this._outbox,
     required this.scope,
+    this.recordingId,
     this.window = 20000,
     this.recentLimit = 64,
+    this.recentFor = const Duration(seconds: 10),
     this.trimEvery = 60,
   });
 
   final Outbox _outbox;
   final Scope scope;
+  final String? recordingId;
   final int window;
   final int recentLimit;
+  final Duration recentFor;
   final int trimEvery;
 
   final _pending = ListQueue<StoredSignal>();
@@ -53,6 +63,9 @@ class UploadQueue {
   void Function()? onChange;
   void Function(Object error)? onError;
 
+  /// Called with each acknowledged batch's reading count and payload size.
+  void Function(int signals, int bytes)? onSent;
+
   int get queued => max(0, _stored - _recentRows);
   int get inFlightBatches => _inFlight.length;
   bool get isEmpty => queued <= 0;
@@ -71,7 +84,7 @@ class UploadQueue {
   });
 
   Future<void> add(List<Signal> signals) => _serial(() async {
-    final ids = await _outbox.append(scope, signals);
+    final ids = await _outbox.append(scope, signals, recordingId: recordingId);
     _stored += ids.length;
     if (!_behindDisk && _pending.length + ids.length <= window) {
       for (final (i, id) in ids.indexed) {
@@ -113,6 +126,7 @@ class UploadQueue {
   }
 
   Batch? take({int max = 2000}) {
+    _expireRecent();
     _refillIfLow();
     if (_pending.isEmpty) return null;
     final stored = <StoredSignal>[];
@@ -130,11 +144,20 @@ class UploadQueue {
     final batch = _inFlight.remove(seq);
     if (batch == null) return;
     sent += batch.stored.length;
+    batch.ackedAt = DateTime.now();
     _recent[seq] = batch;
     _recentRows += batch.stored.length;
+    onSent?.call(batch.stored.length, batch.bytes);
+    _expireRecent();
+  }
+
+  void _expireRecent() {
+    final cutoff = DateTime.now().subtract(recentFor);
     final expired = <Batch>[];
-    while (_recent.length > recentLimit) {
-      final oldest = _recent.remove(_recent.keys.first)!;
+    while (_recent.isNotEmpty) {
+      final oldest = _recent.values.first;
+      if (_recent.length <= recentLimit && oldest.ackedAt!.isAfter(cutoff)) break;
+      _recent.remove(oldest.seq);
       _recentRows -= oldest.stored.length;
       expired.add(oldest);
     }

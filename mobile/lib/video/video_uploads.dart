@@ -133,6 +133,8 @@ class VideoUploads extends Notifier<VideoUploadsState> {
         await _send(
           request: () => media.requestInit(apiKey, remoteId!, sizeBytes: video.initSize!),
           file: video.initPath!,
+          videoId: video.localId,
+          size: video.initSize!,
           complete: () => media.completeInit(apiKey, remoteId!),
         );
         await store.initUploaded(video);
@@ -156,6 +158,9 @@ class VideoUploads extends Notifier<VideoUploadsState> {
               sizeBytes: segment.sizeBytes,
             ),
             file: segment.path,
+            videoId: video.localId,
+            seq: segment.seq,
+            size: segment.sizeBytes,
             complete: () => media.completeSegment(apiKey, remoteId!, segment.seq),
           );
         } on _Refused {
@@ -202,6 +207,9 @@ class VideoUploads extends Notifier<VideoUploadsState> {
   Future<void> _send({
     required Future<PresignedUpload> Function() request,
     required String file,
+    required String videoId,
+    int? seq,
+    required int size,
     required Future<void> Function() complete,
   }) async {
     final PresignedUpload upload;
@@ -217,7 +225,24 @@ class VideoUploads extends Notifier<VideoUploadsState> {
         rethrow;
       }
     }
-    await ref.read(mediaClientProvider).put(upload, File(file));
+    final meters = ref.read(uploadMetersProvider);
+    var reported = 0;
+    meters.videoFile = (videoId: videoId, seq: seq, sent: 0, total: size);
+    try {
+      await ref
+          .read(mediaClientProvider)
+          .put(
+            upload,
+            File(file),
+            onProgress: (sent) {
+              meters.videoBytes.add(sent - reported);
+              reported = sent;
+              meters.videoFile = (videoId: videoId, seq: seq, sent: sent, total: size);
+            },
+          );
+    } finally {
+      meters.videoFile = null;
+    }
     await complete();
   }
 

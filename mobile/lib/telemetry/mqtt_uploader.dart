@@ -8,6 +8,7 @@ import 'package:typed_data/typed_data.dart';
 
 import '../config.dart';
 import '../data/key_store.dart';
+import '../data/reachability.dart';
 import 'upload_queue.dart';
 
 enum LinkState { connecting, connected, reconnecting, refused, stopped }
@@ -63,6 +64,7 @@ class MqttUploader {
     required this.queue,
     required this.onChange,
     required this.onReport,
+    this.reachability,
     this.tick = const Duration(seconds: 1),
     this.maxInFlight = 8,
   }) : keyId = keyIdOf(apiKey);
@@ -73,6 +75,7 @@ class MqttUploader {
   final UploadQueue queue;
   final void Function() onChange;
   final void Function(IngestReport report) onReport;
+  final Reachability? reachability;
   final Duration tick;
   final int maxInFlight;
 
@@ -83,6 +86,7 @@ class MqttUploader {
   Timer? _reconnect;
   int _attempt = 0;
   bool _stopping = false;
+  bool _connecting = false;
 
   LinkState state = LinkState.connecting;
   String? lastError;
@@ -93,6 +97,13 @@ class MqttUploader {
   void start() {
     _stopping = false;
     _ticker = Timer.periodic(tick, (_) => flush());
+    unawaited(_connect());
+  }
+
+  /// Skips the rest of the backoff, for when the network comes back.
+  void reconnectNow() {
+    if (_stopping || _connecting || state == LinkState.connected || state == LinkState.refused) return;
+    _reconnect?.cancel();
     unawaited(_connect());
   }
 
@@ -117,7 +128,9 @@ class MqttUploader {
       final batch = queue.take();
       if (batch == null) break;
       try {
-        final payload = MqttPayloadBuilder()..addUTF8String(jsonEncode({'signals': batch.signals}));
+        final json = jsonEncode({'signals': batch.signals});
+        final payload = MqttPayloadBuilder()..addUTF8String(json);
+        batch.bytes = payload.payload!.length;
         final message = MqttPublishMessage()
             .toTopic(_signalsTopic)
             .withQos(MqttQos.atLeastOnce)
@@ -145,10 +158,13 @@ class MqttUploader {
     client.onDisconnected = () => _onDisconnected(client);
     _client = client;
 
+    _connecting = true;
     try {
       await client.connect(keyId, apiKey);
     } on Exception catch (e) {
       lastError = '$e';
+    } finally {
+      _connecting = false;
     }
     if (_stopping || !identical(_client, client)) {
       client.disconnect();
@@ -193,6 +209,7 @@ class MqttUploader {
       ..add(client.updates!.listen(_onUpdates));
     client.subscribe(_errorsTopic, MqttQos.atLeastOnce);
     _setState(LinkState.connected);
+    reachability?.report(true);
     flush();
   }
 

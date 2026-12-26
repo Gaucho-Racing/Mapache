@@ -14,6 +14,7 @@ import '../video/camera.dart';
 import '../video/video_settings.dart';
 import '../video/video_uploads.dart';
 import 'camera_preview.dart';
+import 'format.dart' as format;
 import 'kit.dart';
 import 'nav.dart';
 import 'phone_panels.dart';
@@ -212,7 +213,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
 
     final backlog = ref.watch(backlogProvider);
     final main = [
-      if (!recorder.recording && !recorder.starting && backlog.pending > 0) ...[_BacklogNotice(backlog: backlog), gap],
+      if (backlog.pending > 0) ...[_BacklogNotice(backlog: backlog), gap],
       if (device.disabled) ...[
         const Notice(
           'This phone is disabled in this organization, so uploads are refused. Someone with Manage devices can enable it in Mapache on the web.',
@@ -316,16 +317,22 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
 
 /// Selected like the web sidebar's active item: a raised fill, a HUD bar on
 /// the leading edge, and a HUD check.
-class _BacklogNotice extends StatelessWidget {
+class _BacklogNotice extends ConsumerWidget {
   const _BacklogNotice({required this.backlog});
 
   final BacklogState backlog;
 
   @override
-  Widget build(BuildContext context) {
-    final count = '${backlog.pending} ${backlog.pending == 1 ? 'reading' : 'readings'}';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = '${format.count(backlog.pending)} ${backlog.pending == 1 ? 'reading' : 'readings'}';
+    final signals = ref.read(uploadMetersProvider).signals;
+    final left = signals.eta(backlog.pending);
     return switch (backlog.link) {
-      LinkState.connected => Notice('Uploading $count saved on this phone.', icon: Icons.cloud_upload_outlined),
+      LinkState.connected => Notice(
+        'Uploading $count saved on this phone'
+        '${left == null ? '.' : ' · ${format.rate(signals.perSecond)} · ${format.eta(left)} left.'}',
+        icon: Icons.cloud_upload_outlined,
+      ),
       LinkState.refused => Notice(
         '$count saved on this phone could not upload: ${backlog.error ?? 'the broker refused the key'}.',
         tone: Tone.critical,

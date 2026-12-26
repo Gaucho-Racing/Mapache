@@ -4,13 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'config.dart';
 import 'data/api.dart';
+import 'data/api_cache.dart';
 import 'data/gateway.dart';
 import 'data/key_store.dart';
 import 'data/models.dart';
 import 'data/phone_identity.dart';
+import 'data/reachability.dart';
 import 'data/secure_store.dart';
 import 'data/session.dart';
 import 'telemetry/outbox.dart';
+import 'telemetry/throughput.dart';
 import 'video/camera.dart';
 import 'video/media_client.dart';
 import 'video/video_store.dart';
@@ -19,7 +22,14 @@ final configProvider = Provider<AppConfig>((ref) => AppConfig.fromEnvironment())
 
 final storeProvider = Provider<KeyValueStore>((ref) => SecureStore());
 
-final gatewayProvider = Provider<Gateway>((ref) => Gateway(ref.watch(configProvider).apiBaseUrl));
+final reachabilityProvider = Provider<Reachability>((ref) => Reachability());
+
+final gatewayProvider = Provider<Gateway>(
+  (ref) => Gateway(ref.watch(configProvider).apiBaseUrl, reachability: ref.watch(reachabilityProvider)),
+);
+
+/// Overridden in main with the cache read from disk.
+final apiCacheProvider = Provider<ApiCache?>((ref) => null);
 
 /// Overridden in main with a session that has already loaded its tokens.
 final sessionProvider = Provider<SessionManager>((ref) => throw UnimplementedError('sessionProvider'));
@@ -30,11 +40,15 @@ final outboxProvider = Provider<Outbox>((ref) => throw UnimplementedError('outbo
 /// Overridden in main with the opened video store.
 final videoStoreProvider = Provider<VideoStore>((ref) => throw UnimplementedError('videoStoreProvider'));
 
+final uploadMetersProvider = Provider<UploadMeters>((ref) => UploadMeters());
+
 final cameraProvider = Provider<VideoCamera>((ref) => VideoCamera());
 
 final mediaClientProvider = Provider<MediaClient>((ref) => MediaClient(ref.watch(gatewayProvider)));
 
-final apiProvider = Provider<MapacheApi>((ref) => MapacheApi(ref.watch(gatewayProvider), ref.watch(sessionProvider)));
+final apiProvider = Provider<MapacheApi>(
+  (ref) => MapacheApi(ref.watch(gatewayProvider), ref.watch(sessionProvider), ref.watch(apiCacheProvider)),
+);
 
 final keyStoreProvider = Provider<UploadKeyStore>((ref) => UploadKeyStore(ref.watch(storeProvider)));
 
