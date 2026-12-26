@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -14,6 +15,9 @@ import (
 	"github.com/gaucho-racing/mapache/ingest/database"
 	"github.com/gaucho-racing/mapache/ingest/kafka"
 	"github.com/gaucho-racing/mapache/ingest/mqtt"
+	"github.com/gaucho-racing/mapache/ingest/service"
+	"github.com/gaucho-racing/mapache/pkg/jobs"
+	"github.com/gaucho-racing/mapache/pkg/jobs/queue"
 )
 
 func main() {
@@ -44,6 +48,32 @@ func main() {
 	}
 	go api.Run(kafkaConsumer)
 
+	var touchesDone chan struct{}
+	var t *service.Touches
+	if config.KafkaBrokers != "" {
+		jobsClient, err := queue.NewClient(queue.Config{
+			Brokers:  strings.Split(config.KafkaBrokers, ","),
+			Username: config.KafkaUsername,
+			Password: config.KafkaPassword,
+			Service:  "ingest",
+		})
+		if err != nil {
+			slog.Error("failed to start jobs client", "error", err)
+			os.Exit(1)
+		}
+		defer jobsClient.Close()
+		t = service.NewTouches(func(ctx context.Context, p jobs.InferSessionsPayload) error {
+			_, err := jobsClient.Enqueue(ctx, jobs.InferSessions, p.VehicleID, p)
+			return err
+		})
+		service.SetTouches(t)
+		touchesDone = make(chan struct{})
+		go func() {
+			defer close(touchesDone)
+			t.Run(ctx, config.SessionsFlushInterval)
+		}()
+	}
+
 	<-ctx.Done()
 	slog.Info("shutting down")
 	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -57,4 +87,8 @@ func main() {
 	}
 	wg.Wait()
 	recorder.Shutdown(shutdown)
+	if touchesDone != nil {
+		<-touchesDone
+		t.Flush(shutdown)
+	}
 }

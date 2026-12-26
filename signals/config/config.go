@@ -45,6 +45,14 @@ var Issuer = os.Getenv("AUTH_ISSUER")
 
 var CacheTTL = 30 * time.Second
 
+// KafkaBrokers is Kafka's internal listener, where signals enqueues jobs
+// such as detecting sessions again after a mapping changes. KafkaPassword is
+// the SASL/PLAIN password of the signals user there.
+var KafkaBrokers = os.Getenv("SIGNALS_KAFKA_BROKERS")
+var KafkaPassword = os.Getenv("SIGNALS_KAFKA_PASSWORD")
+
+const KafkaUsername = "signals"
+
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 15
 

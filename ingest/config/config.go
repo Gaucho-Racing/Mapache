@@ -98,6 +98,10 @@ const (
 // shows, so it is also how far behind that page can be.
 var ActivityFlushInterval = 10 * time.Second
 
+// SessionsFlushInterval is how often each replica asks for the sessions of
+// vehicles that received readings to be detected again. It needs Kafka.
+var SessionsFlushInterval = 30 * time.Second
+
 const (
 	ProblemsPerKeyMinute = 20
 	MaxBufferedProblems  = 10_000

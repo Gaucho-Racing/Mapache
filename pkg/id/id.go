@@ -26,6 +26,7 @@ const (
 	Video             Prefix = "vid"
 	Job               Prefix = "job"
 	JobRun            Prefix = "jrn"
+	VehicleSession    Prefix = "vss"
 )
 
 func New(p Prefix) string {

@@ -8,14 +8,19 @@ import (
 	"time"
 
 	"github.com/gaucho-racing/mapache/pkg/credential"
+	"github.com/gaucho-racing/mapache/pkg/jobs/queue"
 	"github.com/gaucho-racing/mapache/signals/config"
 	"github.com/gin-gonic/gin"
 )
 
-var resolver *credential.Resolver
+var (
+	resolver *credential.Resolver
+	jobs     *queue.Client
+)
 
 // Run serves until ctx is done, then drains requests for up to 10 seconds.
-func Run(ctx context.Context) error {
+func Run(ctx context.Context, jobsClient *queue.Client) error {
+	jobs = jobsClient
 	resolver = credential.NewResolver(config.AuthServiceURL, config.CoreServiceURL, config.Issuer, config.CacheTTL)
 	if config.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)

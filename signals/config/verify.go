@@ -35,6 +35,18 @@ func Verify() {
 		ClickHouseURL = "clickhouse://mapache:mapache@localhost:9000/mapache"
 		slog.Info("CLICKHOUSE_URL is not set, defaulting to local clickhouse")
 	}
+	if KafkaBrokers == "" {
+		if IsProduction() {
+			slog.Error("SIGNALS_KAFKA_BROKERS is required when ENV=PROD")
+			os.Exit(1)
+		}
+		KafkaBrokers = "localhost:9094"
+		slog.Info("SIGNALS_KAFKA_BROKERS is not set, defaulting to " + KafkaBrokers)
+	}
+	if len(KafkaPassword) < 16 {
+		slog.Error("SIGNALS_KAFKA_PASSWORD must be at least 16 characters")
+		os.Exit(1)
+	}
 	AuthServiceURL = serviceURL("AUTH_SERVICE_URL", AuthServiceURL, "http://localhost:8080")
 	CoreServiceURL = serviceURL("CORE_SERVICE_URL", CoreServiceURL, "http://localhost:8082")
 

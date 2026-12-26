@@ -15,6 +15,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// SessionSignals are the universal signals session detection reads.
+var SessionSignals = []string{signal.GPSLatitude, signal.GPSLongitude, signal.GPSSpeed}
+
 // Source is what a universal signal reads for one vehicle.
 type Source struct {
 	Name   string  `json:"source"`
