@@ -1,16 +1,11 @@
 import { useState } from 'react'
 import { LineChart, type LineSeries } from '@/components/charts/line-chart'
 import { niceTicks } from '@/components/charts/scale'
-import { formatCompact, formatCount } from '@/lib/format'
+import { formatCompact, formatCount, formatDuration } from '@/lib/format'
 import { transportOrder, transports, type Activity, type StreamActivity } from '@/lib/ingest'
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 const dayTimeFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
-
-function bucketLabel(seconds: number) {
-  if (seconds < 3600) return `${seconds / 60} min`
-  return `${seconds / 3600} h`
-}
 
 function seriesBy(streams: StreamActivity[], pick: (s: StreamActivity) => number[], buckets: number): LineSeries[] {
   return transportOrder
@@ -40,7 +35,7 @@ export function ActivityCharts({ activity, streams }: { activity: Activity; stre
   const x = Array.from({ length: buckets }, (_, i) => i)
   const longRange = buckets * bucketMs > 86_400_000
   const formatX = (i: number) => (longRange ? dayTimeFormat : timeFormat).format(new Date(from + i * bucketMs))
-  const per = bucketLabel(activity.bucket_seconds)
+  const per = formatDuration(activity.bucket_seconds)
 
   const accepted = seriesBy(streams, (s) => s.accepted_series, buckets)
   const flagged = seriesBy(streams, (s) => s.flagged_series, buckets)

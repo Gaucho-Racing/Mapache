@@ -42,7 +42,10 @@ const keys = {
   list: (orgId: string, vehicleId: string, dismissed: boolean) =>
     ['sessions', orgId, vehicleId, 'list', dismissed] as const,
   settings: (orgId: string, vehicleId: string) => ['sessions', orgId, vehicleId, 'settings'] as const,
+  session: (orgId: string, vehicleId: string, id: string) => ['sessions', orgId, vehicleId, 'session', id] as const,
 }
+
+export type SessionNeighbors = { previous: VehicleSession | null; next: VehicleSession | null }
 
 export const sessionsQuery = (orgId: string, vehicleId: string, dismissed = false) =>
   infiniteQueryOptions({
@@ -57,6 +60,19 @@ export const sessionsQuery = (orgId: string, vehicleId: string, dismissed = fals
     getNextPageParam: (last: VehicleSession[]) =>
       last.length === pageSize ? last[last.length - 1].started_at : undefined,
     refetchInterval: 15_000,
+  })
+
+export const sessionQuery = (orgId: string, vehicleId: string, id: string) =>
+  queryOptions({
+    queryKey: keys.session(orgId, vehicleId, id),
+    queryFn: () => request<VehicleSession>('GET', sessionPath(orgId, id)),
+    retry: false,
+  })
+
+export const sessionNeighborsQuery = (orgId: string, vehicleId: string, id: string) =>
+  queryOptions({
+    queryKey: [...keys.session(orgId, vehicleId, id), 'neighbors'] as const,
+    queryFn: () => request<SessionNeighbors>('GET', `${sessionPath(orgId, id)}/neighbors`),
   })
 
 export const sessionSettingsQuery = (orgId: string, vehicleId: string) =>
@@ -144,16 +160,6 @@ export function sessionTimes(s: Pick<VehicleSession, 'started_at' | 'ended_at'>)
 
 export function sessionSeconds(s: Pick<VehicleSession, 'started_at' | 'ended_at'>) {
   return (Date.parse(s.ended_at) - Date.parse(s.started_at)) / 1000
-}
-
-export function formatDuration(seconds: number) {
-  const s = Math.round(seconds)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  return h > 0
-    ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
-    : `${m}:${String(sec).padStart(2, '0')}`
 }
 
 // toLocalInput and fromLocalInput convert between ISO times and the value of a

@@ -62,6 +62,43 @@ func GetSession(ctx context.Context, db *gorm.DB, orgID, sessionID string) (*Ses
 	return &v, nil
 }
 
+type Neighbors struct {
+	Previous *SessionView `json:"previous"`
+	Next     *SessionView `json:"next"`
+}
+
+// SessionNeighbors are the current sessions just before and after one on the
+// same vehicle.
+func SessionNeighbors(ctx context.Context, db *gorm.DB, orgID, sessionID string) (*Neighbors, error) {
+	db = db.WithContext(ctx)
+	s, err := getSession(db, orgID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	nearest := func(cmp, order string) (*SessionView, error) {
+		var rows []model.VehicleSession
+		err := db.Where("org_id = ? AND vehicle_id = ? AND dismissed_at IS NULL AND id <> ?", orgID, s.VehicleID, s.ID).
+			Where("started_at "+cmp+" ?", s.StartedAt).
+			Order("started_at " + order).Limit(1).Find(&rows).Error
+		if err != nil {
+			return nil, fmt.Errorf("session neighbors: %w", err)
+		}
+		if len(rows) == 0 {
+			return nil, nil
+		}
+		v := viewOf(rows[0])
+		return &v, nil
+	}
+	out := &Neighbors{}
+	if out.Previous, err = nearest("<", "DESC"); err != nil {
+		return nil, err
+	}
+	if out.Next, err = nearest(">", "ASC"); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func getSession(db *gorm.DB, orgID, sessionID string) (*model.VehicleSession, error) {
 	var s model.VehicleSession
 	err := db.Where("org_id = ? AND id = ?", orgID, sessionID).Take(&s).Error

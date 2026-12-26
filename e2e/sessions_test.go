@@ -155,6 +155,15 @@ func TestSessionsAreDetectedAndEdited(t *testing.T) {
 		t.Errorf("dismissed:%s", describeSessions(l))
 	}
 	call(t, http.MethodPatch, sessionPath(o, b1.ID), name, owner.Token).expect(t, http.StatusConflict)
+	var near struct{ Previous, Next *vehicleSession }
+	call(t, http.MethodGet, sessionPath(o, a.ID)+"/neighbors", nil, member.Token).expect(t, http.StatusOK).decode(t, &near)
+	if near.Previous != nil || near.Next == nil || near.Next.ID != b2.ID {
+		t.Errorf("neighbors of the first session skip the removed one: %+v", near)
+	}
+	call(t, http.MethodGet, sessionPath(o, b2.ID)+"/neighbors", nil, member.Token).expect(t, http.StatusOK).decode(t, &near)
+	if near.Previous == nil || near.Previous.ID != a.ID || near.Next != nil {
+		t.Errorf("neighbors of the last session: %+v", near)
+	}
 
 	drive(t, c.APIKey, start, 2500, 2505, nil)
 	time.Sleep(3 * time.Second)

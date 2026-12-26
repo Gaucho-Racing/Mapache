@@ -20,6 +20,26 @@ export function niceTicks(min: number, max: number, count = 4) {
   return ticks
 }
 
+const timeSteps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400].map(
+  (s) => s * 1000,
+)
+
+// timeTicks are round wall-clock times (in Unix ms) between min and max.
+export function timeTicks(min: number, max: number, count = 4) {
+  const rough = (max - min) / Math.max(1, count)
+  const step = timeSteps.find((s) => s >= rough) ?? timeSteps[timeSteps.length - 1]
+  const offset = new Date(min).getTimezoneOffset() * 60_000
+  const ticks: number[] = []
+  for (let t = Math.ceil((min - offset) / step) * step + offset; t <= max; t += step) ticks.push(t)
+  return ticks
+}
+
+const tickFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
+export function formatTick(ms: number) {
+  return tickFormat.format(new Date(ms))
+}
+
 export function formatClock(seconds: number) {
   const m = Math.floor(seconds / 60)
   const s = Math.floor(seconds % 60)

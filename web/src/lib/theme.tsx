@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 
 export type Theme = 'light' | 'dark' | 'system'
 
@@ -62,4 +70,14 @@ export function useTheme() {
 export function useForceDark() {
   const { forceDark } = useTheme()
   useEffect(forceDark, [forceDark])
+}
+
+function subscribeDark(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  return () => observer.disconnect()
+}
+
+export function useIsDark() {
+  return useSyncExternalStore(subscribeDark, () => document.documentElement.classList.contains('dark'))
 }

@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Ellipsis, Plus, Radar, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FilterMenu, SearchInput } from '@/components/app/filters'
@@ -23,9 +23,8 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
-import { formatAgo } from '@/lib/format'
+import { formatAgo, formatDuration } from '@/lib/format'
 import {
-  formatDuration,
   sessionSeconds,
   sessionsQuery,
   sessionTimes,
@@ -36,7 +35,7 @@ import {
 } from '@/lib/sessions'
 import { cn } from '@/lib/utils'
 
-export const Route = createFileRoute('/_app/$org/$vehicle/sessions')({
+export const Route = createFileRoute('/_app/$org/$vehicle/sessions/')({
   component: Sessions,
 })
 
@@ -125,12 +124,7 @@ function Sessions() {
           >
             <StatGrid className="grid-cols-2">
               <Stat label="Sessions" value={list.data ? String(totals.count) : '—'} size="lg" />
-              <Stat
-                label="Drive time"
-                value={list.data ? (totals.seconds / 3600).toFixed(1) : '—'}
-                unit="h"
-                size="lg"
-              />
+              <Stat label="Drive time" value={list.data ? formatDuration(totals.seconds) : '—'} size="lg" />
               <Stat label="Distance" value={list.data ? (totals.meters / 1000).toFixed(1) : '—'} unit="km" size="lg" />
               <Stat
                 label="Top speed"
@@ -141,7 +135,7 @@ function Sessions() {
             </StatGrid>
           </Panel>
 
-          <Panel title="Drive time" channel="Minutes per day" meta={`Last ${weeks} weeks`} className="xl:col-span-8">
+          <Panel title="Drive time" channel="Per day" meta={`Last ${weeks} weeks`} className="xl:col-span-8">
             <Heatmap
               values={minutes}
               rows={7}
@@ -152,7 +146,7 @@ function Sessions() {
               rowLabelClassName="leading-[22px]"
               rowLabel={(row) => weekdays[row]}
               cellLabel={(row, column) => dayLabel(monday, row, column)}
-              format={(v) => `${Math.round(v)} min`}
+              format={(v) => formatDuration(v * 60)}
             />
           </Panel>
         </div>
@@ -200,9 +194,15 @@ function Sessions() {
               </TableHeader>
               <TableBody>
                 {filtered.map((s) => (
-                  <TableRow key={s.id}>
+                  <TableRow key={s.id} className="relative">
                     <TableCell>
-                      <div className="font-medium">{sessionTitle(s)}</div>
+                      <Link
+                        to="/$org/$vehicle/sessions/$session"
+                        params={{ org: org.slug, vehicle: vehicle.slug, session: s.id }}
+                        className="font-medium outline-none after:absolute after:inset-0 hover:underline focus-visible:underline"
+                      >
+                        {sessionTitle(s)}
+                      </Link>
                       <div className="font-mono text-xs text-muted-foreground">{sessionTimes(s)}</div>
                     </TableCell>
                     <Num>{formatDuration(sessionSeconds(s))}</Num>
@@ -217,7 +217,7 @@ function Sessions() {
                     </TableCell>
                     <TableCell className="text-muted-foreground">{formatAgo(s.started_at)}</TableCell>
                     {manage && (
-                      <TableCell>
+                      <TableCell className="relative z-10">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${sessionTitle(s)}`}>

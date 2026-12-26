@@ -101,10 +101,12 @@ function SessionForm({ scope, session, onDone }: { scope: Scope; session?: Vehic
 export function SplitDialog({
   scope,
   session: current,
+  at,
   onOpenChange,
 }: {
   scope: Scope
   session: VehicleSession | null
+  at?: string
   onOpenChange: (open: boolean) => void
 }) {
   const open = current !== null
@@ -120,7 +122,7 @@ export function SplitDialog({
                 Cut it in two at a moment between {sessionTimes(session)}. Detection stops moving both halves.
               </DialogDescription>
             </DialogHeader>
-            <SplitForm key={session.id} scope={scope} session={session} onDone={() => onOpenChange(false)} />
+            <SplitForm key={session.id} scope={scope} session={session} at={at} onDone={() => onOpenChange(false)} />
           </>
         )}
       </DialogContent>
@@ -128,10 +130,20 @@ export function SplitDialog({
   )
 }
 
-function SplitForm({ scope, session, onDone }: { scope: Scope; session: VehicleSession; onDone: () => void }) {
+function SplitForm({
+  scope,
+  session,
+  at: initial,
+  onDone,
+}: {
+  scope: Scope
+  session: VehicleSession
+  at?: string
+  onDone: () => void
+}) {
   const split = useSplitSession(scope.orgId, scope.vehicleId)
   const middle = new Date((Date.parse(session.started_at) + Date.parse(session.ended_at)) / 2).toISOString()
-  const [at, setAt] = useState(toLocalInput(middle))
+  const [at, setAt] = useState(toLocalInput(initial ?? middle))
   return (
     <form
       className="space-y-4"
@@ -161,11 +173,13 @@ export function MergeDialog({
   session: current,
   candidates,
   onOpenChange,
+  onMerged,
 }: {
   scope: Scope
   session: VehicleSession | null
   candidates: VehicleSession[]
   onOpenChange: (open: boolean) => void
+  onMerged?: (merged: VehicleSession) => void
 }) {
   const open = current !== null
   const session = useWhileOpen(open, current)
@@ -194,7 +208,17 @@ export function MergeDialog({
                   key={c.id}
                   type="button"
                   disabled={merge.isPending}
-                  onClick={() => merge.mutate({ id: session.id, other: c.id }, { onSuccess: () => close(false) })}
+                  onClick={() =>
+                    merge.mutate(
+                      { id: session.id, other: c.id },
+                      {
+                        onSuccess: (merged) => {
+                          close(false)
+                          onMerged?.(merged)
+                        },
+                      },
+                    )
+                  }
                   className="flex w-full items-center justify-between gap-3 rounded-lg border bg-panel-raised px-3 py-2 text-left text-sm hover:border-hud disabled:opacity-50"
                 >
                   <span className="font-medium">{sessionTitle(c)}</span>

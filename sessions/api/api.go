@@ -60,6 +60,7 @@ func InitializeRoutes(router *gin.Engine) {
 
 	session := router.Group("/sessions/orgs/:org/sessions/:session")
 	session.GET("", GetSession)
+	session.GET("/neighbors", GetNeighbors)
 	session.PATCH("", UpdateSession)
 	session.POST("/split", SplitSession)
 	session.POST("/merge", MergeSessions)

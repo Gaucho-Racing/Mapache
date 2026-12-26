@@ -17,6 +17,7 @@ FROM deps AS build
 ARG VITE_GIT_SHA=unknown
 ARG VITE_BUILD_TIME=unknown
 ARG VITE_VERSION=
+ARG VITE_MAPBOX_ACCESS_TOKEN=
 
 COPY web/ ./
 RUN npm run build
