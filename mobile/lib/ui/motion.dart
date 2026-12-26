@@ -4,9 +4,7 @@ abstract final class Motion {
   static const fast = Duration(milliseconds: 200);
   static const normal = Duration(milliseconds: 280);
 
-  /// Progress updates arrive about once a second, so a bar glides for about
-  /// as long as it waits for the next one.
-  static const progress = Duration(milliseconds: 900);
+  static const progress = Duration(milliseconds: 500);
 
   static const curve = Curves.easeOutCubic;
 
