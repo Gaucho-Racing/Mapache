@@ -243,6 +243,23 @@ services:
       kafka:
         condition: service_healthy
 
+  signals:
+    build:
+      context: .
+      dockerfile: signals/Dockerfile
+    environment:
+      ENV: DEV
+      AUTH_ISSUER: https://mapache-development.racing
+      DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
+      CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache
+      AUTH_SERVICE_URL: http://auth:8080
+      CORE_SERVICE_URL: http://core:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
   # Served through kerbecs at http://localhost:10310/admin/. BASE_PATH makes
   # its links match that mount, so it isn't published on its own port.
   admin:
@@ -291,6 +308,7 @@ services:
       - ingest
       - media
       - sessions
+      - signals
       - admin
       - web
 

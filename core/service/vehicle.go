@@ -142,6 +142,12 @@ func UnarchiveVehicle(actor Actor, orgID, vehicleID string) (*model.Vehicle, err
 	return getVehicle(database.DB, orgID, vehicleID)
 }
 
+// LookupVehicle is for other services, which have already checked the
+// caller's membership.
+func LookupVehicle(orgID, vehicleID string) (*model.Vehicle, error) {
+	return getVehicle(database.DB, orgID, vehicleID)
+}
+
 func getVehicle(db *gorm.DB, orgID, vehicleID string) (*model.Vehicle, error) {
 	var vehicle model.Vehicle
 	err := db.Where("org_id = ? AND id = ?", orgID, vehicleID).Take(&vehicle).Error

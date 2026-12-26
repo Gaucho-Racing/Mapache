@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { DevicesPanel } from '@/components/app/devices-panel'
+import { UniversalSignalsPanel } from '@/components/signals/universal-signals-panel'
 import { FormError } from '@/components/app/form'
 import { ActivityStatus } from '@/components/ingest/activity-status'
 import { PageHeader } from '@/components/app/page-header'
@@ -173,6 +174,7 @@ function VehicleDetails() {
         </div>
 
         <DevicesPanel org={org} vehicle={vehicle} manage={manageDevices} />
+        <UniversalSignalsPanel org={org} vehicle={vehicle} manage={manage} />
       </div>
 
       <VehicleDialog

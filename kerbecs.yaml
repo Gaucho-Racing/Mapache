@@ -57,6 +57,12 @@ upstreams:
     instances:
       - http://sessions:8085
 
+  signals:
+    name: mapache-signals
+    version: 4.0.0
+    instances:
+      - http://signals:8086
+
   admin:
     name: mapache-admin
     version: 4.0.0
@@ -124,6 +130,14 @@ routes:
     match:
       path: /api/sessions/*
     upstream: sessions
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  - name: signals
+    match:
+      path: /api/signals/*
+    upstream: signals
     rewrite:
       strip_prefix: /api
     envelope: default
