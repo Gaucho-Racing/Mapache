@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, Ellipsis, Pencil, Scissors, Combine } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { LineChart } from '@/components/charts/line-chart'
-import { formatTick, timeTicks } from '@/components/charts/scale'
+import { tickFormat, timeTicks } from '@/components/charts/scale'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { RouteMap, type RoutePoint } from '@/components/sessions/route-map'
+import { SessionVideo } from '@/components/sessions/session-video'
 import { MergeDialog, SessionDialog, SplitDialog } from '@/components/sessions/session-dialogs'
 import { Timeline, type TimelineSpan } from '@/components/sessions/timeline'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
@@ -29,6 +30,8 @@ import {
 } from '@/lib/sessions'
 import { seriesQuery, universal, type SeriesResult } from '@/lib/signals'
 import { useUnits } from '@/lib/units'
+import { cn } from '@/lib/utils'
+import { videosBetweenQuery, videoSpan } from '@/lib/media'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/sessions/$session')({
   component: SessionPage,
@@ -109,7 +112,15 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
     [series.data, from, to, bucketMs, start, end],
   )
 
+  const videos = useQuery(
+    videosBetweenQuery(org.id, vehicle.id, new Date(from).toISOString(), new Date(to).toISOString()),
+  )
+  const footage = videos.data ?? []
   const [cursor, setCursor] = useState(() => Math.round((start - from) / bucketMs))
+  const seekTo = useCallback(
+    (ms: number) => setCursor(Math.min(data.x.length - 1, Math.max(0, Math.round((ms - from) / bucketMs)))),
+    [data.x.length, from, bucketMs],
+  )
   const [editing, setEditing] = useState(false)
   const [splitting, setSplitting] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -128,6 +139,7 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
     .map((s) => ({ id: s.id, label: sessionTitle(s), from: Date.parse(s.started_at), to: Date.parse(s.ended_at) }))
 
   const cursorPoint = data.positionAt[cursor] ?? null
+  const formatTick = tickFormat(from, to)
   const at = data.x[cursor]
   const dim: [number, number][] = [
     [from, start],
@@ -225,7 +237,7 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
                 <SpeedLegend max={units.speed(data.maxSpeed).value} unit={speedUnit} />
               ) : undefined
             }
-            className="xl:col-span-9"
+            className={footage.length > 0 ? 'xl:col-span-7' : 'xl:col-span-9'}
             bodyClassName="p-0"
           >
             <div className="h-[460px] overflow-hidden rounded-b-xl">
@@ -248,26 +260,29 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
             </div>
           </Panel>
 
-          <Panel title="At cursor" channel={clockFormat.format(new Date(at))} className="xl:col-span-3">
-            <dl className="divide-y text-sm">
-              <Readout label="Speed" value={fixed(units.speed(data.speed[cursor]).value, 0)} unit={speedUnit} />
-              <Readout
-                label="Altitude"
-                value={fixed(units.altitude(data.altitude[cursor]).value, 0)}
-                unit={altitudeUnit}
-              />
-              <Readout label="Heading" value={fixed(data.heading[cursor], 0)} unit="°" />
-              <Readout
-                label="Position"
-                value={
-                  Number.isFinite(data.latitude[cursor]) && Number.isFinite(data.longitude[cursor])
-                    ? `${data.latitude[cursor].toFixed(5)}, ${data.longitude[cursor].toFixed(5)}`
-                    : '—'
-                }
-              />
-              <Readout label="In session" value={at < start ? 'Before it' : at > end ? 'After it' : 'Yes'} />
-            </dl>
-          </Panel>
+          <div className={cn('space-y-4', footage.length > 0 ? 'xl:col-span-5' : 'xl:col-span-3')}>
+            {footage.length > 0 && <SessionVideo orgId={org.id} videos={footage} at={at} onTime={seekTo} />}
+            <Panel title="At cursor" channel={clockFormat.format(new Date(at))}>
+              <dl className="divide-y text-sm">
+                <Readout label="Speed" value={fixed(units.speed(data.speed[cursor]).value, 0)} unit={speedUnit} />
+                <Readout
+                  label="Altitude"
+                  value={fixed(units.altitude(data.altitude[cursor]).value, 0)}
+                  unit={altitudeUnit}
+                />
+                <Readout label="Heading" value={fixed(data.heading[cursor], 0)} unit="°" />
+                <Readout
+                  label="Position"
+                  value={
+                    Number.isFinite(data.latitude[cursor]) && Number.isFinite(data.longitude[cursor])
+                      ? `${data.latitude[cursor].toFixed(5)}, ${data.longitude[cursor].toFixed(5)}`
+                      : '—'
+                  }
+                />
+                <Readout label="In session" value={at < start ? 'Before it' : at > end ? 'After it' : 'Yes'} />
+              </dl>
+            </Panel>
+          </div>
         </div>
 
         <Panel title="Timeline" meta={sessionTimes(session)}>
@@ -276,6 +291,7 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
             present={data.present}
             session={[start, end]}
             others={others}
+            video={footage.map(videoSpan)}
             cursor={cursor}
             onCursor={setCursor}
           />
@@ -468,7 +484,7 @@ function SpeedLegend({ max, unit }: { max: number; unit: string }) {
 function Empty({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">
-      {children}
+      <p>{children}</p>
     </div>
   )
 }

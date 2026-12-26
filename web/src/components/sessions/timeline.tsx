@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play } from 'lucide-react'
-import { formatTick, linear, timeTicks, useWidth } from '@/components/charts/scale'
+import { linear, tickFormat, timeTicks, useWidth } from '@/components/charts/scale'
 import { FilterMenu } from '@/components/app/filter-menu'
 import { Button } from '@/components/ui/button'
 import { formatDuration } from '@/lib/format'
@@ -13,6 +13,7 @@ type TimelineProps = {
   present: boolean[]
   session: [number, number]
   others: TimelineSpan[]
+  video: [number, number][]
   cursor: number
   onCursor: (index: number) => void
 }
@@ -29,7 +30,7 @@ function signedDuration(ms: number) {
   return seconds < 0 ? `${formatDuration(-seconds)} before start` : `+${formatDuration(seconds)}`
 }
 
-export function Timeline({ x, present, session, others, cursor, onCursor }: TimelineProps) {
+export function Timeline({ x, present, session, others, video, cursor, onCursor }: TimelineProps) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [playing, setPlaying] = useState(false)
   const [rate, setRate] = useState<Rate>('10')
@@ -103,6 +104,7 @@ export function Timeline({ x, present, session, others, cursor, onCursor }: Time
   })
 
   const ticks = timeTicks(x[0], x[last], Math.max(2, Math.floor(width / 120)))
+  const formatTick = tickFormat(x[0], x[last])
 
   return (
     <div className="space-y-3">
@@ -133,6 +135,12 @@ export function Timeline({ x, present, session, others, cursor, onCursor }: Time
             <span className="h-1 w-4 rounded-full bg-muted-foreground/70" />
             Data
           </span>
+          {video.length > 0 && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-4 rounded-full bg-foreground/60" />
+              Video
+            </span>
+          )}
         </div>
       </div>
 
@@ -178,6 +186,16 @@ export function Timeline({ x, present, session, others, cursor, onCursor }: Time
               className="absolute inset-y-2 rounded-sm border border-foreground/40 bg-foreground/15"
               style={{ left: sx(session[0]), width: Math.max(2, sx(session[1]) - sx(session[0])) }}
             />
+            {video.map(([from, to]) => (
+              <div
+                key={from}
+                className="absolute top-0.5 flex h-1.5 items-center rounded-full bg-foreground/60"
+                style={{
+                  left: sx(Math.max(from, x[0])),
+                  width: Math.max(2, sx(Math.min(to, x[last])) - sx(Math.max(from, x[0]))),
+                }}
+              />
+            ))}
             {presence.map(([from, to]) => (
               <div
                 key={from}

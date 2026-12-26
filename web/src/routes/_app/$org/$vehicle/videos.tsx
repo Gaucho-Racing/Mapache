@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
-import { playlistUrl, videosQuery, type Video } from '@/lib/media'
+import { playlistUrl, videosQuery, videoToWall, wallToVideo, type Video } from '@/lib/media'
 import { prefetchingLoader, SegmentPrefetcher, type Download, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -123,26 +123,6 @@ function VideoList({ videos, selectedId }: { videos: Video[]; selectedId?: strin
       </TableBody>
     </Table>
   )
-}
-
-// Maps between the player's timeline and the wall clock using each segment's
-// program date time, so gaps between segments are handled.
-function videoToWall(fragments: Fragment[], t: number): number | null {
-  const frag = fragments.find((f) => t >= f.start && t < f.start + f.duration) ?? fragments.at(-1)
-  if (frag?.programDateTime == null) return null
-  return frag.programDateTime + (Math.min(t, frag.start + frag.duration) - frag.start) * 1000
-}
-
-function wallToVideo(fragments: Fragment[], ms: number): number | null {
-  const stamped = fragments.filter((f) => f.programDateTime != null)
-  if (stamped.length === 0) return null
-  for (const f of stamped) {
-    const start = f.programDateTime!
-    if (ms < start) return f.start
-    if (ms < start + f.duration * 1000) return f.start + (ms - start) / 1000
-  }
-  const last = stamped.at(-1)!
-  return last.start + last.duration
 }
 
 // Video times where footage is missing just before: the program date time
