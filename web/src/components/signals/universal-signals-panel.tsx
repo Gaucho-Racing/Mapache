@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Pencil } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Field, FormError } from '@/components/app/form'
 import { Panel } from '@/components/hud/panel'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Combobox } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useWhileOpen } from '@/hooks/use-while-open'
@@ -169,7 +170,6 @@ function MappingForm({
   onDone: () => void
 }) {
   const save = useSetMapping(org.id, vehicle.id)
-  const listId = useId()
   const [source, setSource] = useState(signal.source)
   const [scale, setScale] = useState(String(signal.scale))
   const [offset, setOffset] = useState(String(signal.offset))
@@ -187,20 +187,16 @@ function MappingForm({
       }}
     >
       <Field label="Source signal" hint="Any signal name; suggestions are signals this car has recorded.">
-        <Input
+        <Combobox
           value={source}
-          onChange={(e) => setSource(e.target.value)}
-          list={listId}
+          onValueChange={setSource}
+          options={recorded.map((s) => s.name)}
           required
           autoFocus
           maxLength={128}
           className="font-mono"
+          optionClassName="font-mono"
         />
-        <datalist id={listId}>
-          {recorded.map((s) => (
-            <option key={s.name} value={s.name} />
-          ))}
-        </datalist>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Scale">
