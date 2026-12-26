@@ -9,6 +9,7 @@ import '../telemetry/outbox.dart';
 class LocalVideo {
   const LocalVideo({
     required this.localId,
+    required this.recordingId,
     required this.scope,
     required this.dir,
     this.remoteId,
@@ -26,6 +27,7 @@ class LocalVideo {
 
   factory LocalVideo.fromRow(Map<String, Object?> r, String Function(String) resolve) => LocalVideo(
     localId: r['local_id']! as String,
+    recordingId: (r['recording_id'] ?? r['local_id'])! as String,
     scope: (deviceId: r['device_id']! as String, vehicleId: r['vehicle_id']! as String),
     dir: resolve(r['dir']! as String),
     remoteId: r['remote_id'] as String?,
@@ -45,6 +47,11 @@ class LocalVideo {
   );
 
   final String localId;
+
+  /// The recording this video belongs to. A recording has more than one
+  /// video when the camera was paused, as it is while the app is in the
+  /// background.
+  final String recordingId;
   final Scope scope;
   final String dir;
   final String? remoteId;
@@ -62,11 +69,15 @@ class LocalVideo {
   final String? problem;
 
   bool get recording => endedAtUs == null;
+
+  /// Which video of its recording this is, counting from 1.
+  int get part => localId == recordingId ? 1 : int.tryParse(localId.split('_').last) ?? 1;
 }
 
 /// Where a video's segments stand, for listing it with its recording.
 class VideoSummary {
   const VideoSummary({
+    required this.parts,
     required this.scope,
     required this.startedAt,
     this.endedAt,
@@ -83,6 +94,7 @@ class VideoSummary {
   });
 
   factory VideoSummary.fromRow(Map<String, Object?> r) => VideoSummary(
+    parts: {r['local_id']! as String},
     scope: (deviceId: r['device_id']! as String, vehicleId: r['vehicle_id']! as String),
     startedAt: DateTime.fromMicrosecondsSinceEpoch(r['started_at_us']! as int),
     endedAt: switch (r['ended_at_us']) {
@@ -101,6 +113,8 @@ class VideoSummary {
     pendingBytes: r['pending_bytes']! as int,
   );
 
+  /// The local ids of the videos summed up here.
+  final Set<String> parts;
   final Scope scope;
   final DateTime startedAt;
   final DateTime? endedAt;
@@ -116,6 +130,26 @@ class VideoSummary {
   final int rejected;
   final int bytes;
   final int pendingBytes;
+
+  VideoSummary merge(VideoSummary o) => VideoSummary(
+    parts: {...parts, ...o.parts},
+    scope: scope,
+    startedAt: startedAt.isBefore(o.startedAt) ? startedAt : o.startedAt,
+    endedAt: switch ((endedAt, o.endedAt)) {
+      (final a?, final b?) => a.isAfter(b) ? a : b,
+      _ => null,
+    },
+    recording: recording || o.recording,
+    finished: finished && o.finished,
+    problem: problem ?? o.problem,
+    segments: segments + o.segments,
+    uploaded: uploaded + o.uploaded,
+    pending: pending + o.pending,
+    retrying: retrying + o.retrying,
+    rejected: rejected + o.rejected,
+    bytes: bytes + o.bytes,
+    pendingBytes: pendingBytes + o.pendingBytes,
+  );
 }
 
 enum SegmentStatus { uploaded, waiting, retrying, rejected }
@@ -187,7 +221,7 @@ class VideoStore {
     await root.create(recursive: true);
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'video.db'),
-      version: 2,
+      version: 3,
       onCreate: _create,
       onUpgrade: _upgrade,
     );
@@ -210,6 +244,10 @@ class VideoStore {
         "UPDATE segment SET rejected = 0, attempts = 0, last_error = NULL WHERE last_error = 'The file is missing from the phone.'",
       );
     }
+    if (from < 3) {
+      await db.execute('ALTER TABLE video ADD COLUMN recording_id TEXT');
+      await db.execute('UPDATE video SET recording_id = local_id');
+    }
   }
 
   String _relative(String path) {
@@ -226,6 +264,7 @@ class VideoStore {
     await db.execute('''
       CREATE TABLE video (
         local_id TEXT PRIMARY KEY,
+        recording_id TEXT,
         device_id TEXT NOT NULL,
         vehicle_id TEXT NOT NULL,
         dir TEXT NOT NULL,
@@ -262,6 +301,7 @@ class VideoStore {
 
   Future<void> addVideo({
     required String localId,
+    required String recordingId,
     required Scope scope,
     required String dir,
     required String codec,
@@ -270,6 +310,7 @@ class VideoStore {
     required int startedAtUs,
   }) => _db.insert('video', {
     'local_id': localId,
+    'recording_id': recordingId,
     'device_id': scope.deviceId,
     'vehicle_id': scope.vehicleId,
     'dir': _relative(dir),
@@ -293,6 +334,11 @@ class VideoStore {
   }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
   Future<void> end(String localId, int endedAtUs) => _update(localId, {'ended_at_us': endedAtUs});
+
+  /// The end of the video's last saved segment, if it has one.
+  Future<int?> lastSegmentEnd(String localId) async => Sqflite.firstIntValue(
+    await _db.rawQuery('SELECT MAX(started_at_us + duration_us) FROM segment WHERE local_id = ?', [localId]),
+  );
 
   Future<void> setRemote(String localId, String remoteId) => _update(localId, {'remote_id': remoteId});
 
@@ -347,9 +393,10 @@ class VideoStore {
       ) ??
       0;
 
+  /// Video per recording, every part of it summed up.
   Future<Map<String, VideoSummary>> summaries() async {
     final rows = await _db.rawQuery('''
-      SELECT v.local_id, v.device_id, v.vehicle_id, v.started_at_us, v.ended_at_us, v.finished, v.problem,
+      SELECT v.local_id, COALESCE(v.recording_id, v.local_id) AS recording_id, v.device_id, v.vehicle_id, v.started_at_us, v.ended_at_us, v.finished, v.problem,
         COUNT(s.seq) AS segments,
         COALESCE(SUM(s.uploaded_at_us IS NOT NULL), 0) AS uploaded,
         COALESCE(SUM(s.uploaded_at_us IS NULL AND s.rejected = 0), 0) AS pending,
@@ -361,7 +408,12 @@ class VideoStore {
       FROM video v LEFT JOIN segment s ON s.local_id = v.local_id
       GROUP BY v.local_id
     ''');
-    return {for (final r in rows) r['local_id']! as String: VideoSummary.fromRow(r)};
+    final byRecording = <String, VideoSummary>{};
+    for (final r in rows) {
+      final summary = VideoSummary.fromRow(r);
+      byRecording.update(r['recording_id']! as String, (s) => s.merge(summary), ifAbsent: () => summary);
+    }
+    return byRecording;
   }
 
   /// Forgets videos that finished uploading more than [keepUploaded] ago.

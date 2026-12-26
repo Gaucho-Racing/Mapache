@@ -90,7 +90,14 @@ class Recorder extends Notifier<RecorderState> {
   List<IngestReport> _reports = const [];
   StreamSubscription<CameraEvent>? _cameraEvents;
   Future<void> _videoOps = Future.value();
+  String? _videoRecordingId;
+
+  /// The video being written now; a recording starts a new one each time
+  /// the camera comes back from a pause.
   String? _videoId;
+  String? _videoDir;
+  int _videoPart = 1;
+  bool _videoStarted = false;
   int _videoSegments = 0;
   String? _videoError;
   LiveState? _live;
@@ -304,15 +311,19 @@ class Recorder extends Notifier<RecorderState> {
   /// Starts the camera writing segments into a new video's directory. Events
   /// are saved one at a time, in order, so the video row exists before its
   /// init and segments arrive.
-  Future<void> _startVideo(Scope scope, VideoSettings settings, String videoId) async {
+  Future<void> _startVideo(Scope scope, VideoSettings settings, String recordingId) async {
     final camera = ref.read(cameraProvider);
     final store = ref.read(videoStoreProvider);
-    final dir = p.join(store.root.path, videoId);
+    _videoRecordingId = recordingId;
+    _videoId = recordingId;
+    _videoDir = p.join(store.root.path, recordingId);
+    _videoPart = 1;
+    _videoStarted = false;
     _videoOps = Future.value();
     _videoSegments = 0;
     _videoError = null;
     _cameraEvents = camera.events.listen((event) {
-      _videoOps = _videoOps.then((_) => _onCameraEvent(store, scope, videoId, dir, event)).catchError((Object e) {
+      _videoOps = _videoOps.then((_) => _onCameraEvent(store, scope, event)).catchError((Object e) {
         _videoError = 'Could not save video: $e';
         _publish();
       });
@@ -326,23 +337,27 @@ class Recorder extends Notifier<RecorderState> {
         audio: settings.audio,
         stabilize: settings.stabilize,
       );
-      await camera.start(dir);
+      await camera.start(_videoDir!);
     } on PlatformException catch (e) {
       await _cameraEvents?.cancel();
       _cameraEvents = null;
+      _videoId = null;
       throw CannotRecord('Could not start video: ${e.message ?? e.code}');
     }
-    _videoId = videoId;
-    state = RecorderState(starting: true, vehicleId: state.vehicleId, recordingId: videoId, video: true);
+    state = RecorderState(starting: true, vehicleId: state.vehicleId, recordingId: recordingId, video: true);
   }
 
-  Future<void> _onCameraEvent(VideoStore store, Scope scope, String videoId, String dir, CameraEvent event) async {
+  Future<void> _onCameraEvent(VideoStore store, Scope scope, CameraEvent event) async {
+    final videoId = _videoId;
+    if (videoId == null) return;
     switch (event) {
       case CameraStarted():
+        _videoStarted = true;
         await store.addVideo(
           localId: videoId,
+          recordingId: _videoRecordingId!,
           scope: scope,
-          dir: dir,
+          dir: _videoDir!,
           codec: event.codec,
           width: event.width,
           height: event.height,
@@ -375,10 +390,38 @@ class Recorder extends Notifier<RecorderState> {
         _live = event.state;
         _liveError = null;
         _publish();
+      case CameraPaused():
+        await _nextVideo(store, videoId, event.endedAtUs);
       case CameraFailed():
         _videoError = event.message;
         _publish();
     }
+  }
+
+  /// Seals the paused video and points the camera at the next one. A pause
+  /// before any frame was written keeps the same, still empty, video.
+  Future<void> _nextVideo(VideoStore store, String videoId, int? endedAtUs) async {
+    if (_videoStarted) {
+      await _endVideo(store, videoId, endedAtUs);
+      _videoPart++;
+      _videoId = '${_videoRecordingId}_$_videoPart';
+      _videoDir = p.join(store.root.path, _videoId);
+      _videoStarted = false;
+    }
+    if (_cameraEvents == null) return;
+    try {
+      await ref.read(cameraProvider).resume(_videoDir!);
+    } on PlatformException catch (e) {
+      _videoError = 'Video could not resume: ${e.message ?? e.code}';
+      _publish();
+    }
+  }
+
+  Future<void> _endVideo(VideoStore store, String videoId, int? endedAtUs) async {
+    await store.end(videoId, endedAtUs ?? await store.lastSegmentEnd(videoId) ?? DateTime.now().microsecondsSinceEpoch);
+    ref.read(videoUploadsProvider.notifier)
+      ..changed()
+      ..kick();
   }
 
   /// Streaming to the web is best effort: the recording never depends on it.
@@ -440,9 +483,12 @@ class Recorder extends Notifier<RecorderState> {
     await _videoOps;
     final videoId = _videoId;
     _videoId = null;
-    if (videoId != null) {
-      await ref.read(videoStoreProvider).end(videoId, endedAtUs ?? DateTime.now().microsecondsSinceEpoch);
+    _videoDir = null;
+    _videoRecordingId = null;
+    if (videoId != null && _videoStarted) {
+      await _endVideo(ref.read(videoStoreProvider), videoId, endedAtUs);
     }
+    _videoStarted = false;
     ref.read(videoUploadsProvider.notifier).kick();
   }
 
@@ -468,6 +514,12 @@ class Recorder extends Notifier<RecorderState> {
         accuracy: LocationAccuracy.best,
         distanceFilter: 0,
         intervalDuration: const Duration(seconds: 1),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'Recording',
+          notificationText: 'Mapache is recording GPS and uploading telemetry.',
+          notificationChannelName: 'Recording',
+          setOngoing: true,
+        ),
       );
     }
     if (Platform.isIOS) {
@@ -476,6 +528,8 @@ class Recorder extends Notifier<RecorderState> {
         activityType: ActivityType.automotiveNavigation,
         distanceFilter: 0,
         pauseLocationUpdatesAutomatically: false,
+        allowBackgroundLocationUpdates: true,
+        showBackgroundLocationIndicator: true,
       );
     }
     return const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 0);

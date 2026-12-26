@@ -74,6 +74,14 @@ final class VideoCapturePlugin: NSObject, FlutterStreamHandler {
       result(nil)
     case "stopLive":
       camera.stopLive { DispatchQueue.main.async { result(nil) } }
+    case "resume":
+      guard let dir = args["dir"] as? String else {
+        result(FlutterError(code: "bad_args", message: "dir is required", details: nil))
+        return
+      }
+      camera.resume(directory: URL(fileURLWithPath: dir)) { error in
+        DispatchQueue.main.async { result(error.map { FlutterError(code: "resume", message: $0, details: nil) }) }
+      }
     case "stop":
       camera.stop { endedAtUS in
         DispatchQueue.main.async { result(endedAtUS.map { NSNumber(value: $0) }) }
@@ -109,6 +117,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
 
   // Touched only on sampleQueue.
   private var armed = false
+  private var stopping = false
   private var fps = 30
   private var writer: AVAssetWriter?
   private var writerInput: AVAssetWriterInput?
@@ -137,6 +146,13 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
   private static func device(_ lens: String) -> AVCaptureDevice? {
     guard let type = lenses.first(where: { $0.id == lens })?.type else { return nil }
     return AVCaptureDevice.default(type, for: .video, position: .back)
+  }
+
+  override init() {
+    super.init()
+    let center = NotificationCenter.default
+    center.addObserver(self, selector: #selector(interrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
+    center.addObserver(self, selector: #selector(interrupted), name: UIApplication.didEnterBackgroundNotification, object: nil)
   }
 
   private var codec: AVVideoCodecType {
@@ -309,23 +325,79 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         return done(error.localizedDescription)
       }
       if let connection = output.connection(with: .video) { Self.rotate(connection, to: orientation) }
-      let clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
-      let wallUS = Int64(Date().timeIntervalSince1970 * 1_000_000)
-      let clockUS = Int64(CMTimeGetSeconds(CMClockGetTime(clock)) * 1_000_000)
-      locked {
-        self.directory = directory
-        nextSeq = 0
-        wallOffsetUS = wallUS - clockUS
-      }
+      writeInto(directory)
       recording = true
       sampleQueue.async {
-        self.writer = nil
-        self.writerInput = nil
-        self.writerAudio = nil
-        self.sessionStart = .invalid
-        self.lastEnd = .invalid
-        self.armed = true
+        self.stopping = false
+        self.arm()
         done(nil)
+      }
+    }
+  }
+
+  /// Carries on recording into a new video in `directory` after a pause.
+  /// The writer starts with the first frame, once the camera is back.
+  func resume(directory: URL, done: @escaping (String?) -> Void) {
+    sessionQueue.async { [self] in
+      guard recording else { return done("Not recording.") }
+      do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      } catch {
+        return done(error.localizedDescription)
+      }
+      writeInto(directory)
+      sampleQueue.async {
+        if !self.stopping { self.arm() }
+        done(nil)
+      }
+    }
+  }
+
+  private func writeInto(_ directory: URL) {
+    let clock = session.synchronizationClock ?? CMClockGetHostTimeClock()
+    let wallUS = Int64(Date().timeIntervalSince1970 * 1_000_000)
+    let clockUS = Int64(CMTimeGetSeconds(CMClockGetTime(clock)) * 1_000_000)
+    locked {
+      self.directory = directory
+      nextSeq = 0
+      wallOffsetUS = wallUS - clockUS
+    }
+  }
+
+  private func arm() {
+    writer = nil
+    writerInput = nil
+    writerAudio = nil
+    sessionStart = .invalid
+    lastEnd = .invalid
+    armed = true
+  }
+
+  /// iOS stops the camera while the app is in the background, or while
+  /// another app or a call holds it. Frames resuming after that would leave
+  /// a hole inside one segment, so the video ends here with its last
+  /// segment sealed, and the app carries on in a new one with `resume`.
+  @objc private func interrupted(_ notification: Notification) {
+    sampleQueue.async { [self] in
+      guard armed else { return }
+      armed = false
+      let paused: (Int64?) -> Void = { endedAtUS in
+        var event: [String: Any] = ["type": "paused"]
+        if let endedAtUS { event["ended_at_us"] = NSNumber(value: endedAtUS) }
+        self.onEvent?(event)
+      }
+      guard let writer, writer.status == .writing, let writerInput else {
+        self.writer = nil
+        return paused(nil)
+      }
+      let end = lastEnd
+      writerInput.markAsFinished()
+      writerAudio?.markAsFinished()
+      self.writer = nil
+      self.writerInput = nil
+      self.writerAudio = nil
+      writer.finishWriting {
+        paused(writer.status == .completed && end.isValid ? self.wallUS(end) : nil)
       }
     }
   }
@@ -364,6 +436,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
   func stop(done: @escaping (Int64?) -> Void) {
     sampleQueue.async { [self] in
       armed = false
+      stopping = true
       if let stream = live {
         live = nil
         Task { await stream.stop() }

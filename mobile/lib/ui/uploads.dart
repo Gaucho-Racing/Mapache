@@ -186,7 +186,7 @@ class LinkRow extends StatelessWidget {
 
 /// Where a video's upload stands, from its own state and what is running.
 UploadPhase videoPhase({
-  required String id,
+  required Set<String> ids,
   required bool problem,
   required int pending,
   required int rejected,
@@ -202,7 +202,7 @@ UploadPhase videoPhase({
   }
   if (uploads.refused) return UploadPhase.blocked;
   if (!online) return UploadPhase.offline;
-  if (recording || meters.videoFiles.values.any((f) => f.videoId == id)) return UploadPhase.uploading;
+  if (recording || meters.videoFiles.values.any((f) => ids.contains(f.videoId))) return UploadPhase.uploading;
   return UploadPhase.queued;
 }
 

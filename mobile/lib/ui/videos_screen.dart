@@ -209,7 +209,7 @@ class _VideoCardState extends State<_VideoCard> {
         files.fold<int>(0, (n, f) => n + f.sent);
     final left = total - done - refused.fold<int>(0, (n, s) => n + s.sizeBytes);
     final phase = videoPhase(
-      id: video.localId,
+      ids: {video.localId},
       problem: video.problem != null,
       pending: waiting.length + files.length,
       rejected: refused.length,
@@ -227,7 +227,12 @@ class _VideoCardState extends State<_VideoCard> {
 
     return StatusCard(
       title: widget.vehicle?.name ?? 'Video',
-      subtitle: '${clock(started)} · ${elapsed(length)} · ${video.width}×${video.height} ${video.codec}',
+      subtitle: [
+        if (video.part > 1) 'Part ${video.part}',
+        clock(started),
+        elapsed(length),
+        '${video.width}×${video.height} ${video.codec}',
+      ].join(' · '),
       status: video.recording ? const Tag('Recording', variant: BadgeVariant.live, icon: Icons.circle) : phase.status,
       children: [
         RevealColumn(
