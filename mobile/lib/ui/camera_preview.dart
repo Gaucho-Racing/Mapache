@@ -12,7 +12,9 @@ import 'theme.dart';
 /// [settings] and lets go of it when it leaves the screen. Give it a
 /// GlobalKey that outlives layout changes, so rotating the phone moves the
 /// native view rather than tearing it down and attaching a second one to the
-/// running camera.
+/// running camera. It also stays alive while scrolled out of view: tearing
+/// it down stops the camera, and attaching a new preview layer waits on the
+/// capture session on the main thread, which froze scrolling.
 class CameraPreview extends ConsumerStatefulWidget {
   const CameraPreview({super.key, required this.settings});
 
@@ -22,11 +24,14 @@ class CameraPreview extends ConsumerStatefulWidget {
   ConsumerState<CameraPreview> createState() => _CameraPreviewState();
 }
 
-class _CameraPreviewState extends ConsumerState<CameraPreview> {
+class _CameraPreviewState extends ConsumerState<CameraPreview> with AutomaticKeepAliveClientMixin {
   late final VideoCamera _camera;
   VideoSettings? _configured;
   bool _locked = false;
   String? _error;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -61,6 +66,7 @@ class _CameraPreviewState extends ConsumerState<CameraPreview> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final recorder = ref.watch(recorderProvider);
     _locked = recorder.recording || recorder.starting;
     if (!_locked) {
