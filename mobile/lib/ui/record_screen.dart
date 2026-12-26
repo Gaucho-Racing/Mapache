@@ -742,5 +742,6 @@ String liveLabel(LiveState state) => switch (state) {
   LiveState.connecting => 'Connecting',
   LiveState.live => 'On air',
   LiveState.reconnecting => 'Reconnecting',
-  LiveState.failed => 'Stopped',
+  LiveState.failed => 'Retrying',
+  LiveState.waiting => 'Offline',
 };

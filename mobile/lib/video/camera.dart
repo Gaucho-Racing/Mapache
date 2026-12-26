@@ -122,7 +122,9 @@ class SegmentWritten extends CameraEvent {
   final int durationUs;
 }
 
-enum LiveState { connecting, live, reconnecting, failed }
+/// [waiting] is never sent by the camera: the recorder uses it while the
+/// phone is offline and the stream will start once it is back.
+enum LiveState { connecting, live, reconnecting, failed, waiting }
 
 class LiveChanged extends CameraEvent {
   const LiveChanged(this.state, {this.message});
