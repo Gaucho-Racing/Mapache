@@ -81,11 +81,19 @@ class CannotRecord implements Exception {
 /// produces named signals, so adding a sensor means adding a source.
 class Recorder extends Notifier<RecorderState> {
   static const _maxReports = 50;
+  static const _healthEvery = Duration(seconds: 10);
+  static const _weatherEvery = Duration(minutes: 10);
+  static const _weatherRetry = Duration(minutes: 1);
 
   UploadQueue? _queue;
   MqttUploader? _uploader;
   String? _recordingId;
   StreamSubscription<Position>? _gps;
+  Timer? _health;
+
+  /// When to next ask for the weather, or null to ask at the next GPS fix.
+  DateTime? _weatherDue;
+  bool _weatherInFlight = false;
   Map<String, Signal> _latest = const {};
   List<IngestReport> _reports = const [];
   StreamSubscription<CameraEvent>? _cameraEvents;
@@ -167,17 +175,18 @@ class Recorder extends Notifier<RecorderState> {
       _uploader = uploader;
       _latest = const {};
       _reports = const [];
+      _weatherDue = null;
       _gps = Geolocator.getPositionStream(locationSettings: _locationSettings()).listen(
         (position) {
-          final signals = GpsSignals.fromPosition(position);
-          unawaited(queue.add(signals));
-          _latest = {..._latest, for (final s in signals) s.name: s};
-          _publish();
+          _record(queue, GpsSignals.fromPosition(position));
+          _maybeFetchWeather(queue, position);
         },
         onError: (Object e) {
           state = _snapshot(error: 'Location stopped: $e');
         },
       );
+      _health = Timer.periodic(_healthEvery, (_) => unawaited(_sampleHealth(queue)));
+      unawaited(_sampleHealth(queue));
       await WakelockPlus.enable();
       uploader.start();
       state = _snapshot(recording: true);
@@ -222,6 +231,8 @@ class Recorder extends Notifier<RecorderState> {
     if (!state.recording) return;
     await _gps?.cancel();
     _gps = null;
+    _health?.cancel();
+    _health = null;
     await _stopVideo();
     await _uploader?.stop();
     await _queue?.close();
@@ -237,10 +248,41 @@ class Recorder extends Notifier<RecorderState> {
   Future<void> _teardown() async {
     await _gps?.cancel();
     _gps = null;
+    _health?.cancel();
+    _health = null;
     await _stopVideo();
     _uploader = null;
     _queue = null;
     await WakelockPlus.disable();
+  }
+
+  /// Queues readings for upload, unless the recording they belong to ended.
+  void _record(UploadQueue queue, List<Signal> signals) {
+    if (signals.isEmpty || !identical(_queue, queue)) return;
+    unawaited(queue.add(signals));
+    _latest = {..._latest, for (final s in signals) s.name: s};
+    _publish();
+  }
+
+  Future<void> _sampleHealth(UploadQueue queue) async {
+    _record(queue, await ref.read(phoneHealthProvider).sample());
+  }
+
+  /// Weather is best effort: a failed lookup only waits a minute to retry.
+  void _maybeFetchWeather(UploadQueue queue, Position position) {
+    final due = _weatherDue;
+    if (_weatherInFlight || (due != null && DateTime.now().isBefore(due))) return;
+    _weatherInFlight = true;
+    unawaited(() async {
+      try {
+        _record(queue, await ref.read(weatherProvider).current(position.latitude, position.longitude));
+        _weatherDue = DateTime.now().add(_weatherEvery);
+      } on Exception {
+        _weatherDue = DateTime.now().add(_weatherRetry);
+      } finally {
+        _weatherInFlight = false;
+      }
+    }());
   }
 
   void _publish() {

@@ -13,7 +13,9 @@ import 'data/reachability.dart';
 import 'data/secure_store.dart';
 import 'data/session.dart';
 import 'telemetry/outbox.dart';
+import 'telemetry/phone_health.dart';
 import 'telemetry/throughput.dart';
+import 'telemetry/weather.dart';
 import 'video/camera.dart';
 import 'video/media_client.dart';
 import 'video/video_store.dart';
@@ -43,6 +45,10 @@ final videoStoreProvider = Provider<VideoStore>((ref) => throw UnimplementedErro
 final uploadMetersProvider = Provider<UploadMeters>((ref) => UploadMeters());
 
 final cameraProvider = Provider<VideoCamera>((ref) => VideoCamera());
+
+final phoneHealthProvider = Provider<PhoneHealth>((ref) => PhoneHealth());
+
+final weatherProvider = Provider<WeatherSource>((ref) => WeatherSource());
 
 final mediaClientProvider = Provider<MediaClient>((ref) => MediaClient(ref.watch(gatewayProvider)));
 
