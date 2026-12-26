@@ -1,4 +1,6 @@
+import { Locate, LocateFixed } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { type Playback } from '@/lib/playback'
@@ -111,6 +113,14 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
   const locateRef = useRef(locate)
   const dark = useIsDark()
   const darkRef = useRef(dark)
+  const [controls, setControls] = useState<HTMLElement | null>(null)
+  const [follow, setFollow] = useState(false)
+  const followRef = useRef(follow)
+  const recenterRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    followRef.current = follow
+  }, [follow])
 
   useEffect(() => {
     pointsRef.current = points
@@ -137,6 +147,10 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
     })
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right')
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right')
+    const followControl = document.createElement('div')
+    followControl.className = 'mapboxgl-ctrl mapboxgl-ctrl-group'
+    map.addControl({ onAdd: () => followControl, onRemove: () => followControl.remove() }, 'top-right')
+    map.on('dragstart', () => setFollow(false))
     mapRef.current = map
 
     map.on('style.load', () => {
@@ -188,6 +202,7 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
           'circle-emissive-strength': 1,
         },
       })
+      setControls(followControl)
       setReady(true)
     })
 
@@ -247,9 +262,15 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
     const marker = new mapboxgl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' })
     let placed = false
     let hover: number | null | undefined
-    let following = false
-    const settle = () => (following = false)
+    let easing = false
+    const settle = () => (easing = false)
     map.on('moveend', settle)
+    recenterRef.current = () => {
+      const position = locateRef.current(playback.time)
+      if (!position) return
+      easing = true
+      map.easeTo({ center: [position.lng, position.lat], zoom: Math.max(map.getZoom(), 15), duration: 700 })
+    }
 
     const update = () => {
       const position = locateRef.current(playback.time)
@@ -261,8 +282,10 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
         }
         arrow.classList.toggle('hidden', position.bearing === null)
         marker.setRotation(position.bearing ?? 0)
-        if (playback.playing && !following && !map.getBounds()?.contains([position.lng, position.lat])) {
-          following = true
+        if (followRef.current) {
+          if (!easing) map.setCenter([position.lng, position.lat])
+        } else if (playback.playing && !easing && !map.getBounds()?.contains([position.lng, position.lat])) {
+          easing = true
           map.easeTo({ center: [position.lng, position.lat], duration: 600 })
         }
       }
@@ -277,6 +300,7 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
     return () => {
       unsubscribe()
       map.off('moveend', settle)
+      recenterRef.current = null
       marker.remove()
     }
   }, [ready, playback])
@@ -288,5 +312,27 @@ export function RouteMap({ points, maxSpeed, playback, locate }: RouteMapProps) 
       </div>
     )
   }
-  return <div ref={containerRef} className="h-full w-full" />
+  return (
+    <>
+      <div ref={containerRef} className="h-full w-full" />
+      {controls &&
+        createPortal(
+          <button
+            type="button"
+            aria-label={follow ? 'Stop following the playhead' : 'Follow the playhead'}
+            aria-pressed={follow}
+            title={follow ? 'Stop following' : 'Follow'}
+            className="flex! items-center justify-center"
+            onClick={() => {
+              if (follow) return setFollow(false)
+              setFollow(true)
+              recenterRef.current?.()
+            }}
+          >
+            {follow ? <LocateFixed className="size-4.5 text-hud" /> : <Locate className="size-4.5 text-black/75" />}
+          </button>,
+          controls,
+        )}
+    </>
+  )
 }
