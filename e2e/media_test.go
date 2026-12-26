@@ -179,6 +179,26 @@ func TestVideoUploadAndPlayback(t *testing.T) {
 	if len(list) != 1 || list[0].ID != v.ID || list[0].Recording || list[0].SegmentsUploaded != 4 || list[0].DurationUS != 40_000_000 {
 		t.Errorf("videos = %+v", list)
 	}
+	at := func(seconds int64) string {
+		return time.UnixMicro(videoStartUS + seconds*1_000_000).UTC().Format(time.RFC3339)
+	}
+	vehicleVideos := "/api/media/orgs/" + o.ID + "/vehicles/" + veh.ID + "/videos"
+	for _, c := range []struct {
+		query string
+		want  int
+	}{
+		{"?from=" + at(40) + "&to=" + at(60), 1},
+		{"?from=" + at(-60) + "&to=" + at(1), 1},
+		{"?from=" + at(60), 0},
+		{"?to=" + at(-1), 0},
+	} {
+		call(t, http.MethodGet, vehicleVideos+c.query, nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
+		if len(list) != c.want {
+			t.Errorf("videos%s = %d, want %d", c.query, len(list), c.want)
+		}
+	}
+	call(t, http.MethodGet, vehicleVideos+"?from=yesterday", nil, owner.Token).expect(t, http.StatusBadRequest)
+
 	var one video
 	call(t, http.MethodGet, videosPath(o)+"/"+v.ID, nil, owner.Token).expect(t, http.StatusOK).decode(t, &one)
 	if one.InitUploadedAt == nil || one.SegmentsUploaded != 4 {

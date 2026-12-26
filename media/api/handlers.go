@@ -133,17 +133,22 @@ func ListVideos(c *gin.Context) {
 	if _, ok := requireMember(c); !ok {
 		return
 	}
-	var before *time.Time
-	if v := c.Query("before"); v != "" {
-		t, err := time.Parse(time.RFC3339Nano, v)
-		if err != nil {
-			fail(c, http.StatusBadRequest, "before must be an RFC 3339 time")
-			return
+	var f service.VideoFilter
+	for _, p := range []struct {
+		name string
+		into **time.Time
+	}{{"before", &f.Before}, {"from", &f.From}, {"to", &f.To}} {
+		if v := c.Query(p.name); v != "" {
+			t, err := time.Parse(time.RFC3339Nano, v)
+			if err != nil {
+				fail(c, http.StatusBadRequest, p.name+" must be an RFC 3339 time")
+				return
+			}
+			*p.into = &t
 		}
-		before = &t
 	}
-	limit, _ := strconv.Atoi(c.Query("limit"))
-	videos, err := service.ListVideos(c.Param("org"), c.Param("vehicle"), before, limit)
+	f.Limit, _ = strconv.Atoi(c.Query("limit"))
+	videos, err := service.ListVideos(c.Param("org"), c.Param("vehicle"), f)
 	respond(c, http.StatusOK, videos, err)
 }
 

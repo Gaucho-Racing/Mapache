@@ -258,9 +258,18 @@ const summarySelect = `
 	FROM media.videos v
 	LEFT JOIN media.video_segments s ON s.video_id = v.id`
 
-// ListVideos pages a vehicle's videos newest first. before is the started_at
-// of the last video on the previous page.
-func ListVideos(orgID, vehicleID string, before *time.Time, limit int) ([]VideoSummary, error) {
+type VideoFilter struct {
+	// Before is the started_at of the last video on the previous page.
+	Before *time.Time
+	// From and To keep videos overlapping that span; one still recording
+	// overlaps everything after its start.
+	From, To *time.Time
+	Limit    int
+}
+
+// ListVideos pages a vehicle's videos newest first.
+func ListVideos(orgID, vehicleID string, f VideoFilter) ([]VideoSummary, error) {
+	before, limit := f.Before, f.Limit
 	if limit < 1 || limit > config.MaxVideosPerPage {
 		limit = config.MaxVideosPerPage
 	}
@@ -269,6 +278,14 @@ func ListVideos(orgID, vehicleID string, before *time.Time, limit int) ([]VideoS
 	if before != nil {
 		query += ` AND v.started_at < ?`
 		args = append(args, *before)
+	}
+	if f.From != nil {
+		query += ` AND (v.ended_at IS NULL OR v.ended_at > ?)`
+		args = append(args, *f.From)
+	}
+	if f.To != nil {
+		query += ` AND v.started_at < ?`
+		args = append(args, *f.To)
 	}
 	query += ` GROUP BY v.id ORDER BY v.started_at DESC LIMIT ?`
 	args = append(args, limit)

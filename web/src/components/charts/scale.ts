@@ -34,10 +34,14 @@ export function timeTicks(min: number, max: number, count = 4) {
   return ticks
 }
 
-const tickFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const minuteFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const secondFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 
-export function formatTick(ms: number) {
-  return tickFormat.format(new Date(ms))
+// tickFormat labels wall-clock ticks, with seconds when the span is short
+// enough for ticks to fall within the same minute.
+export function tickFormat(min: number, max: number) {
+  const format = max - min <= 10 * 60_000 ? secondFormat : minuteFormat
+  return (ms: number) => format.format(new Date(ms))
 }
 
 export function formatClock(seconds: number) {
