@@ -67,6 +67,7 @@ function Combobox({ value, onValueChange, options, optionClassName, className, d
             aria-autocomplete="list"
             aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
             autoComplete="off"
+            spellCheck={false}
             value={value}
             disabled={disabled}
             onChange={(event) => {
