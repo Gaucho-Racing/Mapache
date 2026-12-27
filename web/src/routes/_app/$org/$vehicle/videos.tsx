@@ -13,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { FilterMenu } from '@/components/app/filter-menu'
 import { PageHeader } from '@/components/app/page-header'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
@@ -25,7 +26,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
 import { playlistUrl, videosQuery, videoToWall, wallToVideo, type Video } from '@/lib/media'
-import { noQuality, QualityControl, type QualityState } from '@/lib/quality'
+import { followLevelFragments, noQuality, QualityControl, type Picture, type QualityState } from '@/lib/quality'
 import { prefetchingLoader, SegmentPrefetcher, type Download, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -183,6 +184,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
   const [fullscreen, setFullscreen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [quality, setQuality] = useState<QualityState>(noQuality)
+  const [decoded, setDecoded] = useState<Picture | null>(null)
   const qualityControl = useRef<QualityControl | null>(null)
   const supported = Hls.isSupported()
 
@@ -195,7 +197,6 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
       startPosition: 0,
       // Played footage is let go sooner so 4K's forward buffer fits the browser's quota.
       backBufferLength: 60,
-      capLevelToPlayerSize: true,
       fLoader: prefetchingLoader(segments),
       xhrSetup: async (xhr, url) => {
         // Segments are presigned storage URLs that must not carry our token.
@@ -205,9 +206,9 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`)
       },
     })
-    hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
-      setFragments([...data.details.fragments])
-      segments.setFragments(data.details.fragments)
+    const unfollow = followLevelFragments(hls, (loaded) => {
+      setFragments([...loaded])
+      segments.setFragments(loaded)
     })
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) setError(`Playback stopped: ${data.details}`)
@@ -217,6 +218,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
     hls.loadSource(playlistUrl(orgId, video.id))
     hls.attachMedia(element)
     return () => {
+      unfollow()
       control.destroy()
       qualityControl.current = null
       hls.destroy()
@@ -300,6 +302,10 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
             }}
             onSeeking={(e) => prefetcher.current?.seeked(e.currentTarget.currentTime)}
             onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+            onResize={(e) => {
+              const { videoWidth: width, videoHeight: height } = e.currentTarget
+              setDecoded(width > 0 ? { width, height, frameRate: null } : null)
+            }}
             className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
           />
           <div className="px-3 pb-2 text-white">
@@ -349,6 +355,12 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
         )}
         {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
       </Panel>
+      <QualityPanel
+        video={video}
+        quality={quality}
+        playing={quality.picture ?? decoded}
+        onSelect={(level) => qualityControl.current?.select(level)}
+      />
       <Panel title="Position">
         <StatGrid className="grid-cols-2 md:grid-cols-5">
           <Stat label="Video time" value={formatClock(time)} />
@@ -396,6 +408,67 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
   )
 }
 
+const formatPicture = (p: Picture) => `${p.width}×${p.height}`
+const formatFrameRate = (p: Picture) => (p.frameRate ? `${Math.round(p.frameRate * 100) / 100} fps` : undefined)
+
+function QualityPanel({
+  video,
+  quality,
+  playing,
+  onSelect,
+}: {
+  video: Video
+  quality: QualityState
+  playing: Picture | null
+  onSelect: (level: number) => void
+}) {
+  const source = quality.source ?? { width: video.width, height: video.height, frameRate: null }
+  const playingLabel = quality.options.find((o) => o.level === quality.playing)?.label
+  const choices = [
+    { value: 'auto', label: 'Auto' },
+    ...quality.options.map((o) => ({ value: String(o.level), label: o.label })),
+  ]
+  return (
+    <Panel
+      title="Quality"
+      meta={
+        quality.options.length > 0 ? (
+          <FilterMenu
+            value={quality.selected === -1 ? 'auto' : String(quality.selected)}
+            options={choices}
+            onChange={(value) => value && onSelect(value === 'auto' ? -1 : Number(value))}
+          />
+        ) : undefined
+      }
+    >
+      <StatGrid className="grid-cols-1 sm:grid-cols-3">
+        <Stat
+          label="Source"
+          value={formatPicture(source)}
+          hint={[formatFrameRate(source), video.codec].filter(Boolean).join(' · ')}
+        />
+        <Stat
+          label="Playing"
+          value={playing ? formatPicture(playing) : '—'}
+          hint={
+            quality.options.length === 0
+              ? 'the original, with no lower qualities yet'
+              : [playingLabel, playing && formatFrameRate(playing), quality.selected === -1 ? 'auto' : 'picked']
+                  .filter(Boolean)
+                  .join(' · ')
+          }
+        />
+        <Stat
+          label="Connection"
+          value={quality.bandwidth ? `${(quality.bandwidth / 1e6).toFixed(1)}` : '—'}
+          unit={quality.bandwidth ? 'Mbps' : undefined}
+          hint="estimated from recent downloads"
+        />
+      </StatGrid>
+    </Panel>
+  )
+}
+
 function DownloadState({ state }: { state: Download['state'] }) {
   const {
     icon: Icon,
@@ -438,6 +511,7 @@ function DownloadsPanel({ downloads }: { downloads: Download[] }) {
                 <TableRow key={d.key}>
                   <TableCell className="pl-4 font-mono text-xs tabular-nums">
                     {d.seq == null ? 'init' : `#${d.seq}`}
+                    <span className="ml-2 text-muted-foreground">{d.variant}</span>
                     {d.span && (
                       <span className="ml-2 text-muted-foreground">
                         {formatClock(d.span[0])}–{formatClock(d.span[1])}

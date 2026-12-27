@@ -22,6 +22,8 @@ export type Download = {
   key: string
   // The segment's number as the phone uploaded it, or null for the init segment.
   seq: number | null
+  // The rendition it belongs to, such as 720p, or original.
+  variant: string
   // Where the segment sits in the video, when the playlist names it.
   span: TimeRange | null
   received: number
@@ -62,9 +64,16 @@ type Entry = {
 const retryAfterMs = 5000
 
 const seqOf = (key: string) => {
-  const match = /\/segments\/(\d+)\.[^/]+$/.exec(key)
+  const match = /\/(?:segments|renditions\/[^/]+)\/(\d+)\.[^/]+$/.exec(key)
   return match ? Number(match[1]) : null
 }
+const variantOf = (key: string) => /\/renditions\/([^/]+)\//.exec(key)?.[1] ?? 'original'
+
+// How long a quiet spell between chunks can be and still count as the
+// connection being busy, rather than waiting on a server or idle.
+const busyGapMs = 1000
+// Throughput forgets older chunks by half over this much busy time.
+const throughputHalfLifeMs = 5000
 const recentDownloads = 6
 const progressIntervalMs = 100
 
@@ -129,6 +138,9 @@ export class SegmentPrefetcher {
   private destroyed = false
   private finished: Download[] = []
   private progressTimer: number | undefined
+  private meteredBytes = 0
+  private busyMs = 0
+  private lastChunkAt: number | null = null
 
   private readonly options: PrefetchOptions
   private readonly onChange: (status: PrefetchStatus) => void
@@ -180,14 +192,38 @@ export class SegmentPrefetcher {
     return Date.now() - (this.failed.get(key) ?? 0) < retryAfterMs
   }
 
+  /**
+   * Bytes per second across every download at once, while any are running.
+   * Downloads run in parallel, so one segment's own speed undersells the
+   * connection.
+   */
+  throughput(): number | null {
+    return this.busyMs >= 250 ? (this.meteredBytes * 1000) / this.busyMs : null
+  }
+
+  private meter(bytes: number) {
+    const now = performance.now()
+    const gap = this.lastChunkAt === null ? 0 : now - this.lastChunkAt
+    this.lastChunkAt = now
+    const busy = gap <= busyGapMs ? gap : 0
+    const decay = Math.pow(0.5, busy / throughputHalfLifeMs)
+    this.meteredBytes = this.meteredBytes * decay + bytes
+    this.busyMs = this.busyMs * decay + busy
+  }
+
   /** Waits for the segment, downloading it now if it is not already on its way. */
-  take(url: string): { data: Promise<ArrayBuffer>; release: (delivered: boolean) => void } {
+  take(url: string): {
+    data: Promise<ArrayBuffer>
+    progress: Download
+    release: (delivered: boolean) => void
+  } {
     const key = keyOf(url)
     const entry = this.entries.get(key) ?? this.start(key, url)
     entry.waiters++
     let released = false
     return {
       data: entry.promise,
+      progress: entry.progress,
       release: (delivered) => {
         if (released) return
         released = true
@@ -215,6 +251,7 @@ export class SegmentPrefetcher {
     const progress: Download = {
       key,
       seq: seqOf(key),
+      variant: variantOf(key),
       span: fragment ? [fragment.start, fragment.start + fragment.duration] : null,
       received: 0,
       total: null,
@@ -238,6 +275,7 @@ export class SegmentPrefetcher {
         progress.total = Number(response.headers.get('Content-Length')) || null
         this.notify()
         const data = await readBody(response, (received) => {
+          this.meter(received - progress.received)
           progress.received = received
           this.notifySoon()
         })
@@ -343,7 +381,14 @@ export class SegmentPrefetcher {
   }
 }
 
-/** An hls.js fragment loader that serves every segment through the prefetcher. */
+/**
+ * An hls.js fragment loader that serves every segment through the prefetcher.
+ *
+ * hls.js picks qualities from how long each segment took to load, but a
+ * prefetched one arrives instantly. Each segment is reported as taking as
+ * long as the connection's measured throughput would need for it, so
+ * automatic quality follows the connection rather than the cache.
+ */
 export function prefetchingLoader(prefetcher: SegmentPrefetcher): FragmentLoaderConstructor {
   return class PrefetchingLoader implements Loader<FragmentLoaderContext> {
     context: FragmentLoaderContext | null = null
@@ -351,6 +396,7 @@ export function prefetchingLoader(prefetcher: SegmentPrefetcher): FragmentLoader
     private callbacks: LoaderCallbacks<FragmentLoaderContext> | null = null
     private release: ((delivered: boolean) => void) | null = null
     private timer: number | undefined
+    private progressTimer: number | undefined
 
     load(
       context: FragmentLoaderContext,
@@ -365,13 +411,26 @@ export function prefetchingLoader(prefetcher: SegmentPrefetcher): FragmentLoader
       if (timeout > 0 && Number.isFinite(timeout)) {
         this.timer = window.setTimeout(() => this.settle(false)?.onTimeout(stats, context, null), timeout)
       }
-      const { data, release } = prefetcher.take(context.url)
+      const { data, progress, release } = prefetcher.take(context.url)
       this.release = release
+      // hls.js watches a slow segment's progress to decide whether to drop
+      // to a lower quality before it stalls.
+      this.progressTimer = window.setInterval(() => {
+        stats.loaded = progress.received
+        if (progress.total) stats.total = progress.total
+        if (progress.received > 0 && !stats.loading.first) stats.loading.first = performance.now()
+      }, 100)
       data.then(
         (buffer) => {
           const cb = this.settle(true)
           if (!cb) return
-          stats.loading.first = stats.loading.end = performance.now()
+          const now = performance.now()
+          const ttfb = progress.firstByteMs ?? 0
+          const throughput = prefetcher.throughput() ?? progress.speed
+          const transferMs = throughput ? (buffer.byteLength * 1000) / throughput : now - stats.loading.start
+          stats.loading.start = now - ttfb - transferMs
+          stats.loading.first = stats.loading.start + ttfb
+          stats.loading.end = now
           stats.loaded = stats.total = buffer.byteLength
           stats.chunkCount = 1
           cb.onSuccess({ url: context.url, data: buffer, code: 200 }, stats, context, null)
@@ -404,6 +463,7 @@ export function prefetchingLoader(prefetcher: SegmentPrefetcher): FragmentLoader
       const cb = this.callbacks
       this.callbacks = null
       window.clearTimeout(this.timer)
+      window.clearInterval(this.progressTimer)
       this.release?.(delivered && cb != null)
       this.release = null
       return cb
