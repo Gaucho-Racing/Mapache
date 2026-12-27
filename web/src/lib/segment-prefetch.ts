@@ -75,6 +75,9 @@ const busyGapMs = 1000
 // Throughput forgets older chunks by half over this much busy time.
 const throughputHalfLifeMs = 5000
 const recentDownloads = 6
+// With less than this buffered past the playhead, playback is about to stall,
+// so the segment it needs next downloads alone.
+const urgentAheadS = 2
 const progressIntervalMs = 100
 
 function speedOf(d: Download, now: number): number | null {
@@ -308,6 +311,11 @@ export class SegmentPrefetcher {
     return entry
   }
 
+  private bufferedAhead() {
+    const range = this.buffered.find(([from, to]) => from <= this.position + 0.1 && this.position < to)
+    return range ? range[1] - this.position : 0
+  }
+
   private window(): Fragment[] {
     const end = this.position + this.options.ahead
     return this.fragments.filter((f) => f.start + f.duration > this.position && f.start < end)
@@ -318,7 +326,9 @@ export class SegmentPrefetcher {
     const wanted = this.window()
     const target = wanted.at(0)
     if (target && (this.isReady(target) || this.hasJustFailed(keyOf(target.url)))) this.focusing = false
-    const focused = this.focusing ? wanted.slice(0, 1) : wanted
+    const urgent = this.bufferedAhead() < urgentAheadS ? wanted.find((f) => !this.isReady(f)) : undefined
+    if (urgent) this.slots = 1
+    const focused = urgent ? [urgent] : this.focusing ? wanted.slice(0, 1) : wanted
     const keep = new Set(wanted.map((f) => keyOf(f.url)))
     const downloadable = new Set(focused.map((f) => keyOf(f.url)))
     let changed = false
@@ -336,7 +346,7 @@ export class SegmentPrefetcher {
       else inFlight++
     }
     for (const fragment of focused) {
-      if (!this.focusing && (inFlight >= this.slots || held >= this.options.maxBytes)) break
+      if (!urgent && !this.focusing && (inFlight >= this.slots || held >= this.options.maxBytes)) break
       const key = keyOf(fragment.url)
       if (this.entries.has(key) || this.isReady(fragment) || this.hasJustFailed(key)) continue
       this.start(key, fragment.url)

@@ -59,9 +59,10 @@ const fragmentAt = (fragments: Fragment[], time: number) =>
 // QualityControl offers a video's renditions and its original. Automatic
 // selection never picks the original, which is far larger than any
 // rendition, and can be held to the smallest rendition while the footage is
-// only being skimmed, and is held to the player's size otherwise. Stretches not transcoded yet are gaps in every
-// rendition, and hls.js only falls back to levels under the cap, so
-// automatic selection bridges them with the original.
+// only being skimmed, and is held to the player's size otherwise. Stretches
+// not transcoded yet are gaps in every rendition, which hls.js never falls
+// back from on its own, so they are bridged with the original whether the
+// quality is automatic or picked.
 export class QualityControl {
   private state: QualityState = noQuality
   private original = -1
@@ -143,8 +144,14 @@ export class QualityControl {
 
   private checkGaps = () => {
     const media = this.hls.media
-    const fragments = this.renditionFragments()
-    if (this.original < 0 || this.state.selected !== -1 || !media || !fragments) {
+    const picked = this.state.selected
+    const fragments =
+      picked === -1
+        ? this.renditionFragments()
+        : picked === this.original
+          ? undefined
+          : this.hls.levels[picked]?.details?.fragments
+    if (this.original < 0 || !media || !fragments) {
       this.setBridging(false)
       return
     }
@@ -155,6 +162,11 @@ export class QualityControl {
   private setBridging(bridging: boolean) {
     if (this.bridging === bridging) return
     this.bridging = bridging
+    const picked = this.state.selected
+    if (picked !== -1) {
+      this.hls.loadLevel = bridging ? this.original : picked
+      return
+    }
     const original = this.hls.levels[this.original]
     this.hls.config.minAutoBitrate = bridging && original ? original.maxBitrate : this.minAutoBitrate
     this.applyCap()
@@ -186,8 +198,11 @@ export class QualityControl {
   }
 
   select(level: number) {
+    this.bridging = false
+    this.hls.config.minAutoBitrate = this.minAutoBitrate
     this.hls.currentLevel = level
     this.update({ ...this.state, selected: level })
+    this.applyCap()
   }
 
   /** While skimming, automatic selection loads the smallest rendition. */
