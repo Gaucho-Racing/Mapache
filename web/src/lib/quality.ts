@@ -1,4 +1,4 @@
-import Hls, { type Fragment, type Level } from 'hls.js'
+import Hls, { type Fragment, type HlsConfig, type Level } from 'hls.js'
 
 export type Picture = { width: number; height: number; frameRate: number | null }
 
@@ -25,6 +25,16 @@ export const noQuality: QualityState = {
   picture: null,
   source: null,
   bandwidth: null,
+}
+
+let lastBandwidth: number | null = null
+
+/**
+ * The first video starts on the smallest rendition so its first frame comes
+ * quickly; later ones start where the connection measured so far allows.
+ */
+export function startingQuality(): Partial<HlsConfig> {
+  return lastBandwidth === null ? { startLevel: 0 } : { startLevel: -1, abrEwmaDefaultEstimate: lastBandwidth }
 }
 
 const pictureOf = (level: Level): Picture => ({
@@ -120,6 +130,7 @@ export class QualityControl {
 
   private measured = () => {
     const bandwidth = Math.round(this.hls.bandwidthEstimate)
+    lastBandwidth = bandwidth
     if (bandwidth !== this.state.bandwidth) this.update({ ...this.state, bandwidth })
   }
 

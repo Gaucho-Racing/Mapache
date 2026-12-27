@@ -371,12 +371,11 @@ export class SegmentPrefetcher {
       else ranges.push([fragment.start, end])
     }
     const now = performance.now()
-    const downloads = [
-      ...[...this.entries.values()]
-        .filter((e) => !e.done)
-        .map((e) => ({ ...e.progress, speed: speedOf(e.progress, now) })),
-      ...this.finished,
-    ]
+    const active = [...this.entries.values()]
+      .filter((e) => !e.done)
+      .map((e) => ({ ...e.progress, speed: speedOf(e.progress, now) }))
+    const downloading = new Set(active.map((d) => d.key))
+    const downloads = [...active, ...this.finished.filter((d) => !downloading.has(d.key))]
     this.onChange({ ranges, bytes, downloads })
   }
 }
