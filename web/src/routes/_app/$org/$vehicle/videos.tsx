@@ -224,6 +224,9 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) setError(`Playback stopped: ${data.details}`)
     })
+    const bufferChanged = () => segments.setBuffered(bufferedRanges(element))
+    hls.on(Hls.Events.BUFFER_FLUSHED, bufferChanged)
+    hls.on(Hls.Events.FRAG_BUFFERED, bufferChanged)
     const control = new QualityControl(hls, setQuality)
     qualityControl.current = control
     hls.loadSource(playlistUrl(orgId, video.id))
@@ -311,8 +314,14 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
                 prefetcher.current?.setBuffered(ranges)
               }}
               onTimeUpdate={(e) => {
+                const ranges = bufferedRanges(e.currentTarget)
                 setTime(e.currentTarget.currentTime)
-                setBuffered(bufferedRanges(e.currentTarget))
+                setBuffered(ranges)
+                prefetcher.current?.setBuffered(ranges)
+                prefetcher.current?.setPosition(e.currentTarget.currentTime)
+              }}
+              onWaiting={(e) => {
+                prefetcher.current?.setBuffered(bufferedRanges(e.currentTarget))
                 prefetcher.current?.setPosition(e.currentTarget.currentTime)
               }}
               onSeeking={(e) => prefetcher.current?.seeked(e.currentTarget.currentTime)}
