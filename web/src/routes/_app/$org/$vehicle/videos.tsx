@@ -26,7 +26,14 @@ import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
 import { playlistUrl, videosQuery, videoToWall, wallToVideo, type Video } from '@/lib/media'
-import { followLevelFragments, noQuality, QualityControl, type Picture, type QualityState } from '@/lib/quality'
+import {
+  followLevelFragments,
+  startingQuality,
+  noQuality,
+  QualityControl,
+  type Picture,
+  type QualityState,
+} from '@/lib/quality'
 import { prefetchingLoader, SegmentPrefetcher, type Download, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -194,6 +201,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
     const segments = new SegmentPrefetcher(prefetchOptions, setPrefetched)
     prefetcher.current = segments
     const hls = new Hls({
+      ...startingQuality(),
       startPosition: 0,
       // Played footage is let go sooner so 4K's forward buffer fits the browser's quota.
       backBufferLength: 60,
