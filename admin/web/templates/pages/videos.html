@@ -1,5 +1,19 @@
 {{define "content"}}
 <h1>Videos</h1>
+{{with .Transcode}}
+<h2>Transcoding</h2>
+<div class="stats">
+  <a class="stat" href="{{base}}/videos?status=transcoding"><span class="label">Segments waiting</span><span class="value">{{num .Waiting}}</span></a>
+  <div class="stat"><span class="label">Queued</span><span class="value">{{num .Queued}}</span></div>
+  <div class="stat"><span class="label">Oldest waiting</span><span class="value">{{with .OldestWaitingAt}}<span title="{{ts .}}">{{ago .}}</span>{{else}}—{{end}}</span></div>
+  <div class="stat"><span class="label">Transcoded (1h)</span><span class="value">{{num .TranscodedHour}}</span></div>
+  <div class="stat"><span class="label">Speed (1h)</span><span class="value">{{.Speed}} <small>real time</small></span></div>
+  <a class="stat" href="{{base}}/videos?status=transcode+failed"><span class="label">Failed segments</span><span class="value">{{num .Failed}}</span></a>
+  <div class="stat"><span class="label">Videos on GPU / x264</span><span class="value">{{num .VAAPIVideos}} / {{num .X264Videos}}</span></div>
+</div>
+{{end}}
+
+<h2>All videos</h2>
 <form class="filters" method="get">
   {{template "orgOptions" (dict "Orgs" .Orgs "Selected" .Filter.OrgID)}}
   <input type="search" name="vehicle" value="{{.Filter.VehicleID}}" placeholder="Vehicle ID">

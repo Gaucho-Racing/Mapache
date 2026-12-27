@@ -119,13 +119,13 @@
 {{end}}
 {{end}}
 
-{{define "videoStatus"}}{{if .Recording}}<span class="badge badge-rotated">recording</span>{{else}}<span class="badge badge-active">finished</span>{{end}}{{if not .InitUploadedAt}} <span class="badge badge-expired">no init</span>{{end}}{{if .Pending}} <span class="badge badge-expired">{{.Pending}} pending</span>{{end}}{{end}}
+{{define "videoStatus"}}{{if .Recording}}<span class="badge badge-rotated">recording</span>{{else}}<span class="badge badge-active">finished</span>{{end}}{{if not .InitUploadedAt}} <span class="badge badge-expired">no init</span>{{end}}{{if .Pending}} <span class="badge badge-expired">{{.Pending}} pending</span>{{end}}{{if .TranscodeFailed}} <span class="badge badge-failed">{{.TranscodeFailed}} failed to transcode</span>{{end}}{{end}}
 
 {{define "videosTable"}}
 {{if .Videos}}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Video</th><th>Status</th>{{if .ShowOrg}}<th>Organization</th>{{end}}{{if .ShowVehicle}}<th>Vehicle</th>{{end}}{{if .ShowDevice}}<th>Device</th>{{end}}<th>Format</th><th>Started</th><th class="num">Length</th><th class="num">Segments</th><th class="num">Stored</th></tr></thead>
+  <thead><tr><th>Video</th><th>Status</th>{{if .ShowOrg}}<th>Organization</th>{{end}}{{if .ShowVehicle}}<th>Vehicle</th>{{end}}{{if .ShowDevice}}<th>Device</th>{{end}}<th>Format</th><th>Started</th><th class="num">Length</th><th class="num">Segments</th><th class="num">Transcoded</th><th class="num">Stored</th></tr></thead>
   <tbody>
   {{range .Videos}}
     <tr>
@@ -138,6 +138,7 @@
       <td title="{{ts .StartedAt}}">{{ago .StartedAt}}</td>
       <td class="num mono">{{.Length}}</td>
       <td class="num">{{.Uploaded}} / {{.Segments}}</td>
+      <td class="num">{{if .RenditionsPlannedAt}}{{.Transcoded}} / {{.Uploaded}}{{with .EncoderLabel}} <span class="muted">{{.}}</span>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td class="num">{{bytes .UploadedBytes}}</td>
     </tr>
   {{end}}
