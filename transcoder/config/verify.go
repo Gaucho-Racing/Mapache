@@ -56,6 +56,12 @@ func Verify() {
 	Concurrency = positiveInt("TRANSCODER_CONCURRENCY", Concurrency, 1)
 	Threads = positiveInt("TRANSCODER_THREADS", Threads, 0)
 	MaxQueued = positiveInt("TRANSCODER_MAX_QUEUED", MaxQueued, 1)
+	if VAAPIDevice != "" {
+		if _, err := os.Stat(VAAPIDevice); err != nil {
+			slog.Error("TRANSCODER_VAAPI_DEVICE cannot be opened", "device", VAAPIDevice, "error", err)
+			os.Exit(1)
+		}
+	}
 	if WorkDir == "" {
 		WorkDir = os.TempDir()
 	}
