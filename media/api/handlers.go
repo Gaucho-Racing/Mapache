@@ -165,6 +165,23 @@ func GetPlaylist(c *gin.Context) {
 		return
 	}
 	playlist, err := service.Playlist(c.Request.Context(), store, c.Param("org"), c.Param("video"))
+	servePlaylist(c, playlist, err)
+}
+
+func GetVariantPlaylist(c *gin.Context) {
+	if _, ok := requireMember(c); !ok {
+		return
+	}
+	name, ok := strings.CutSuffix(c.Param("playlist"), ".m3u8")
+	if !ok {
+		fail(c, http.StatusNotFound, "rendition not found")
+		return
+	}
+	playlist, err := service.VariantPlaylist(c.Request.Context(), store, c.Param("org"), c.Param("video"), name)
+	servePlaylist(c, playlist, err)
+}
+
+func servePlaylist(c *gin.Context, playlist string, err error) {
 	if err != nil {
 		respond(c, http.StatusOK, nil, err)
 		return
@@ -248,7 +265,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 		fail(c, http.StatusBadRequest, invalid.Message)
 	case errors.As(err, &conflict):
 		fail(c, http.StatusConflict, conflict.Message)
-	case errors.Is(err, service.ErrVideoNotFound), errors.Is(err, service.ErrSegmentNotFound):
+	case errors.Is(err, service.ErrVideoNotFound), errors.Is(err, service.ErrSegmentNotFound),
+		errors.Is(err, service.ErrRenditionNotFound):
 		fail(c, http.StatusNotFound, err.Error())
 	case errors.Is(err, service.ErrLiveDisabled):
 		fail(c, http.StatusNotImplemented, err.Error())

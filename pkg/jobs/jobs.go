@@ -34,8 +34,9 @@ type Kind struct {
 }
 
 const (
-	Prune         = "jobs.prune"
-	InferSessions = "sessions.infer"
+	Prune            = "jobs.prune"
+	InferSessions    = "sessions.infer"
+	TranscodeSegment = "media.transcode_segment"
 )
 
 // RunRetention is how long finished runs stay visible. Dead runs nobody has
@@ -64,6 +65,16 @@ var Catalog = []Kind{
 		Timeout:     10 * time.Minute,
 		Partitions:  4,
 	},
+	{
+		Name:        TranscodeSegment,
+		Service:     "transcoder",
+		Description: "Encodes one video segment into the video's lower quality renditions, keyed by segment",
+		MaxAttempts: 3,
+		Backoff:     30 * time.Second,
+		MaxBackoff:  5 * time.Minute,
+		Timeout:     5 * time.Minute,
+		Partitions:  16,
+	},
 }
 
 // InferSessionsPayload asks for a vehicle's sessions to be detected again
@@ -74,6 +85,12 @@ type InferSessionsPayload struct {
 	From      *time.Time `json:"from,omitempty"`
 	To        *time.Time `json:"to,omitempty"`
 	Full      bool       `json:"full,omitempty"`
+}
+
+// TranscodeSegmentPayload names one uploaded segment of a video.
+type TranscodeSegmentPayload struct {
+	VideoID string `json:"video_id"`
+	Seq     int    `json:"seq"`
 }
 
 func Lookup(name string) (Kind, bool) {

@@ -235,8 +235,12 @@ func TestVideoUploadChecks(t *testing.T) {
 		}
 	}
 
+	requestSegment(t, key.APIKey, v, 1, 5).expect(t, http.StatusOK)
 	uploadSegment(t, key.APIKey, v, 0, []byte("12345"))
 	call(t, http.MethodPost, segmentPath(v, 0)+"/complete", nil, key.APIKey).expect(t, http.StatusOK)
+	if msg := call(t, http.MethodPost, segmentPath(v, 1)+"/complete", nil, key.APIKey).expect(t, http.StatusConflict).message(t); msg != "segment 1 has not been uploaded" {
+		t.Errorf("completing segment 0 touched segment 1: %q", msg)
+	}
 	if msg := requestSegment(t, key.APIKey, v, 0, 5).expect(t, http.StatusConflict).message(t); msg != "segment 0 is already uploaded" {
 		t.Errorf("re-requesting an uploaded segment: %q", msg)
 	}

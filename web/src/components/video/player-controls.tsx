@@ -1,4 +1,7 @@
+import { Check } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { qualityLabel, type QualityState } from '@/lib/quality'
 import { cn } from '@/lib/utils'
 
 export type TimeRange = [number, number]
@@ -151,5 +154,37 @@ export function ControlButton({ label, onClick, children }: ControlButtonProps) 
     >
       {children}
     </button>
+  )
+}
+
+type QualityMenuProps = { state: QualityState; onSelect: (level: number) => void }
+
+export function QualityMenu({ state, onSelect }: QualityMenuProps) {
+  if (state.options.length === 0) return null
+  const items = [{ level: -1, label: 'Auto' }, ...state.options]
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        aria-label="Quality"
+        title="Quality"
+        className="inline-flex h-8 items-center rounded-md px-2 font-mono text-xs text-white/90 tabular-nums outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-hud"
+      >
+        {qualityLabel(state)}
+      </DropdownMenuTrigger>
+      {/* In full screen only the full screen element is visible, so the menu renders there. */}
+      <DropdownMenuContent
+        align="end"
+        side="top"
+        container={(document.fullscreenElement as HTMLElement | null) ?? undefined}
+        className="w-40"
+      >
+        {items.map((o) => (
+          <DropdownMenuItem key={o.level} onSelect={() => onSelect(o.level)}>
+            <span className="flex-1">{o.label}</span>
+            {o.level === state.selected && <Check className="stroke-3" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

@@ -3,9 +3,10 @@ import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FilterMenu } from '@/components/app/filter-menu'
 import { Panel } from '@/components/hud/panel'
-import { ControlButton } from '@/components/video/player-controls'
+import { ControlButton, QualityMenu } from '@/components/video/player-controls'
 import { playlistUrl, videoSpan, videoToWall, wallToVideo, type Video } from '@/lib/media'
 import { maxVideoRate, usePlayback, type Playback } from '@/lib/playback'
+import { noQuality, QualityControl, type QualityState } from '@/lib/quality'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -95,6 +96,8 @@ function Player({
   const [muted, setMuted] = useState(true)
   const [fullscreen, setFullscreen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [quality, setQuality] = useState<QualityState>(noQuality)
+  const qualityControl = useRef<QualityControl | null>(null)
   const supported = Hls.isSupported()
   const cover = useMemo(() => coverage(fragments), [fragments])
   const span = cover ?? videoSpan(video)
@@ -110,6 +113,7 @@ function Player({
     if (!element || !supported) return
     const hls = new Hls({
       backBufferLength: 60,
+      capLevelToPlayerSize: true,
       xhrSetup: async (xhr, url) => {
         // Segments are presigned storage URLs that must not carry our token.
         if (new URL(url, window.location.href).origin !== window.location.origin) return
@@ -122,10 +126,20 @@ function Player({
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) setError(`Playback stopped: ${data.details}`)
     })
+    const control = new QualityControl(hls, setQuality)
+    qualityControl.current = control
     hls.loadSource(playlistUrl(orgId, video.id))
     hls.attachMedia(element)
-    return () => hls.destroy()
+    return () => {
+      control.destroy()
+      qualityControl.current = null
+      hls.destroy()
+    }
   }, [orgId, video.id, supported])
+
+  // Faster than the video can play, it only shows frames the clock seeks to,
+  // so the smallest rendition keeps up best.
+  useEffect(() => qualityControl.current?.setSkimming(playing && rate > maxVideoRate), [playing, rate])
 
   // Holds the clock while this video is still loading the moment it should show.
   useEffect(() => {
@@ -234,6 +248,7 @@ function Player({
           </ControlButton>
           <VideoClock playback={playback} span={span} />
           <span className="ml-auto" />
+          <QualityMenu state={quality} onSelect={(level) => qualityControl.current?.select(level)} />
           <ControlButton
             label={fullscreen ? 'Exit full screen' : 'Full screen'}
             onClick={() => {

@@ -139,7 +139,7 @@ export class SegmentPrefetcher {
   }
 
   setFragments(fragments: Fragment[]) {
-    this.fragments = fragments
+    this.fragments = fragments.filter((f) => !f.gap)
     this.schedule()
   }
 

@@ -109,10 +109,10 @@ routes:
       strip_prefix: /api
     envelope: default
 
-  # HLS players read the playlist as-is, so it skips the envelope.
+  # HLS players read playlists as-is, so they skip the envelope.
   - name: media-playlist
     match:
-      path: regex:^/api/media/orgs/[^/]+/videos/[^/]+/playlist\.m3u8$
+      path: regex:^/api/media/orgs/[^/]+/videos/[^/]+/(playlist|playlists/[^/]+)\.m3u8$
     upstream: media
     rewrite:
       strip_prefix: /api

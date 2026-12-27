@@ -53,4 +53,5 @@ func InitializeRoutes(router *gin.Engine) {
 	router.POST("/media/orgs/:org/vehicles/:vehicle/live/watch", WatchLive)
 	router.GET("/media/orgs/:org/videos/:video", GetVideo)
 	router.GET("/media/orgs/:org/videos/:video/playlist.m3u8", GetPlaylist)
+	router.GET("/media/orgs/:org/videos/:video/playlists/:playlist", GetVariantPlaylist)
 }
