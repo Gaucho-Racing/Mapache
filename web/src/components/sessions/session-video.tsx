@@ -6,7 +6,7 @@ import { Panel } from '@/components/hud/panel'
 import { ControlButton, QualityMenu } from '@/components/video/player-controls'
 import { playlistUrl, videoSpan, videoToWall, wallToVideo, type Video } from '@/lib/media'
 import { maxVideoRate, usePlayback, type Playback } from '@/lib/playback'
-import { noQuality, QualityControl, type QualityState } from '@/lib/quality'
+import { followLevelFragments, noQuality, QualityControl, type QualityState } from '@/lib/quality'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -113,7 +113,6 @@ function Player({
     if (!element || !supported) return
     const hls = new Hls({
       backBufferLength: 60,
-      capLevelToPlayerSize: true,
       xhrSetup: async (xhr, url) => {
         // Segments are presigned storage URLs that must not carry our token.
         if (new URL(url, window.location.href).origin !== window.location.origin) return
@@ -122,7 +121,7 @@ function Player({
         xhr.setRequestHeader('Authorization', `Bearer ${token}`)
       },
     })
-    hls.on(Hls.Events.LEVEL_LOADED, (_, data) => setFragments([...data.details.fragments]))
+    const unfollow = followLevelFragments(hls, (loaded) => setFragments([...loaded]))
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) setError(`Playback stopped: ${data.details}`)
     })
@@ -131,6 +130,7 @@ function Player({
     hls.loadSource(playlistUrl(orgId, video.id))
     hls.attachMedia(element)
     return () => {
+      unfollow()
       control.destroy()
       qualityControl.current = null
       hls.destroy()
