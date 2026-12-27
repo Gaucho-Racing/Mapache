@@ -23,9 +23,15 @@ const (
 		"zscale=t=bt709:m=bt709:r=tv"
 )
 
+const (
+	encoderX264  = "x264"
+	encoderVAAPI = "vaapi"
+)
+
 // encodeArgs builds one ffmpeg run that decodes the segment once and writes
 // every rendition. The source is scaled once to the largest rendition, which
-// the smaller ones are scaled down from.
+// the smaller ones are scaled down from. With VAAPI, decoding, scaling and
+// encoding all stay on the GPU.
 //
 // Timestamps are what keep renditions interchangeable with the original:
 // -copyts and the demuxer's time base keep every frame where the source had
@@ -33,17 +39,22 @@ const (
 // frames stay off because the muxer would otherwise push presentation times
 // later. Dropped frames are chosen by count rather than by an fps filter,
 // which would snap them to its own grid.
-func encodeArgs(input, dir string, src Source, renditions []model.VideoRendition, threads int) []string {
+func encodeArgs(input, dir string, src Source, renditions []model.VideoRendition, threads int, encoder, device string) []string {
 	fps := src.frameRate()
+	vaapi := encoder == encoderVAAPI
 	var graph strings.Builder
 	prev := "0:v"
 	for i, r := range renditions {
-		fmt.Fprintf(&graph, "[%s]scale=%d:%d:flags=bicubic,setsar=1", prev, r.Width, r.Height)
-		if i == 0 {
-			if src.hdr() {
-				graph.WriteString("," + tonemap)
+		if vaapi {
+			fmt.Fprintf(&graph, "[%s]scale_vaapi=w=%d:h=%d:format=nv12,setsar=1", prev, r.Width, r.Height)
+		} else {
+			fmt.Fprintf(&graph, "[%s]scale=%d:%d:flags=bicubic,setsar=1", prev, r.Width, r.Height)
+			if i == 0 {
+				if src.hdr() {
+					graph.WriteString("," + tonemap)
+				}
+				graph.WriteString(",format=yuv420p")
 			}
-			graph.WriteString(",format=yuv420p")
 		}
 		if i == len(renditions)-1 {
 			fmt.Fprintf(&graph, "%s[r%d];", selectFrames(fps, r.FrameRate), i)
@@ -53,8 +64,11 @@ func encodeArgs(input, dir string, src Source, renditions []model.VideoRendition
 		prev = fmt.Sprintf("n%d", i)
 	}
 
-	args := []string{"-hide_banner", "-nostdin", "-v", "error", "-y", "-copyts", "-threads", strconv.Itoa(threads),
-		"-i", input, "-filter_complex", strings.TrimSuffix(graph.String(), ";")}
+	args := []string{"-hide_banner", "-nostdin", "-v", "error", "-y", "-copyts", "-threads", strconv.Itoa(threads)}
+	if vaapi {
+		args = append(args, "-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi")
+	}
+	args = append(args, "-i", input, "-filter_complex", strings.TrimSuffix(graph.String(), ";"))
 	for i, r := range renditions {
 		args = append(args, "-map", fmt.Sprintf("[r%d]", i))
 		if src.AudioCodec != "" {
@@ -69,15 +83,38 @@ func encodeArgs(input, dir string, src Source, renditions []model.VideoRendition
 			}
 		}
 		gop := max(int(math.Round(r.FrameRate*keyframeSeconds)), 1)
-		args = append(args,
-			"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-pix_fmt", "yuv420p", "-bf", "0",
-			"-crf", "23", "-maxrate", strconv.Itoa(r.Bitrate), "-bufsize", strconv.Itoa(2*r.Bitrate),
-			"-g", strconv.Itoa(gop), "-threads", strconv.Itoa(threads),
+		if vaapi {
+			args = append(args,
+				"-c:v", "h264_vaapi", "-profile:v", "high", "-bf", "0",
+				"-rc_mode", "QVBR", "-global_quality", "18", "-b:v", strconv.Itoa(r.Bitrate),
+				"-maxrate", strconv.Itoa(r.Bitrate), "-bufsize", strconv.Itoa(2*r.Bitrate))
+		} else {
+			args = append(args,
+				"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-pix_fmt", "yuv420p", "-bf", "0",
+				"-crf", "23", "-maxrate", strconv.Itoa(r.Bitrate), "-bufsize", strconv.Itoa(2*r.Bitrate),
+				"-threads", strconv.Itoa(threads))
+		}
+		args = append(args, "-g", strconv.Itoa(gop),
 			"-enc_time_base", "demux", "-video_track_timescale", "90000",
 			"-movflags", "+frag_keyframe+empty_moov+default_base_moof+frag_discont", "-avoid_negative_ts", "disabled",
 			"-f", "mp4", outputPath(dir, r.Name))
 	}
 	return args
+}
+
+// vaapiReady is whether the GPU can take the source from decoding to
+// encoding. HDR needs a tone mapper this generation of GPU lacks, and
+// rotation and full range would need software filters between the two.
+func (s Source) vaapiReady() bool {
+	if s.hdr() || s.Rotation%360 != 0 {
+		return false
+	}
+	switch s.Codec {
+	case "h264", "hevc":
+	default:
+		return false
+	}
+	return s.PixFmt == "yuv420p" || s.PixFmt == "yuv420p10le"
 }
 
 // selectFrames keeps one source frame in every n, the n the rendition's
@@ -97,7 +134,7 @@ func outputPath(dir, name string) string {
 	return filepath.Join(dir, name+".mp4")
 }
 
-func encode(ctx context.Context, args []string) error {
+func encode(ctx context.Context, args []string, encoder string) error {
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -108,10 +145,10 @@ func encode(ctx context.Context, args []string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	// ffmpeg exiting on its own means it rejected the footage; being killed,
-	// say for memory, is worth another try.
+	// ffmpeg exiting on its own in software means it rejected the footage;
+	// being killed, say for memory, or the GPU failing is worth another try.
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.Exited() {
+	if errors.As(err, &exit) && exit.Exited() && encoder == encoderX264 {
 		return &permanentError{"the footage could not be encoded: " + tail(stderr.String())}
 	}
 	return fmt.Errorf("ffmpeg: %w: %s", err, tail(stderr.String()))

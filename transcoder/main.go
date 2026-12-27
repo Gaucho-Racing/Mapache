@@ -54,7 +54,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer client.Close()
-	deps := service.Deps{DB: database.DB, Store: store, Jobs: client, WorkDir: config.WorkDir, Threads: config.Threads}
+	deps := service.Deps{DB: database.DB, Store: store, Jobs: client, WorkDir: config.WorkDir, Threads: config.Threads,
+		VAAPIDevice: config.VAAPIDevice}
 	worker := queue.NewWorker(client, sqlDB)
 	worker.Concurrency = config.Concurrency
 	worker.Batch = config.Concurrency

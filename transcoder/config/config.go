@@ -53,6 +53,10 @@ var Threads = 0
 // recorded footage never queues behind a long backfill.
 var MaxQueued = 32
 
+// VAAPIDevice is the GPU render node new videos are encoded on, such as
+// /dev/dri/renderD128. Without one every video is encoded in software.
+var VAAPIDevice = os.Getenv("TRANSCODER_VAAPI_DEVICE")
+
 // WorkDir holds each segment's files while it is encoded.
 var WorkDir = os.Getenv("TRANSCODER_WORK_DIR")
 
@@ -63,7 +67,7 @@ const PollInterval = 5 * time.Second
 const RequeueAfter = time.Hour
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 18
+const SchemaVersion = 19
 
 func IsProduction() bool {
 	return Env == "PROD"

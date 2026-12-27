@@ -59,6 +59,7 @@ type VideoRendition struct {
 	Bitrate        int        `json:"bitrate"`
 	Bandwidth      int        `json:"bandwidth"`
 	Codecs         *string    `json:"codecs"`
+	Encoder        *string    `json:"encoder"`
 	InitUploadedAt *time.Time `json:"init_uploaded_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 }

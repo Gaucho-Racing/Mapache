@@ -49,6 +49,8 @@ type Deps struct {
 	Jobs    *queue.Client
 	WorkDir string
 	Threads int
+
+	VAAPIDevice string
 }
 
 // permanentError is a segment that will never encode, so retrying is useless.
@@ -144,12 +146,16 @@ func (d Deps) transcode(ctx context.Context, p jobs.TranscodeSegmentPayload) err
 	if !src.sameFormat(planned) {
 		return &permanentError{"the footage changed format partway through the video"}
 	}
-	var renditions []model.VideoRendition
-	if err := d.DB.WithContext(ctx).Where("video_id = ?", v.ID).Order("height * width DESC").Find(&renditions).Error; err != nil {
+	renditions, err := d.claimEncoder(ctx, v.ID, d.preferredEncoder(planned))
+	if err != nil {
 		return err
 	}
 	if len(renditions) > 0 {
-		if err := encode(ctx, encodeArgs(input, dir, planned, renditions, d.Threads)); err != nil {
+		encoder := *renditions[0].Encoder
+		if encoder == encoderVAAPI && d.VAAPIDevice == "" {
+			return errors.New("the video is encoded on a GPU, which this replica lacks")
+		}
+		if err := encode(ctx, encodeArgs(input, dir, planned, renditions, d.Threads, encoder, d.VAAPIDevice), encoder); err != nil {
 			return err
 		}
 		for _, r := range renditions {
@@ -161,6 +167,35 @@ func (d Deps) transcode(ctx context.Context, p jobs.TranscodeSegmentPayload) err
 	return d.DB.WithContext(ctx).Model(&model.VideoSegment{}).
 		Where("video_id = ? AND seq = ? AND transcoded_at IS NULL", seg.VideoID, seg.Seq).
 		Update("transcoded_at", time.Now()).Error
+}
+
+func (d Deps) preferredEncoder(src Source) string {
+	if d.VAAPIDevice != "" && src.vaapiReady() {
+		return encoderVAAPI
+	}
+	return encoderX264
+}
+
+// claimEncoder fixes which encoder a video's renditions use, since every
+// segment of a rendition has to match the init segment its first one wrote.
+// The first replica to reach the video picks for all of its renditions at
+// once.
+func (d Deps) claimEncoder(ctx context.Context, videoID, encoder string) ([]model.VideoRendition, error) {
+	db := d.DB.WithContext(ctx)
+	if err := db.Model(&model.VideoRendition{}).Where("video_id = ? AND encoder IS NULL", videoID).
+		Update("encoder", encoder).Error; err != nil {
+		return nil, err
+	}
+	var renditions []model.VideoRendition
+	if err := db.Where("video_id = ?", videoID).Order("height * width DESC").Find(&renditions).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range renditions {
+		if r.Encoder == nil || *r.Encoder != *renditions[0].Encoder {
+			return nil, fmt.Errorf("video %s has renditions on different encoders", videoID)
+		}
+	}
+	return renditions, nil
 }
 
 func (d Deps) download(ctx context.Context, path string, keys ...string) error {

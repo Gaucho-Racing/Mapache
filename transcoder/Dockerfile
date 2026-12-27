@@ -21,10 +21,13 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -C transcoder -trim
     -o /mapache-transcoder .
 
 # Alpine 3.23 has ffmpeg 8, whose muxer keeps the frame timing renditions rely
-# on, built with zimg for tone mapping HDR footage.
+# on, built with zimg for tone mapping HDR footage. Intel's media driver lets
+# it encode on the GPU, and only exists for x86.
 FROM alpine:3.23
 
-RUN apk add --no-cache ca-certificates tzdata ffmpeg && adduser -D -H transcoder
+RUN apk add --no-cache ca-certificates tzdata ffmpeg \
+    && if [ "$(apk --print-arch)" = "x86_64" ]; then apk add --no-cache intel-media-driver; fi \
+    && adduser -D -H transcoder
 ENV TZ=UTC
 USER transcoder
 
