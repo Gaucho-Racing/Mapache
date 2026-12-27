@@ -3,7 +3,9 @@ import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FilterMenu } from '@/components/app/filter-menu'
 import { Panel } from '@/components/hud/panel'
+import { LoadingOverlay } from '@/components/video/loading-overlay'
 import { ControlButton, QualityMenu } from '@/components/video/player-controls'
+import { useMediaLoading } from '@/hooks/use-media-loading'
 import { playlistUrl, videoSpan, videoToWall, wallToVideo, type Video } from '@/lib/media'
 import { maxVideoRate, usePlayback, type Playback } from '@/lib/playback'
 import { followLevelFragments, startingQuality, noQuality, QualityControl, type QualityState } from '@/lib/quality'
@@ -107,6 +109,7 @@ function Player({
   const rate = usePlayback(playback, (p) => p.rate)
   const inside = usePlayback(playback, (p) => p.time >= spanStart && p.time < spanEnd)
   const native = playing && rate <= maxVideoRate && inside && cover !== null && error === null
+  const loading = useMediaLoading(media, supported && error === null && inside && !(playing && rate > maxVideoRate))
 
   useEffect(() => {
     const element = media.current
@@ -221,14 +224,17 @@ function Player({
         ref={frame}
         className={cn('relative flex flex-col overflow-hidden bg-black', fullscreen ? 'h-full w-full' : 'rounded-lg')}
       >
-        <video
-          ref={media}
-          playsInline
-          muted={muted}
-          onClick={toggle}
-          onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-          className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
-        />
+        <div className={cn('relative', fullscreen && 'flex min-h-0 flex-1')}>
+          <video
+            ref={media}
+            playsInline
+            muted={muted}
+            onClick={toggle}
+            onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+            className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
+          />
+          <LoadingOverlay show={loading} />
+        </div>
         {!inside && (
           <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-video items-center justify-center bg-black/60 text-sm text-white/80">
             No footage at this moment

@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useOrg } from '@/hooks/use-org'
+import { useMediaLoading } from '@/hooks/use-media-loading'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
 import { playlistUrl, videosQuery, videoToWall, wallToVideo, type Video } from '@/lib/media'
@@ -34,6 +35,7 @@ import {
   type Picture,
   type QualityState,
 } from '@/lib/quality'
+import { LoadingOverlay } from '@/components/video/loading-overlay'
 import { prefetchingLoader, SegmentPrefetcher, type Download, type PrefetchStatus } from '@/lib/segment-prefetch'
 import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -194,6 +196,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
   const [decoded, setDecoded] = useState<Picture | null>(null)
   const qualityControl = useRef<QualityControl | null>(null)
   const supported = Hls.isSupported()
+  const loading = useMediaLoading(media, supported && error === null)
 
   useEffect(() => {
     const element = media.current
@@ -277,6 +280,9 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
     return { video: formatClock(t), real: real == null ? null : formatTime(real) }
   }
   const wall = videoToWall(fragments, time)
+  const arriving = prefetched.downloads.find(
+    (d) => d.state === 'downloading' && d.span && d.span[0] <= time + 0.05 && time + 0.05 < d.span[1],
+  )
   const startMs = Date.parse(video.started_at)
 
   return (
@@ -290,32 +296,40 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
           ref={frame}
           className={cn('flex flex-col overflow-hidden bg-black', fullscreen ? 'h-full w-full' : 'rounded-lg')}
         >
-          <video
-            ref={media}
-            playsInline
-            onClick={togglePlay}
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-            onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-            onDurationChange={(e) => setMediaDuration(e.currentTarget.duration)}
-            onProgress={(e) => {
-              const ranges = bufferedRanges(e.currentTarget)
-              setBuffered(ranges)
-              prefetcher.current?.setBuffered(ranges)
-            }}
-            onTimeUpdate={(e) => {
-              setTime(e.currentTarget.currentTime)
-              setBuffered(bufferedRanges(e.currentTarget))
-              prefetcher.current?.setPosition(e.currentTarget.currentTime)
-            }}
-            onSeeking={(e) => prefetcher.current?.seeked(e.currentTarget.currentTime)}
-            onSeeked={(e) => setTime(e.currentTarget.currentTime)}
-            onResize={(e) => {
-              const { videoWidth: width, videoHeight: height } = e.currentTarget
-              setDecoded(width > 0 ? { width, height, frameRate: null } : null)
-            }}
-            className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
-          />
+          <div className={cn('relative', fullscreen && 'flex min-h-0 flex-1')}>
+            <video
+              ref={media}
+              playsInline
+              onClick={togglePlay}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+              onDurationChange={(e) => setMediaDuration(e.currentTarget.duration)}
+              onProgress={(e) => {
+                const ranges = bufferedRanges(e.currentTarget)
+                setBuffered(ranges)
+                prefetcher.current?.setBuffered(ranges)
+              }}
+              onTimeUpdate={(e) => {
+                setTime(e.currentTarget.currentTime)
+                setBuffered(bufferedRanges(e.currentTarget))
+                prefetcher.current?.setPosition(e.currentTarget.currentTime)
+              }}
+              onSeeking={(e) => prefetcher.current?.seeked(e.currentTarget.currentTime)}
+              onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+              onResize={(e) => {
+                const { videoWidth: width, videoHeight: height } = e.currentTarget
+                setDecoded(width > 0 ? { width, height, frameRate: null } : null)
+              }}
+              className={cn('w-full cursor-pointer bg-black', fullscreen ? 'min-h-0 flex-1' : 'aspect-video')}
+            />
+            <LoadingOverlay
+              show={loading}
+              detail={
+                arriving && arriving.total ? `${formatSize(arriving.received)} of ${formatSize(arriving.total)}` : null
+              }
+            />
+          </div>
           <div className="px-3 pb-2 text-white">
             <Scrubber
               duration={duration}
