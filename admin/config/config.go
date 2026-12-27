@@ -63,7 +63,7 @@ func SignInEnabled() bool {
 }
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 19
+const SchemaVersion = 20
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
 const ClickHouseSchemaVersion = 2

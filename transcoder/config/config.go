@@ -67,7 +67,7 @@ const PollInterval = 5 * time.Second
 const RequeueAfter = time.Hour
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 19
+const SchemaVersion = 20
 
 func IsProduction() bool {
 	return Env == "PROD"

@@ -60,8 +60,20 @@ type VideoRendition struct {
 	Bandwidth      int        `json:"bandwidth"`
 	Codecs         *string    `json:"codecs"`
 	Encoder        *string    `json:"encoder"`
+	InitSize       *int64     `json:"init_size"`
 	InitUploadedAt *time.Time `json:"init_uploaded_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 }
 
 func (VideoRendition) TableName() string { return "media.video_renditions" }
+
+// VideoRenditionSegment is one segment of a rendition as it was stored.
+type VideoRenditionSegment struct {
+	VideoID    string    `json:"video_id" gorm:"primaryKey"`
+	Name       string    `json:"name" gorm:"primaryKey"`
+	Seq        int       `json:"seq" gorm:"primaryKey"`
+	SizeBytes  int64     `json:"size_bytes"`
+	UploadedAt time.Time `json:"uploaded_at"`
+}
+
+func (VideoRenditionSegment) TableName() string { return "media.video_rendition_segments" }

@@ -32,6 +32,7 @@ func All() []any {
 		&Video{},
 		&VideoSegment{},
 		&VideoRendition{},
+		&VideoRenditionSegment{},
 		&JobRun{},
 		&JobSchedule{},
 		&JobWorker{},

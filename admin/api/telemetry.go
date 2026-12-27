@@ -122,10 +122,15 @@ func Videos(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	stats, err := service.GetTranscodeStats(ctx)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	prev, next := pagerURLs(c, page, more)
 	render(c, http.StatusOK, "videos", gin.H{
 		"Title": "Videos", "Nav": "videos", "Filter": filter, "Orgs": orgs, "Statuses": service.VideoStatuses,
-		"Videos": videos, "PrevURL": prev, "NextURL": next,
+		"Videos": videos, "Transcode": stats, "PrevURL": prev, "NextURL": next,
 	})
 }
 
@@ -141,7 +146,14 @@ func Video(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
-	render(c, http.StatusOK, "video", gin.H{"Title": video.ID, "Nav": "videos", "Video": video, "Segments": segments})
+	renditions, err := service.ListVideoRenditions(ctx, video.ID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	render(c, http.StatusOK, "video", gin.H{
+		"Title": video.ID, "Nav": "videos", "Video": video, "Segments": segments, "Renditions": renditions,
+	})
 }
 
 func Ingest(c *gin.Context) {

@@ -283,6 +283,10 @@ func (d Deps) store(ctx context.Context, v *model.Video, r model.VideoRendition,
 	if err := d.Store.Upload(ctx, renditionSegmentKey(v, r.Name, seq), segmentContentType, media); err != nil {
 		return err
 	}
+	stored := model.VideoRenditionSegment{VideoID: v.ID, Name: r.Name, Seq: seq, SizeBytes: int64(len(media)), UploadedAt: time.Now()}
+	if err := d.DB.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&stored).Error; err != nil {
+		return err
+	}
 	if r.InitUploadedAt != nil {
 		return nil
 	}
@@ -295,5 +299,5 @@ func (d Deps) store(ctx context.Context, v *model.Video, r model.VideoRendition,
 	}
 	return d.DB.WithContext(ctx).Model(&model.VideoRendition{}).
 		Where("video_id = ? AND name = ? AND init_uploaded_at IS NULL", v.ID, r.Name).
-		Updates(map[string]any{"codecs": codecs, "init_uploaded_at": time.Now()}).Error
+		Updates(map[string]any{"codecs": codecs, "init_size": len(init), "init_uploaded_at": time.Now()}).Error
 }
