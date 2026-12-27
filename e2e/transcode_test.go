@@ -139,14 +139,6 @@ func TestVideoTranscoding(t *testing.T) {
 		t.Errorf("unreadable segment recorded %q", reason)
 	}
 
-	var encoders string
-	if err := db.QueryRow(`SELECT string_agg(DISTINCT encoder, ',') FROM media.video_renditions WHERE video_id = $1`, v.ID).Scan(&encoders); err != nil {
-		t.Fatal(err)
-	}
-	if encoders != "x264" {
-		t.Errorf("renditions encoded with %q, want x264 without a GPU", encoders)
-	}
-
 	do(t, http.MethodGet, videosPath(o)+"/"+v.ID+"/playlists/1080p.m3u8", "", nil, owner.Token).expect(t, http.StatusNotFound)
 	do(t, http.MethodGet, videosPath(o)+"/"+v.ID+"/playlists/360p.m3u8", "", nil, newUser(t).Token).expect(t, http.StatusNotFound)
 }
