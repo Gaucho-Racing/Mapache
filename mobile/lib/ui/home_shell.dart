@@ -14,8 +14,8 @@ import 'nav.dart';
 import 'kit.dart';
 import 'motion.dart';
 import 'record_screen.dart';
-import 'sessions_screen.dart';
 import 'theme.dart';
+import 'uploads_screen.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key, required this.org});
@@ -27,7 +27,7 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProviderStateMixin {
-  static const _sessionsTab = 2;
+  static const _uploadsTab = 2;
 
   final _navigators = List.generate(3, (_) => GlobalKey<NavigatorState>());
   final _wordmarks = List.generate(3, (_) => WordmarkRegistry());
@@ -70,8 +70,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
     final recording = ref.watch(recorderProvider.select((s) => s.recording));
     final shortcut = ref.watch(recordShortcutProvider);
     final target = _tab == 1 ? shortcut : null;
-    final roots = [HomeScreen(org: org), RecordScreen(org: org), SessionsScreen(org: org)];
-    final offline = online ? null : _OfflineBar(onTap: () => _select(_sessionsTab));
+    final roots = [HomeScreen(org: org), RecordScreen(org: org), UploadsScreen(org: org)];
+    final offline = online ? null : _OfflineBar(onTap: () => _select(_uploadsTab));
     final items = [
       const _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
       _TabItem(
@@ -80,7 +80,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with SingleTickerProvider
         label: recording ? 'Recording' : 'Record',
         color: recording ? Palette.critical : null,
       ),
-      const _TabItem(icon: Icons.cloud_upload_outlined, activeIcon: Icons.cloud_upload, label: 'Sessions'),
+      const _TabItem(icon: Icons.cloud_upload_outlined, activeIcon: Icons.cloud_upload, label: 'Uploads'),
     ];
     final media = MediaQuery.of(context);
     final viewPadding = media.viewPadding;

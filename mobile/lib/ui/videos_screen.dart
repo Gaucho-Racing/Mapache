@@ -18,8 +18,9 @@ import 'uploads.dart';
 
 typedef _Video = ({LocalVideo video, List<LocalSegment> segments});
 
-/// Every video on this phone, newest first. Uploaded segments fold into one
-/// line; what is uploading shows its progress, and what waits is listed.
+/// Video still on this phone, newest first: what is uploading shows its
+/// progress, and what waits or was refused is listed. Videos drop off a
+/// minute after they finish uploading.
 class VideosScreen extends ConsumerStatefulWidget {
   const VideosScreen({super.key});
 
@@ -28,6 +29,7 @@ class VideosScreen extends ConsumerStatefulWidget {
 }
 
 class _VideosScreenState extends ConsumerState<VideosScreen> with Ticking {
+  final _filter = FinishedFilter();
   List<_Video>? _videos;
   Object? _error;
   bool _loading = false;
@@ -73,6 +75,10 @@ class _VideosScreenState extends ConsumerState<VideosScreen> with Ticking {
     final meters = ref.read(uploadMetersProvider);
     final vehicles = vehiclesById(ref);
     final videos = _videos;
+    final listed = [
+      for (final entry in videos ?? const <_Video>[])
+        if (_filter.shows(entry.video.localId, finished: _finished(entry, uploads, online, meters))) entry,
+    ];
 
     return RefreshIndicator(
       color: Palette.foreground,
@@ -88,12 +94,12 @@ class _VideosScreenState extends ConsumerState<VideosScreen> with Ticking {
             FormError('Could not read videos: $error')
           else if (videos == null)
             const Padding(padding: EdgeInsets.only(top: 64), child: Loading())
-          else if (videos.isEmpty)
-            const Notice('No video recorded on this phone yet.')
+          else if (listed.isEmpty)
+            const Notice('Every video on this phone has uploaded.', tone: Tone.good)
           else
             RevealColumn(
               children: [
-                for (final (i, entry) in videos.indexed)
+                for (final (i, entry) in listed.indexed)
                   Padding(
                     key: ValueKey(entry.video.localId),
                     padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
@@ -118,6 +124,24 @@ class _VideosScreenState extends ConsumerState<VideosScreen> with Ticking {
       ),
     );
   }
+}
+
+bool _finished(_Video entry, VideoUploadsState uploads, bool online, UploadMeters meters) {
+  final video = entry.video;
+  if (video.recording || (!video.initDone && video.initSize != null)) return false;
+  final pending = entry.segments.where((s) => s.uploadedAtUs == null && !s.rejected).length;
+  final rejected = entry.segments.where((s) => s.rejected).length;
+  return videoPhase(
+        ids: {video.localId},
+        problem: video.problem != null,
+        pending: pending,
+        rejected: rejected,
+        recording: false,
+        online: online,
+        uploads: uploads,
+        meters: meters,
+      ) ==
+      UploadPhase.done;
 }
 
 class _Summary extends ConsumerWidget {
@@ -190,7 +214,6 @@ class _VideoCard extends StatefulWidget {
 class _VideoCardState extends State<_VideoCard> {
   static const _preview = 8;
 
-  bool _showUploaded = false;
   bool _showAllWaiting = false;
 
   @override
@@ -261,15 +284,6 @@ class _VideoCardState extends State<_VideoCard> {
                   ),
                 ),
               ),
-            if (uploaded.isNotEmpty)
-              _gap(
-                'uploaded',
-                _UploadedGroup(
-                  segments: uploaded,
-                  expanded: _showUploaded,
-                  onToggle: () => setState(() => _showUploaded = !_showUploaded),
-                ),
-              ),
             for (final file in files)
               _gap('file ${file.seq}', _UploadingFile(file: file, speed: speed / widget.meters.videoFiles.length)),
             if (!video.initDone && video.initSize != null && !inFlight.contains(null))
@@ -320,80 +334,6 @@ class _VideoCardState extends State<_VideoCard> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [if (!first) const Divider(height: 17), child],
   );
-}
-
-class _UploadedGroup extends StatelessWidget {
-  const _UploadedGroup({required this.segments, required this.expanded, required this.onToggle});
-
-  final List<LocalSegment> segments;
-  final bool expanded;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = segments.fold(0, (n, s) => n + s.sizeBytes);
-    final first = segments.first.startedAtUs;
-    final last = segments.last.startedAtUs + segments.last.durationUs;
-    return Container(
-      decoration: BoxDecoration(color: Palette.panelRaised, borderRadius: BorderRadius.circular(Radii.lg)),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.lg),
-        border: Border.all(color: Palette.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  const Icon(Icons.cloud_done_outlined, size: 16, color: Palette.good),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${segments.length} uploaded · ${bytes(size)}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                        Text('${_time(first)}–${_time(last)}', style: mono(size: 12, color: Palette.mutedForeground)),
-                      ],
-                    ),
-                  ),
-                  AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
-                    duration: Motion.of(context, Motion.normal),
-                    curve: Motion.curve,
-                    child: const Icon(Icons.expand_more, size: 18, color: Palette.mutedForeground),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Reveal(
-            child: expanded
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (i, s) in segments.indexed) ...[
-                          if (i > 0) const Divider(height: 17),
-                          _SegmentRow.of(s),
-                        ],
-                      ],
-                    ),
-                  )
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _UploadingFile extends StatelessWidget {

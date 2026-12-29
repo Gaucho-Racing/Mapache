@@ -24,7 +24,7 @@ import 'videos_screen.dart';
 typedef _Saved = ({List<Recording> recordings, Map<String, VideoSummary> videos, int untracked});
 
 /// A recording, its video, or video recorded before recordings were tracked.
-typedef _Session = ({
+typedef _Recording = ({
   String id,
   Scope scope,
   DateTime startedAt,
@@ -33,18 +33,21 @@ typedef _Session = ({
   VideoSummary? video,
 });
 
-/// Every session on this phone, current and past, with how much of its
-/// signals and video has uploaded, plus the connection and upload totals.
-class SessionsScreen extends ConsumerStatefulWidget {
-  const SessionsScreen({super.key, required this.org});
+typedef _Phases = ({UploadPhase? signals, UploadPhase? video});
+
+/// What is still on this phone waiting to upload, recording by recording,
+/// with the connection and how much is left.
+class UploadsScreen extends ConsumerStatefulWidget {
+  const UploadsScreen({super.key, required this.org});
 
   final Organization org;
 
   @override
-  ConsumerState<SessionsScreen> createState() => _SessionsScreenState();
+  ConsumerState<UploadsScreen> createState() => _UploadsScreenState();
 }
 
-class _SessionsScreenState extends ConsumerState<SessionsScreen> with Ticking {
+class _UploadsScreenState extends ConsumerState<UploadsScreen> with Ticking {
+  final _filter = FinishedFilter();
   _Saved? _saved;
   Object? _error;
   int _ticks = 0;
@@ -88,7 +91,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> with Ticking {
     }
   }
 
-  List<_Session> _sessions(_Saved saved) {
+  List<_Recording> _recordings(_Saved saved) {
     final recorded = {for (final r in saved.recordings) r.id};
     return [
       for (final r in saved.recordings)
@@ -108,10 +111,40 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> with Ticking {
     final meters = ref.read(uploadMetersProvider);
     final vehicles = vehiclesById(ref);
     final saved = _saved;
-    final sessions = saved == null ? const <_Session>[] : _sessions(saved);
+
+    final listed = <(_Recording, _Phases, bool)>[];
+    for (final r in saved == null ? const <_Recording>[] : _recordings(saved)) {
+      final active = recorder.recording && recorder.recordingId == r.id;
+      final phases = (
+        signals: r.signals == null
+            ? null
+            : signalsPhase(
+                scope: r.signals!.scope,
+                pending: r.signals!.pending,
+                active: active,
+                network: network,
+                recorder: recorder,
+                backlog: backlog,
+              ),
+        video: r.video == null
+            ? null
+            : videoPhase(
+                ids: r.video!.parts,
+                problem: r.video!.problem != null,
+                pending: r.video!.pending,
+                rejected: r.video!.rejected,
+                recording: r.video!.recording,
+                online: network.online,
+                uploads: uploads,
+                meters: meters,
+              ),
+      );
+      final finished = !active && UploadPhase.worst([?phases.signals, ?phases.video]) == UploadPhase.done;
+      if (_filter.shows(r.id, finished: finished)) listed.add((r, phases, active));
+    }
 
     return MapachePage(
-      title: 'Sessions',
+      title: 'Uploads',
       child: Builder(
         builder: (context) => RefreshIndicator(
           color: Palette.foreground,
@@ -126,31 +159,27 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> with Ticking {
             children: [
               _ConnectionPanel(network: network),
               const SizedBox(height: 16),
-              _UploadsPanel(saved: saved, meters: meters, online: network.online),
+              _WaitingPanel(saved: saved, meters: meters, online: network.online),
               const SizedBox(height: 24),
-              const SectionLabel('Sessions'),
+              const SectionLabel('Recordings'),
               if (_error case final error?)
-                FormError('Could not read sessions: $error')
+                FormError('Could not read recordings: $error')
               else if (saved == null)
                 const Padding(padding: EdgeInsets.only(top: 32), child: Loading())
-              else if (sessions.isEmpty)
-                const Notice('No sessions recorded on this phone yet.')
+              else if (listed.isEmpty)
+                const Notice('Everything recorded on this phone has uploaded.', tone: Tone.good)
               else
                 RevealColumn(
                   children: [
-                    for (final (i, s) in sessions.indexed)
+                    for (final (i, (r, phases, active)) in listed.indexed)
                       Padding(
-                        key: ValueKey(s.id),
+                        key: ValueKey(r.id),
                         padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                        child: _SessionCard(
-                          session: s,
-                          vehicle: vehicles[s.scope.vehicleId],
-                          active: recorder.recording && recorder.recordingId == s.id,
-                          network: network,
-                          recorder: recorder,
-                          backlog: backlog,
-                          uploads: uploads,
-                          meters: meters,
+                        child: _RecordingCard(
+                          recording: r,
+                          phases: phases,
+                          vehicle: vehicles[r.scope.vehicleId],
+                          active: active,
                         ),
                       ),
                   ],
@@ -202,8 +231,8 @@ class _ConnectionPanel extends ConsumerWidget {
   }
 }
 
-class _UploadsPanel extends StatelessWidget {
-  const _UploadsPanel({required this.saved, required this.meters, required this.online});
+class _WaitingPanel extends StatelessWidget {
+  const _WaitingPanel({required this.saved, required this.meters, required this.online});
 
   final _Saved? saved;
   final UploadMeters meters;
@@ -222,7 +251,7 @@ class _UploadsPanel extends StatelessWidget {
     final segments = videos.fold(0, (n, v) => n + v.pending);
     final videoLeft = videos.fold(0, (n, v) => n + v.pendingBytes) - meters.videoInFlight;
     return Panel(
-      title: 'Uploads',
+      title: 'On this phone',
       padded: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,8 +261,8 @@ class _UploadsPanel extends StatelessWidget {
             icon: Icons.sensors,
             title: 'Signals',
             detail: signals == 0
-                ? 'All uploaded'
-                : _progress('${count(signals)} on phone', meters.signals, rate(meters.signals.perSecond), signals),
+                ? 'Nothing waiting'
+                : _progress('${count(signals)} waiting', meters.signals, rate(meters.signals.perSecond), signals),
             onTap: () => openSignals(context),
           ),
           const Divider(height: 1),
@@ -241,9 +270,9 @@ class _UploadsPanel extends StatelessWidget {
             icon: Icons.videocam_outlined,
             title: 'Videos',
             detail: segments == 0
-                ? 'All uploaded'
+                ? 'Nothing waiting'
                 : _progress(
-                    '${count(segments)} segments · ${bytes(videoLeft)} on phone',
+                    '${count(segments)} segments · ${bytes(videoLeft)} waiting',
                     meters.videoBytes,
                     byteRate(meters.videoBytes.perSecond),
                     videoLeft,
@@ -256,62 +285,27 @@ class _UploadsPanel extends StatelessWidget {
   }
 }
 
-class _SessionCard extends StatelessWidget {
-  const _SessionCard({
-    required this.session,
-    required this.vehicle,
-    required this.active,
-    required this.network,
-    required this.recorder,
-    required this.backlog,
-    required this.uploads,
-    required this.meters,
-  });
+class _RecordingCard extends StatelessWidget {
+  const _RecordingCard({required this.recording, required this.phases, required this.vehicle, required this.active});
 
-  final _Session session;
+  final _Recording recording;
+  final _Phases phases;
   final Vehicle? vehicle;
   final bool active;
-  final NetworkState network;
-  final RecorderState recorder;
-  final BacklogState backlog;
-  final VideoUploadsState uploads;
-  final UploadMeters meters;
 
   @override
   Widget build(BuildContext context) {
-    final r = session.signals;
-    final v = session.video;
-    final signals = r == null
-        ? null
-        : signalsPhase(
-            scope: r.scope,
-            pending: r.pending,
-            active: active,
-            network: network,
-            recorder: recorder,
-            backlog: backlog,
-          );
-    final video = v == null
-        ? null
-        : videoPhase(
-            ids: v.parts,
-            problem: v.problem != null,
-            pending: v.pending,
-            rejected: v.rejected,
-            recording: v.recording,
-            online: network.online,
-            uploads: uploads,
-            meters: meters,
-          );
-    final both = signals != null && video != null;
-    final length = (session.endedAt ?? DateTime.now()).difference(session.startedAt);
+    final r = recording.signals;
+    final v = recording.video;
+    final both = phases.signals != null && phases.video != null;
+    final length = (recording.endedAt ?? DateTime.now()).difference(recording.startedAt);
 
     return StatusCard(
       title: vehicle?.name ?? 'Vehicle',
-      subtitle: '${clock(session.startedAt)} · ${elapsed(length)}',
+      subtitle: '${clock(recording.startedAt)} · ${elapsed(length)}',
       status: active
           ? const Tag('Recording', variant: BadgeVariant.live, icon: Icons.circle)
-          : UploadPhase.worst([?signals, ?video]).status,
+          : UploadPhase.worst([?phases.signals, ?phases.video]).status,
       children: [
         RevealColumn(
           children: [
@@ -319,11 +313,11 @@ class _SessionCard extends StatelessWidget {
               ProgressLine(
                 key: const ValueKey('signals'),
                 label: 'Signals',
-                status: both ? signals.status : null,
+                status: both ? phases.signals!.status : null,
                 value: r.collected == 0 ? (active ? null : 1) : r.sent / r.collected,
                 detail: [
                   '${count(r.sent)} of ${count(r.collected)} sent',
-                  if (r.pending > 0) '${count(r.pending)} on phone',
+                  if (r.pending > 0) '${count(r.pending)} waiting',
                   if (r.dropped > 0) '${count(r.dropped)} dropped',
                 ].join(' · '),
               ),
@@ -336,11 +330,11 @@ class _SessionCard extends StatelessWidget {
                   padding: EdgeInsets.only(top: r == null ? 0 : 14),
                   child: ProgressLine(
                     label: 'Video',
-                    status: both ? video.status : null,
+                    status: both ? phases.video!.status : null,
                     value: v.bytes == 0 ? (v.recording ? null : 1) : (v.bytes - v.pendingBytes) / v.bytes,
                     detail: [
                       '${v.uploaded} of ${v.segments} segments',
-                      if (v.pending > 0) '${bytes(v.pendingBytes)} on phone' else bytes(v.bytes),
+                      if (v.pending > 0) '${bytes(v.pendingBytes)} waiting' else bytes(v.bytes),
                       if (v.rejected > 0) '${v.rejected} refused',
                     ].join(' · '),
                   ),

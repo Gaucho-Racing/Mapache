@@ -37,6 +37,28 @@ enum UploadPhase {
       phases.fold(UploadPhase.done, (a, b) => a.index <= b.index ? a : b);
 }
 
+/// Decides which uploads to list: everything still on the phone or on its
+/// way, plus anything seen finishing for a minute after, so a card does not
+/// vanish the moment it completes. Work already finished when first seen is
+/// never listed.
+class FinishedFilter {
+  static const grace = Duration(minutes: 1);
+
+  final _unfinished = <String>{};
+  final _finishedAt = <String, DateTime>{};
+
+  bool shows(String id, {required bool finished}) {
+    if (!finished) {
+      _unfinished.add(id);
+      _finishedAt.remove(id);
+      return true;
+    }
+    if (_unfinished.remove(id)) _finishedAt[id] = DateTime.now();
+    final at = _finishedAt[id];
+    return at != null && DateTime.now().difference(at) < grace;
+  }
+}
+
 /// Rebuilds every second while visible, for rates and progress that change
 /// too often to watch.
 mixin Ticking<T extends StatefulWidget> on State<T> {
