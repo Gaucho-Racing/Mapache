@@ -26,6 +26,8 @@ class SignalsScreen extends ConsumerStatefulWidget {
 }
 
 class _SignalsScreenState extends ConsumerState<SignalsScreen> with Ticking {
+  final _filter = FinishedFilter();
+  final _seen = <Scope>{};
   Map<Scope, int>? _pending;
   int _ticks = 0;
 
@@ -46,7 +48,12 @@ class _SignalsScreenState extends ConsumerState<SignalsScreen> with Ticking {
 
   Future<void> _reload() async {
     final pending = await ref.read(outboxProvider).pending();
-    if (mounted) setState(() => _pending = pending);
+    if (mounted) {
+      setState(() {
+        _pending = pending;
+        _seen.addAll(pending.keys);
+      });
+    }
   }
 
   @override
@@ -57,6 +64,11 @@ class _SignalsScreenState extends ConsumerState<SignalsScreen> with Ticking {
     final meters = ref.read(uploadMetersProvider);
     final vehicles = vehiclesById(ref);
     final pending = _pending;
+    final listed = [
+      for (final scope in _seen)
+        if (_filter.shows('${scope.deviceId}/${scope.vehicleId}', finished: (pending?[scope] ?? 0) == 0))
+          (scope: scope, count: pending?[scope] ?? 0),
+    ];
     final onPhone = pending?.values.fold(0, (n, c) => n + c) ?? 0;
     final link = recorder.recording ? recorder.link : backlog.link;
     final error = recorder.recording && recorder.link != LinkState.connected ? recorder.linkError : backlog.error;
@@ -103,12 +115,12 @@ class _SignalsScreenState extends ConsumerState<SignalsScreen> with Ticking {
           const SectionLabel('On this phone'),
           if (pending == null)
             const Padding(padding: EdgeInsets.only(top: 32), child: Loading())
-          else if (pending.isEmpty)
+          else if (listed.isEmpty)
             const Notice('Every signal has uploaded.', tone: Tone.good)
           else
             RowGroup(
               children: [
-                for (final MapEntry(key: scope, value: n) in pending.entries)
+                for (final (:scope, count: n) in listed)
                   SettingRow(
                     key: ValueKey(scope),
                     title: vehicles[scope.vehicleId]?.name ?? 'Vehicle',
