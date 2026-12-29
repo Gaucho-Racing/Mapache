@@ -91,8 +91,13 @@ func validateSignals(m Message, fail, warn func(int, string, ...any), checkNode 
 
 	occupied := map[int]string{}
 	muxed := map[uint64]map[int]string{}
-	for _, s := range m.Signals {
+	for i := range m.Signals {
+		s := &m.Signals[i]
 		owner := fmt.Sprintf("%s.%s", m.Name, s.Name)
+		undecodable := func(format string, args ...any) {
+			s.Decodable = false
+			warn(s.line, format+"; it will not be decoded", args...)
+		}
 		if seen[s.Name] {
 			fail(s.line, "message %s has more than one signal named %s", m.Name, s.Name)
 		}
@@ -101,7 +106,8 @@ func validateSignals(m Message, fail, warn func(int, string, ...any), checkNode 
 			checkNode(s.line, r, "receiver", owner)
 		}
 		if s.MultiplexValue != nil && switches == 0 {
-			fail(s.line, "signal %s is multiplexed but its message has no multiplexer switch", owner)
+			undecodable("signal %s is multiplexed but its message has no multiplexer switch", owner)
+			continue
 		}
 		if s.Factor == 0 {
 			warn(s.line, "signal %s has a factor of 0, so it always reads %g", owner, s.Offset)
@@ -111,18 +117,18 @@ func validateSignals(m Message, fail, warn func(int, string, ...any), checkNode 
 		}
 		switch {
 		case s.Size == 0 || s.Size > MaxSignalLen:
-			fail(s.line, "signal %s is %d bits; signals are 1 to %d bits", owner, s.Size, MaxSignalLen)
+			undecodable("signal %s is %d bits; signals are 1 to %d bits", owner, s.Size, MaxSignalLen)
 			continue
 		case s.ValueType == Float && s.Size != 16 && s.Size != 32:
-			fail(s.line, "signal %s is a float but %d bits long; floats are 16 or 32 bits", owner, s.Size)
+			undecodable("signal %s is a float but %d bits long; floats are 16 or 32 bits", owner, s.Size)
 			continue
 		case s.ValueType == Double && s.Size != 64:
-			fail(s.line, "signal %s is a double but %d bits long; doubles are 64 bits", owner, s.Size)
+			undecodable("signal %s is a double but %d bits long; doubles are 64 bits", owner, s.Size)
 			continue
 		}
 		bits := s.Bits()
 		if slices.ContainsFunc(bits, func(b int) bool { return b < 0 || b >= m.Size*8 }) {
-			fail(s.line, "signal %s (start bit %d, %d bits, %s) does not fit in %d-byte message %s", owner, s.StartBit, s.Size, s.ByteOrder, m.Size, m.Name)
+			undecodable("signal %s (start bit %d, %d bits, %s) does not fit in %d-byte message %s", owner, s.StartBit, s.Size, s.ByteOrder, m.Size, m.Name)
 			continue
 		}
 		if extended {

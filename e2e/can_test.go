@@ -71,6 +71,7 @@ type canSignal struct {
 	Unit              string   `json:"unit"`
 	Comment           string   `json:"comment"`
 	Multiplexer       bool     `json:"multiplexer"`
+	Decodable         bool     `json:"decodable"`
 	MultiplexValue    *uint64  `json:"multiplex_value"`
 	Receivers         []string `json:"receivers"`
 	ValueDescriptions []struct {
@@ -244,10 +245,18 @@ func TestInvalidDBCFilesAreRejected(t *testing.T) {
 		t.Errorf("syntax problem = %+v", problem)
 	}
 
-	overlapping := "BU_: ECU\nBO_ 1 A: 8 ECU\nBO_ 1 B: 8 ECU\n SG_ S : 60|8@1+ (1,0) [0|0] \"\" ECU\n"
-	uploadDBC(t, o, d, owner, "bad.dbc", "", overlapping).expect(t, http.StatusUnprocessableEntity).decode(t, &problem)
-	if len(problem.Problems) != 2 || problem.Problems[0].Line != 3 || problem.Problems[1].Line != 4 {
+	duplicateID := "BU_: ECU\nBO_ 1 A: 8 ECU\nBO_ 1 B: 8 ECU\n SG_ S : 60|8@1+ (1,0) [0|0] \"\" ECU\n"
+	uploadDBC(t, o, d, owner, "bad.dbc", "", duplicateID).expect(t, http.StatusUnprocessableEntity).decode(t, &problem)
+	if len(problem.Problems) != 1 || problem.Problems[0].Line != 3 {
 		t.Errorf("validation problems = %+v", problem)
+	}
+
+	var flagged canVersionDetail
+	pastTheEnd := "BU_: ECU\nBO_ 1 A: 1 ECU\n SG_ Fine : 0|8@1+ (1,0) [0|0] \"\" ECU\n SG_ Late : 8|8@1+ (1,0) [0|0] \"\" ECU\n"
+	uploadDBC(t, o, d, owner, "flagged.dbc", "", pastTheEnd).expect(t, http.StatusCreated).decode(t, &flagged)
+	signals := flagged.Definition.Messages[0].Signals
+	if flagged.WarningCount != 1 || !signals[0].Decodable || signals[1].Decodable {
+		t.Errorf("signal past the end = %+v, warnings %d", signals, flagged.WarningCount)
 	}
 
 	uploadDBC(t, o, d, owner, "empty.dbc", "", "").expect(t, http.StatusBadRequest)
@@ -255,7 +264,7 @@ func TestInvalidDBCFilesAreRejected(t *testing.T) {
 
 	var detail canDatabase
 	call(t, http.MethodGet, canDatabasesPath(o)+"/"+d.ID, nil, owner.Token).expect(t, http.StatusOK).decode(t, &detail)
-	if detail.VersionCount != 0 {
+	if detail.VersionCount != 1 {
 		t.Errorf("rejected files were stored: %+v", detail)
 	}
 }

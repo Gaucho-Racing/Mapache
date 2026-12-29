@@ -129,7 +129,7 @@ func TestParseSignals(t *testing.T) {
 		Name: "Speed", StartBit: 0, Size: 16, ByteOrder: LittleEndian, ValueType: Integer,
 		Factor: 0.01, Max: 655.35, Unit: "km/h", Receivers: []string{"Dash", "Inverter"},
 		Comment: "Vehicle speed", Attributes: []Attribute{{"GenSigStartValue", "42"}}, StartValue: ptr(42.0),
-		line: speed.line,
+		Decodable: true, line: speed.line,
 	}
 	if !reflect.DeepEqual(speed, want) {
 		t.Errorf("Speed =\n%+v\nwant\n%+v", speed, want)
@@ -268,12 +268,6 @@ func TestValidationErrors(t *testing.T) {
 		{"duplicate name", "BO_ 1 M: 8 A\nBO_ 2 M: 8 A\n", "more than one message is named M"},
 		{"duplicate signal", "BO_ 1 M: 8 A\n SG_ S : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ S : 8|8@1+ (1,0) [0|0] \"\" B\n", "more than one signal named S"},
 		{"oversized message", "BO_ 1 M: 65 A\n", "at most 64"},
-		{"signal past the end", "BO_ 1 M: 1 A\n SG_ S : 4|8@1+ (1,0) [0|0] \"\" B\n", "does not fit in 1-byte message M"},
-		{"big endian past the end", "BO_ 1 M: 1 A\n SG_ S : 3|8@0+ (1,0) [0|0] \"\" B\n", "does not fit"},
-		{"zero length signal", "BO_ 1 M: 8 A\n SG_ S : 0|0@1+ (1,0) [0|0] \"\" B\n", "signals are 1 to 64 bits"},
-		{"float length", "BO_ 1 M: 8 A\n SG_ S : 0|8@1+ (1,0) [0|0] \"\" B\nSIG_VALTYPE_ 1 S : 1;\n", "floats are 16 or 32 bits"},
-		{"double length", "BO_ 1 M: 8 A\n SG_ S : 0|32@1+ (1,0) [0|0] \"\" B\nSIG_VALTYPE_ 1 S 2;\n", "doubles are 64 bits"},
-		{"multiplexed without switch", "BO_ 1 M: 8 A\n SG_ S m1 : 0|8@1+ (1,0) [0|0] \"\" B\n", "no multiplexer switch"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,6 +279,41 @@ func TestValidationErrors(t *testing.T) {
 			if !strings.Contains(invalid.Problems[0].Message, tt.want) {
 				t.Errorf("problem = %q, want it to contain %q", invalid.Problems[0].Message, tt.want)
 			}
+		})
+	}
+}
+
+func TestUndecodableSignals(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"signal past the end", "BO_ 1 M: 1 A\n SG_ S : 4|8@1+ (1,0) [0|0] \"\" B\n", "does not fit in 1-byte message M"},
+		{"big endian past the end", "BO_ 1 M: 1 A\n SG_ S : 3|8@0+ (1,0) [0|0] \"\" B\n", "does not fit"},
+		{"zero length signal", "BO_ 1 M: 8 A\n SG_ S : 0|0@1+ (1,0) [0|0] \"\" B\n", "signals are 1 to 64 bits"},
+		{"float length", "BO_ 1 M: 8 A\n SG_ S : 0|8@1+ (1,0) [0|0] \"\" B\nSIG_VALTYPE_ 1 S : 1;\n", "floats are 16 or 32 bits"},
+		{"double length", "BO_ 1 M: 8 A\n SG_ S : 0|32@1+ (1,0) [0|0] \"\" B\nSIG_VALTYPE_ 1 S 2;\n", "doubles are 64 bits"},
+		{"multiplexed without switch", "BO_ 1 M: 8 A\n SG_ S m1 : 0|8@1+ (1,0) [0|0] \"\" B\n", "no multiplexer switch"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			first := strings.Index(tt.src, "\n") + 1
+			src := header + tt.src[:first] + " SG_ Fine : 0|1@1+ (1,0) [0|0] \"\" B\n" + tt.src[first:]
+			db, err := Parse([]byte(src))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			signals := db.Messages[0].Signals
+			if len(signals) != 2 || !signals[0].Decodable || signals[1].Decodable {
+				t.Errorf("signals = %+v, want Fine decodable and S not", signals)
+			}
+			for _, w := range db.Warnings {
+				if strings.Contains(w.Message, tt.want) && strings.Contains(w.Message, "will not be decoded") {
+					return
+				}
+			}
+			t.Errorf("warnings = %+v, want one containing %q", db.Warnings, tt.want)
 		})
 	}
 }

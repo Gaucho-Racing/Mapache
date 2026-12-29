@@ -122,6 +122,7 @@ function MessageDetail({ message }: { message: DBCMessage }) {
   const [highlighted, setHighlighted] = useState<string | null>(null)
 
   const active = signals.filter((s) => {
+    if (!s.decodable) return false
     if (s.multiplex_value === null && !s.multiplex_ranges?.length) return true
     if (s.multiplex_value === mux) return true
     return (s.multiplex_ranges ?? []).some((r) => mux >= r.low && mux <= r.high)
@@ -222,6 +223,7 @@ function SignalRow({
           <span className="font-mono text-xs font-medium">{s.name}</span>
           {s.multiplexer && <Badge variant="outline">Multiplexer</Badge>}
           {s.multiplex_value !== null && <Badge variant="outline">When {s.multiplex_value}</Badge>}
+          {!s.decodable && <Badge variant="outline">Not decoded</Badge>}
         </div>
         {s.comment && <div className="mt-0.5 text-xs text-muted-foreground">{s.comment}</div>}
         {values.length > 0 && (

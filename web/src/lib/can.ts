@@ -28,6 +28,7 @@ export type DBCSignal = {
   value_descriptions: ValueDescription[] | null
   attributes: Attribute[] | null
   start_value: number | null
+  decodable: boolean
 }
 
 export type DBCMessage = {

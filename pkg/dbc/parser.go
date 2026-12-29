@@ -465,7 +465,7 @@ func (p *parser) signal() {
 	if p.current == nil {
 		p.fail(t, "signal outside a message")
 	}
-	s := Signal{Name: p.ident("signal name"), ValueType: Integer, line: t.line}
+	s := Signal{Name: p.ident("signal name"), ValueType: Integer, Decodable: true, line: t.line}
 	if p.peek().kind == tokIdent {
 		mux := p.next()
 		if mux.text == "m" {

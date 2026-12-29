@@ -128,7 +128,10 @@ type Signal struct {
 	Attributes        []Attribute        `json:"attributes"`
 	// Derived from the GenSigStartValue attribute, as a raw value.
 	StartValue *float64 `json:"start_value"`
-	line       int
+	// Decodable is false for a signal its message cannot hold, such as one
+	// running past the end of the payload. The rest of the file still works.
+	Decodable bool `json:"decodable"`
+	line      int
 }
 
 // MultiplexRange comes from SG_MUL_VAL_: the signal is present while Switch
