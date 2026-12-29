@@ -93,6 +93,20 @@ func InitializeRoutes(router *gin.Engine) {
 	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", EnableKafka)
 	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", DisableKafka)
 
+	core.GET("/orgs/:org/vehicles/:vehicle/can-databases", ListCANAssignments)
+	core.POST("/orgs/:org/vehicles/:vehicle/can-databases", AssignCANVersion)
+	core.DELETE("/orgs/:org/vehicles/:vehicle/can-databases/:assignment", RemoveCANAssignment)
+
+	core.GET("/orgs/:org/can-databases", ListCANDatabases)
+	core.POST("/orgs/:org/can-databases", CreateCANDatabase)
+	core.GET("/orgs/:org/can-databases/:database", GetCANDatabase)
+	core.PATCH("/orgs/:org/can-databases/:database", UpdateCANDatabase)
+	core.DELETE("/orgs/:org/can-databases/:database", DeleteCANDatabase)
+	core.POST("/orgs/:org/can-databases/:database/versions", CreateCANVersion)
+	core.GET("/orgs/:org/can-databases/:database/versions/:version", GetCANVersion)
+	core.GET("/orgs/:org/can-databases/:database/versions/:version/file", GetCANVersionFile)
+	core.DELETE("/orgs/:org/can-databases/:database/versions/:version", DeleteCANVersion)
+
 	core.GET("/orgs/:org/devices", ListDevices)
 	core.POST("/orgs/:org/devices", CreateDevice)
 	core.PATCH("/orgs/:org/devices/:device", UpdateDevice)
@@ -142,6 +156,7 @@ func actor(c *gin.Context) service.Actor {
 func respond(c *gin.Context, status int, data any, err error) {
 	var invalid *service.ValidationError
 	var exists *service.DeviceExistsError
+	var badDBC *service.DBCError
 	switch {
 	case err == nil:
 		if data == nil {
@@ -151,6 +166,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(status, data)
 	case errors.As(err, &invalid):
 		c.JSON(http.StatusBadRequest, gin.H{"message": invalid.Message})
+	case errors.As(err, &badDBC):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": badDBC.Message, "problems": badDBC.Problems})
 	case errors.As(err, &exists):
 		c.JSON(http.StatusConflict, gin.H{"message": exists.Error(), "device": exists.Device})
 	case errors.Is(err, service.ErrNotFound):
@@ -159,7 +176,9 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
 		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
-		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrNoProfile):
+		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrNoProfile),
+		errors.Is(err, service.ErrCANNameTaken), errors.Is(err, service.ErrVersionInUse), errors.Is(err, service.ErrDatabaseInUse),
+		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrKafkaUnavailable):
 		slog.Error("kafka topics", "path", c.FullPath(), "error", err)

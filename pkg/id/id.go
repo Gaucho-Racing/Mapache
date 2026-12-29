@@ -27,6 +27,9 @@ const (
 	Job               Prefix = "job"
 	JobRun            Prefix = "jrn"
 	VehicleSession    Prefix = "vss"
+	CANDatabase       Prefix = "cdb"
+	CANVersion        Prefix = "cdv"
+	CANAssignment     Prefix = "vcd"
 )
 
 func New(p Prefix) string {

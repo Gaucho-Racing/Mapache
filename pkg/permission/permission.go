@@ -13,6 +13,7 @@ const (
 	VehiclesManage Permission = "vehicles.manage"
 	DevicesManage  Permission = "devices.manage"
 	SessionsManage Permission = "sessions.manage"
+	CANManage      Permission = "can.manage"
 )
 
 type Definition struct {
@@ -30,6 +31,7 @@ var Catalog = []Definition{
 	{VehiclesManage, "Manage vehicles", "Add, edit and archive vehicles"},
 	{DevicesManage, "Manage devices", "Add and disable devices, connect them to vehicles and manage their upload keys"},
 	{SessionsManage, "Manage sessions", "Create, rename, trim, split, merge and remove sessions, and change how they are detected"},
+	{CANManage, "Manage CAN Databases", "Upload DBC files and choose which version each vehicle decodes with"},
 }
 
 func Valid(key string) bool {

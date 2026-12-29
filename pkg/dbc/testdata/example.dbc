@@ -1,0 +1,67 @@
+VERSION "1.2"
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	SIG_VALTYPE_
+	SG_MUL_VAL_
+
+BS_: 500 : 12,34
+
+BU_: ECU Dash  Inverter
+
+VAL_TABLE_ Gear 0 "Neutral" 1 "First" -1 "Reverse" ;
+
+BO_ 256 Status: 8 ECU
+ SG_ Speed : 0|16@1+ (0.01,0) [0|655.35] "km/h" Dash,Inverter
+ SG_ Torque : 23|12@0- (0.5,-10) [-1034|1013.5] "Nm" Inverter
+ SG_ Gear : 32|3@1- (1,0) [-1|1] "" Dash
+ SG_ Ratio : 40|16@1+ (1E-3,0) [0|6.5535e1] "" Vector__XXX
+
+BO_ 2566844926 Battery: 64 Inverter
+ SG_ Mode M : 0|8@1+ (1,0) [0|0] "" ECU
+ SG_ CellVoltage m0 : 8|16@1+ (0.001,0) [0|5] "V" ECU
+ SG_ CellTemp m1 : 8|16@1- (0.1,0) [-40|125] "degC" ECU
+ SG_ Current : 64|32@1- (1,0) [0|0] "A" ECU
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ Orphan : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_TX_BU_ 2566844926 : Inverter,ECU;
+
+EV_ Ignition: 0 [0|1] "" 0 1 DUMMY_NODE_VECTOR8001 ECU, Dash;
+ENVVAR_DATA_ Ignition: 4;
+
+CM_ "Network \"under test\"";
+CM_ BU_ ECU "Engine control";
+CM_ BO_ 256 "Main status
+over two lines";
+CM_ SG_ 256 Speed "Vehicle speed";
+CM_ EV_ Ignition "Key position";
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_ SG_ "GenSigStartValue" FLOAT -3.4E+038 3.4E+038;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BU_ "NodeLayer" HEX 0 255;
+BA_DEF_REL_ BU_SG_REL_ "GenSigTimeout" INT 0 1000;
+BA_DEF_DEF_ "GenMsgCycleTime" 100;
+BA_DEF_DEF_ "VFrameFormat" "StandardCAN";
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_DEF_DEF_ "BusType" "CAN";
+BA_DEF_DEF_ "NodeLayer" 0;
+BA_DEF_DEF_REL_ "GenSigTimeout" 0;
+BA_ "BusType" "CAN FD";
+BA_ "NodeLayer" BU_ ECU 3;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+BA_ "VFrameFormat" BO_ 2566844926 15;
+BA_ "GenSigStartValue" SG_ 256 Speed 42;
+BA_REL_ "GenSigTimeout" BU_SG_REL_ Dash SG_ 256 Speed 250;
+VAL_ 256 Gear 0 "Neutral" 1 "First" -1 "Reverse" ;
+VAL_ 2566844926 Mode 0 "Voltages" 1 "Temperatures";
+VAL_ Ignition 0 "Off" 1 "On";
+SIG_VALTYPE_ 2566844926 Current : 1;
+SIG_GROUP_ 256 Drive 1 : Speed Torque;
+SG_MUL_VAL_ 2566844926 CellTemp Mode 1-1, 3-5;
