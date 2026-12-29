@@ -238,7 +238,7 @@ func TestSyntaxErrors(t *testing.T) {
 		{"bad byte order", "BU_: A\nBO_ 1 M: 8 A\n SG_ S : 0|8@2+ (1,0) [0|0] \"\" A\n", 3, 14, "byte order"},
 		{"missing colon", "BU_: A\nBO_ 1 M 8 A\n", 2, 9, `expected ":"`},
 		{"signal outside message", "BU_: A\n SG_ S : 0|8@1+ (1,0) [0|0] \"\" A\n", 2, 2, "signal outside a message"},
-		{"unterminated value description", "VAL_ 1 S 0 \"a\"\nBO_ 1 M: 8 A\n", 2, 1, `expected ";"`},
+		{"unterminated value description", "VAL_ 1 S 0 \"a\" BO_\n", 1, 16, "expected value"},
 		{"bad multiplexer", "BU_: A\nBO_ 1 M: 8 A\n SG_ S x : 0|8@1+ (1,0) [0|0] \"\" A\n", 3, 8, "multiplexer"},
 		{"extended ID beyond 29 bits", "BU_: A\nBO_ 4294967295 M: 8 A\n", 2, 1, "beyond 29 bits"},
 	}
@@ -305,6 +305,10 @@ func TestWarnings(t *testing.T) {
 		{"unsupported statement", "BO_ 1 M: 8 A\nCAT_DEF_ 1 X 0;\n", "ignored CAT_DEF_"},
 		{"zero factor", "BO_ 1 M: 8 A\n SG_ S : 0|8@1+ (0,5) [0|0] \"\" B\n", "factor of 0"},
 		{"undefined attribute", "BA_ \"Foo\" 1;\n", "Foo has no definition"},
+		{"missing semicolon before the next statement", "BO_ 1 M: 8 A\n SG_ S : 0|8@1+ (1,0) [0|0] \"\" B\nVAL_ 1 S 0 \"a\"\nCM_ \"x\"", `missing ";"`},
+		{"signal comment without a signal", "BO_ 1 M: 8 A\nCM_ SG_ 1 \"x\";\n", "names no signal"},
+		{"comment without an object type", "BO_ 1 M: 8 A\nCM_ 1 \"x\";\n", "does not say it is for BO_"},
+		{"multiplexer indicator without a value", "BO_ 1 M: 8 A\n SG_ S m : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ T m1 : 8|8@1+ (1,0) [0|0] \"\" B\n", "read it as the multiplexer switch"},
 		{"enum index out of range", "BA_DEF_ \"E\" ENUM \"a\",\"b\";\nBA_ \"E\" 5;\n", "no enum value 5"},
 	}
 	for _, tt := range tests {
@@ -335,10 +339,17 @@ func TestTolerance(t *testing.T) {
 		"BA_DEF_ BO_ \"Text\" STRING ;",
 		"BA_ \"Text\" BO_ 1 Unquoted;",
 		"SIG_VALTYPE_ 1 S 0;",
+		"BO_ 2017 2017_5: 8 Vector__XXX",
+		" SG_ 64_BIT_LE : 0|64@1+ (1,0) [0|0] \"\" Vector__XXX",
+		"BO_ 1073741824 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX",
+		" SG_ Orphan : 0|8@1+ (1,0) [0|0] \"\" Vector__XXX",
 	}, "\r\n") + "\r\n"
 	db, err := Parse([]byte(src))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
+	}
+	if len(db.Messages) != 2 || db.Messages[1].Name != "2017_5" || db.Messages[1].Signals[0].Name != "64_BIT_LE" {
+		t.Fatalf("messages = %+v", db.Messages)
 	}
 	s := db.Messages[0].Signals[0]
 	if s.Factor != 0.1 || s.Min != -150 || s.Max != 150 || s.Unit != "°C" {

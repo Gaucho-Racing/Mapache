@@ -255,7 +255,22 @@ func objectKeyword(t token) bool {
 }
 
 func (p *parser) end() {
-	p.expect(";")
+	if !p.closed() {
+		p.fail(p.peek(), "expected %q, found %s", ";", p.peek())
+	}
+}
+
+// closed consumes the semicolon ending a statement. Some tools leave it out,
+// so the start of the next statement also ends one, with a warning.
+func (p *parser) closed() bool {
+	if p.accept(";") {
+		return true
+	}
+	if p.atStatementBoundary() {
+		p.warn(p.toks[p.pos-1].line, "missing %q at the end of a statement", ";")
+		return true
+	}
+	return false
 }
 
 // atStatementBoundary reports whether the next token begins a new statement,
@@ -399,14 +414,10 @@ func (p *parser) nodes() {
 
 func (p *parser) descriptions() []ValueDescription {
 	var out []ValueDescription
-	for !p.isPunct(";") {
-		if p.atStatementBoundary() {
-			p.fail(p.peek(), "expected %q, found %s", ";", p.peek())
-		}
+	for !p.closed() {
 		v := p.wholeNumber("value")
 		out = append(out, ValueDescription{Value: v, Description: p.str("value description")})
 	}
-	p.end()
 	return out
 }
 
@@ -428,7 +439,7 @@ func (p *parser) message() {
 	}
 	m := &Message{Name: name, Size: int(size), Transmitter: transmitter, line: t.line}
 	switch {
-	case raw&extendedFlag != 0 && name == IndependentMessageName:
+	case name == IndependentMessageName:
 		m.ID = raw
 		p.db.independentMessages = append(p.db.independentMessages, *m)
 		p.current = m
@@ -457,7 +468,10 @@ func (p *parser) signal() {
 	s := Signal{Name: p.ident("signal name"), ValueType: Integer, line: t.line}
 	if p.peek().kind == tokIdent {
 		mux := p.next()
-		if err := parseMux(mux.text, &s); err != nil {
+		if mux.text == "m" {
+			s.Multiplexer = true
+			p.warn(t.line, "signal %s is marked m with no value; read it as the multiplexer switch M", s.Name)
+		} else if err := parseMux(mux.text, &s); err != nil {
 			p.fail(mux, "%v", err)
 		}
 	}
@@ -526,16 +540,12 @@ func parseMux(text string, s *Signal) error {
 
 func (p *parser) nodeList() []string {
 	var nodes []string
-	for !p.isPunct(";") {
-		if p.atStatementBoundary() {
-			p.fail(p.peek(), "expected %q, found %s", ";", p.peek())
-		}
+	for !p.closed() {
 		if p.accept(",") {
 			continue
 		}
 		nodes = append(nodes, p.ident("node name"))
 	}
-	p.end()
 	return nodes
 }
 
@@ -591,6 +601,13 @@ func environmentAccess(text string) string {
 func (p *parser) comment() {
 	t := p.next()
 	c := pendingComment{line: t.line}
+	if p.peek().kind == tokNumber {
+		id := p.messageID()
+		p.str("comment")
+		p.end()
+		p.warn(t.line, "ignored a comment for message ID %d that does not say it is for BO_", id)
+		return
+	}
 	if objectKeyword(p.peek()) {
 		obj := p.next()
 		switch obj.text {
@@ -600,6 +617,12 @@ func (p *parser) comment() {
 			c.object, c.id = ObjectMessage, p.messageID()
 		case "SG_":
 			c.object, c.id = ObjectSignal, p.messageID()
+			if p.peek().kind == tokString {
+				p.str("comment")
+				p.end()
+				p.warn(t.line, "ignored a signal comment for message ID %d that names no signal", c.id)
+				return
+			}
 			c.name = p.ident("signal name")
 		case "EV_":
 			c.object, c.name = ObjectEnvironmentVar, p.ident("environment variable name")
@@ -635,10 +658,7 @@ func (p *parser) attributeDef() {
 		def.Min, def.Max = &lo, &hi
 	case AttrString:
 	case AttrEnum:
-		for !p.isPunct(";") {
-			if p.atStatementBoundary() {
-				p.fail(p.peek(), "expected %q, found %s", ";", p.peek())
-			}
+		for !p.closed() {
 			if p.accept(",") {
 				continue
 			}
@@ -647,7 +667,9 @@ func (p *parser) attributeDef() {
 	default:
 		p.fail(kind, "unknown attribute type %s", kind)
 	}
-	p.end()
+	if def.Kind != AttrEnum {
+		p.end()
+	}
 	for _, existing := range p.db.AttributeDefs {
 		if existing.Name == def.Name && existing.Object == def.Object {
 			p.warn(t.line, "attribute %s is defined twice", def.Name)
@@ -748,10 +770,7 @@ func (p *parser) multiplexValues() {
 	id := p.messageID()
 	signal := p.ident("signal name")
 	sw := p.ident("multiplexer switch name")
-	for !p.isPunct(";") {
-		if p.atStatementBoundary() {
-			p.fail(p.peek(), "expected %q, found %s", ";", p.peek())
-		}
+	for !p.closed() {
 		if p.accept(",") {
 			continue
 		}
@@ -760,7 +779,6 @@ func (p *parser) multiplexValues() {
 		hi := p.unsigned("multiplexer value", math.MaxUint64)
 		p.muxes = append(p.muxes, pendingMux{id: id, signal: signal, rng: MultiplexRange{Switch: sw, Low: lo, High: hi}, line: t.line})
 	}
-	p.end()
 }
 
 func (p *parser) signalGroup() {

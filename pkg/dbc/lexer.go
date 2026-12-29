@@ -150,6 +150,14 @@ func lex(text string) ([]token, error) {
 				}
 			}
 			start.kind, start.text = tokNumber, text[i:j]
+			// Names such as 2017_5 or 64_BIT_LE break the C identifier rule,
+			// but generated files use them and cantools reads them as names.
+			if j < len(text) && isIdentPart(text[j]) && !strings.ContainsRune(text[i:j], '.') {
+				for j < len(text) && isIdentPart(text[j]) {
+					j++
+				}
+				start.kind, start.text = tokIdent, text[i:j]
+			}
 			advance(j - i)
 		case isIdentStart(c):
 			j := i
