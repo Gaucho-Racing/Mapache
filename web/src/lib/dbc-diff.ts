@@ -154,6 +154,7 @@ function signalOnly(kind: 'added' | 'removed', s: DBCSignal): SignalDiff {
 
 function signalChanges(a: DBCSignal, b: DBCSignal) {
   return fieldChanges([
+    ['Stored as', a.mapache_signal, b.mapache_signal],
     ['Bits', bits(a), bits(b)],
     ['Type', valueType(a), valueType(b)],
     ['Scaling', scaling(a), scaling(b)],

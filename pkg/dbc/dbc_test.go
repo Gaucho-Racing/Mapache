@@ -129,7 +129,7 @@ func TestParseSignals(t *testing.T) {
 		Name: "Speed", StartBit: 0, Size: 16, ByteOrder: LittleEndian, ValueType: Integer,
 		Factor: 0.01, Max: 655.35, Unit: "km/h", Receivers: []string{"Dash", "Inverter"},
 		Comment: "Vehicle speed", Attributes: []Attribute{{"GenSigStartValue", "42"}}, StartValue: ptr(42.0),
-		Decodable: true, line: speed.line,
+		Decodable: true, MapacheSignal: "ecu.speed", line: speed.line,
 	}
 	if !reflect.DeepEqual(speed, want) {
 		t.Errorf("Speed =\n%+v\nwant\n%+v", speed, want)
@@ -339,6 +339,7 @@ func TestWarnings(t *testing.T) {
 		{"comment without an object type", "BO_ 1 M: 8 A\nCM_ 1 \"x\";\n", "does not say it is for BO_"},
 		{"multiplexer indicator without a value", "BO_ 1 M: 8 A\n SG_ S m : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ T m1 : 8|8@1+ (1,0) [0|0] \"\" B\n", "read it as the multiplexer switch"},
 		{"enum index out of range", "BA_DEF_ \"E\" ENUM \"a\",\"b\";\nBA_ \"E\" 5;\n", "no enum value 5"},
+		{"two messages write one signal", "BO_ 1 M: 8 A\n SG_ Timestamp : 0|8@1+ (1,0) [0|0] \"\" B\nBO_ 2 N: 8 A\n SG_ Timestamp : 0|8@1+ (1,0) [0|0] \"\" B\n", "a.timestamp would be written by 2 messages: M, N"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -398,5 +399,44 @@ func TestDecodeText(t *testing.T) {
 	}
 	if got := decodeText([]byte("Ünïcode")); got != "Ünïcode" {
 		t.Errorf("UTF-8 should pass through, got %q", got)
+	}
+}
+
+func TestSignalNames(t *testing.T) {
+	db, err := Parse([]byte(header + "BO_ 1 Pedals: 8 ECU\n SG_ APPS_1 : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 2 Lonely: 8 Vector__XXX\n SG_ Temp : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 3 Muxed: 8 ECU\n SG_ Mode M : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ A m0 : 8|8@1+ (1,0) [0|0] \"\" B\n SG_ B m1 : 8|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 4 LV_Status: 8 ECU\n SG_ Volts : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 5 HV_Status: 8 ECU\n SG_ Volts : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 6 Bad: 8 ECU\n SG_ Name : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BA_DEF_ SG_ \"MapacheSignal\" STRING;\n" +
+		"BA_ \"MapacheSignal\" SG_ 4 Volts \"ecu.lv.volts\";\n" +
+		"BA_ \"MapacheSignal\" SG_ 5 Volts \"ecu.hv.volts\";\n" +
+		"BA_ \"MapacheSignal\" SG_ 6 Name \"Not Valid\";\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	for _, tt := range []struct{ message, signal, want string }{
+		{"Pedals", "APPS_1", "ecu.apps_1"},
+		{"Lonely", "Temp", "lonely.temp"},
+		{"Muxed", "Mode", "ecu.mode"},
+		{"Muxed", "B", "ecu.b"},
+		{"LV_Status", "Volts", "ecu.lv.volts"},
+		{"HV_Status", "Volts", "ecu.hv.volts"},
+		{"Bad", "Name", "ecu.name"},
+	} {
+		if got := signal(t, message(t, db, tt.message), tt.signal).MapacheSignal; got != tt.want {
+			t.Errorf("%s.%s = %q, want %q", tt.message, tt.signal, got, tt.want)
+		}
+	}
+	unusable := false
+	for _, w := range db.Warnings {
+		if strings.Contains(w.Message, "would be written") {
+			t.Errorf("unexpected conflict: %s", w.Message)
+		}
+		unusable = unusable || strings.Contains(w.Message, `MapacheSignal "Not Valid" of Name in Bad is not usable`)
+	}
+	if !unusable {
+		t.Errorf("warnings = %+v, want one about the unusable MapacheSignal", db.Warnings)
 	}
 }
