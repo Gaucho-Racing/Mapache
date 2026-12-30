@@ -163,7 +163,7 @@ func statusAndBattery(ts int64) []decodedSignal {
 }
 
 func TestFrameUploadStoresFramesAndDecodedSignals(t *testing.T) {
-	o, v, d, c, _, version := canVehicle(t)
+	o, v, d, c, owner, version := canVehicle(t)
 	ts := sessionStart.UnixMicro()
 
 	frames := jsonFrames(statusFrame(ts), batteryFrame(ts+1000), canFrame{TS: ts + 2000, ID: 0x123, Data: []byte{1, 2}})
@@ -200,6 +200,12 @@ func TestFrameUploadStoresFramesAndDecodedSignals(t *testing.T) {
 	expectDecoded(t, decodedSignals(t, v, version.ID), statusAndBattery(ts))
 	if n := countUpload(t, result.UploadID); n != 4 {
 		t.Errorf("signals in upload = %d, want 4", n)
+	}
+
+	var list []signalInfo
+	call(t, http.MethodGet, signalsVehiclePath(o, v)+"/signals", nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
+	if len(list) != 4 || list[2].Name != "ecu.speed" || list[2].LastValue != 100 || list[2].CANSchemaID != version.ID {
+		t.Errorf("signals = %+v", list)
 	}
 }
 

@@ -11,17 +11,21 @@ import (
 )
 
 type SignalInfo struct {
-	Name     string    `json:"name"`
-	Readings uint64    `json:"readings"`
-	FirstAt  time.Time `json:"first_at"`
-	LastAt   time.Time `json:"last_at"`
+	Name      string    `json:"name"`
+	Readings  uint64    `json:"readings"`
+	FirstAt   time.Time `json:"first_at"`
+	LastAt    time.Time `json:"last_at"`
+	LastValue float64   `json:"last_value"`
+	// CANSchemaID is the CAN Database version that decoded the latest
+	// reading, empty when it was sent as a signal rather than a frame.
+	CANSchemaID string `json:"can_schema_id"`
 }
 
 // ListSignals is every signal a vehicle has recorded. Readings are counted
 // without FINAL, so one rewritten since the last merge counts twice.
 func ListSignals(ctx context.Context, orgID, vehicleID string) ([]SignalInfo, error) {
 	rows, err := database.CH.Query(ctx, `
-		SELECT name, count(), min(ts), max(ts)
+		SELECT name, count(), min(ts), max(ts), argMax(value, ts), argMax(can_schema_id, ts)
 		FROM signal
 		WHERE org_id = ? AND vehicle_id = ?
 		GROUP BY name
@@ -33,7 +37,7 @@ func ListSignals(ctx context.Context, orgID, vehicleID string) ([]SignalInfo, er
 	out := []SignalInfo{}
 	for rows.Next() {
 		var s SignalInfo
-		if err := rows.Scan(&s.Name, &s.Readings, &s.FirstAt, &s.LastAt); err != nil {
+		if err := rows.Scan(&s.Name, &s.Readings, &s.FirstAt, &s.LastAt, &s.LastValue, &s.CANSchemaID); err != nil {
 			return nil, fmt.Errorf("list signals: %w", err)
 		}
 		s.FirstAt, s.LastAt = s.FirstAt.UTC(), s.LastAt.UTC()
