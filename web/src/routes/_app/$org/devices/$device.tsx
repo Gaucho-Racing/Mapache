@@ -594,7 +594,10 @@ function ConnectionRow({
               <span className="font-mono text-xs">POST /api/ingest/frames</span>
             </Address>
             <Address label="MQTT">
-              <span className="font-mono text-xs">ingest/{keyID}/frames</span>
+              <div className="space-y-0.5 font-mono text-xs">
+                <div>ingest/{keyID}/frames</div>
+                <div className="text-muted-foreground">ingest/{keyID}/errors</div>
+              </div>
             </Address>
             <Address
               label={
@@ -604,7 +607,10 @@ function ConnectionRow({
               }
             >
               {c.kafka_enabled_at ? (
-                <span className="font-mono text-xs">ingest.{keyID}.frames</span>
+                <div className="space-y-0.5 font-mono text-xs">
+                  <div>ingest.{keyID}.frames</div>
+                  <div className="text-muted-foreground">ingest.{keyID}.errors</div>
+                </div>
               ) : (
                 <span className="text-muted-foreground">Not enabled</span>
               )}
