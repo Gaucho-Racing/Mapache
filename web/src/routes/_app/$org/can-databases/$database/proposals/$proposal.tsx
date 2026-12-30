@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
+  ChevronDown,
   CircleCheck,
   CircleX,
   FileUp,
@@ -8,6 +9,7 @@ import {
   MessageSquare,
   MessageSquareWarning,
   Pencil,
+  ShieldAlert,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
@@ -22,6 +24,7 @@ import { PageHeader } from '@/components/app/page-header'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { Textarea } from '@/components/ui/textarea'
@@ -451,6 +454,7 @@ function MergePanel({
   const c = p.checks
   const next = (p.latest_version?.number ?? 0) + 1
   const blockers = dbcBlockers(merge.error)
+  const bypassable = canBypass && !c.mergeable
   const doMerge = (bypass: boolean) => merge.mutateAsync({ databaseID: p.database_id, number: p.number, bypass })
 
   if (p.status === 'merged') {
@@ -553,15 +557,42 @@ function MergePanel({
 
         <div className="flex flex-wrap gap-2">
           {canMerge && (
-            <Button size="sm" disabled={!c.mergeable || merge.isPending} onClick={() => setConfirmMerge(true)}>
-              <GitMerge />
-              Merge as v{next}
-            </Button>
-          )}
-          {!c.mergeable && canBypass && (
-            <Button size="sm" variant="outline" onClick={() => setConfirmBypass(true)}>
-              Merge without review
-            </Button>
+            <div className="flex">
+              <Button
+                size="sm"
+                disabled={!c.mergeable || merge.isPending}
+                onClick={() => setConfirmMerge(true)}
+                className={cn(bypassable && 'rounded-r-none')}
+              >
+                <GitMerge />
+                Merge as v{next}
+              </Button>
+              {bypassable && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="sm"
+                      aria-label="More merge options"
+                      disabled={merge.isPending}
+                      className="rounded-l-none border-l border-background/30 px-2"
+                    >
+                      <ChevronDown />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-72">
+                    <DropdownMenuItem onSelect={() => setConfirmBypass(true)} className="items-start">
+                      <ShieldAlert className="mt-0.5" />
+                      <span>
+                        <span className="block">Merge without review</span>
+                        <span className="block text-xs text-muted-foreground">
+                          Skip the review rules for this proposal.
+                        </span>
+                      </span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           )}
           {editor && c.outdated && (
             <Button size="sm" variant="outline" onClick={onUpdateFile}>
