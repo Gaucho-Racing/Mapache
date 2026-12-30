@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { canAssignmentsQuery } from '@/lib/can'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -488,6 +489,8 @@ function ConnectionRow({
     return stream ? [stream] : []
   })
   const lastAt = latestAt(streams)
+  const assignments = useQuery(canAssignmentsQuery(org.id, c.vehicle_id)).data ?? []
+  const can = assignments.find((a) => a.state === 'current') ?? assignments.find((a) => a.state === 'scheduled')
 
   return (
     <div className="space-y-3 px-4 py-4">
@@ -530,16 +533,51 @@ function ConnectionRow({
         <Address label="Upload key">
           <span className="font-mono text-xs">{keyID}</span>
         </Address>
+        <Address label="CAN Database">
+          {can ? (
+            <span>
+              <Link
+                to="/$org/can-databases/$database"
+                params={{ org: org.slug, database: can.database.id }}
+                search={{ version: can.version.id }}
+                className="font-medium text-hud underline-offset-4 hover:underline"
+              >
+                {can.database.name} v{can.version.number}
+              </Link>
+              <span className="text-muted-foreground">
+                {can.state === 'scheduled'
+                  ? ` · from ${formatDate(can.effective_from)}`
+                  : ' · frames are decoded with it'}
+              </span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              None
+              {vehicle && (
+                <>
+                  {' · '}
+                  <Link
+                    to="/$org/vehicles/$vehicle"
+                    params={{ org: org.slug, vehicle: vehicle.slug }}
+                    className="font-medium text-hud underline-offset-4 hover:underline"
+                  >
+                    Choose one to upload CAN frames
+                  </Link>
+                </>
+              )}
+            </span>
+          )}
+        </Address>
         <Address label="HTTP">
           <div className="space-y-0.5 font-mono text-xs">
             <div>POST /api/ingest/signals</div>
-            <div>POST /api/ingest/frames</div>
+            {can && <div>POST /api/ingest/frames</div>}
           </div>
         </Address>
         <Address label="MQTT">
           <div className="space-y-0.5 font-mono text-xs">
             <div>ingest/{keyID}/signals</div>
-            <div>ingest/{keyID}/frames</div>
+            {can && <div>ingest/{keyID}/frames</div>}
             <div className="text-muted-foreground">ingest/{keyID}/errors</div>
           </div>
         </Address>
@@ -553,7 +591,7 @@ function ConnectionRow({
           {c.kafka_enabled_at ? (
             <div className="space-y-0.5 font-mono text-xs">
               <div>ingest.{keyID}.signals</div>
-              <div>ingest.{keyID}.frames</div>
+              {can && <div>ingest.{keyID}.frames</div>}
               <div className="text-muted-foreground">ingest.{keyID}.errors</div>
             </div>
           ) : (
