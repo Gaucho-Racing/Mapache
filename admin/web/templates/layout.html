@@ -20,6 +20,7 @@
   {{template "envBanner"}}
   {{template "content" .}}
   {{else}}
+  <div class="chrome">
   <header class="topbar">
     <a class="brand" href="{{base}}/"><img src="{{asset "mapache.png"}}" alt="Mapache"><span>Admin</span></a>
     <nav>
@@ -36,6 +37,7 @@
     </button>
   </header>
   {{template "envBanner"}}
+  </div>
   <main>
     {{range .SchemaBehind}}
     <p class="banner">The {{.DB.Label}} schema is at version {{.Current}}, but this build of admin expects {{.Required}}. Some pages will fail until you <a href="{{base}}/databases/{{.DB.Key}}/migrations">apply the pending migrations</a>.</p>
