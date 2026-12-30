@@ -580,22 +580,19 @@ function ConnectionRow({
 
         {can && (
           <dl className="divide-y self-start rounded-lg border text-sm">
-            {decoded.map(({ bus, assignment: a }) => (
-              <Address key={bus.id} label={`Bus ${bus.number}`}>
-                <span className="text-muted-foreground">{bus.name} · </span>
+            <Address label="CAN buses">
+              {vehicle ? (
                 <Link
-                  to="/$org/can-databases/$database"
-                  params={{ org: org.slug, database: a.database.id }}
-                  search={{ version: a.version.id }}
+                  to="/$org/vehicles/$vehicle"
+                  params={{ org: org.slug, vehicle: vehicle.slug }}
                   className="font-medium text-hud underline-offset-4 hover:underline"
                 >
-                  {a.database.name} v{a.version.number}
+                  {decoded.length} {decoded.length === 1 ? 'bus' : 'buses'}
                 </Link>
-                {a.state === 'scheduled' && (
-                  <span className="text-muted-foreground"> from {formatDate(a.effective_from)}</span>
-                )}
-              </Address>
-            ))}
+              ) : (
+                `${decoded.length} ${decoded.length === 1 ? 'bus' : 'buses'}`
+              )}
+            </Address>
             <Address label="HTTP">
               <span className="font-mono text-xs">POST /api/ingest/frames</span>
             </Address>
