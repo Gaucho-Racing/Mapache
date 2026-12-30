@@ -42,7 +42,7 @@ export function ReviewRulesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{database ? `Review rules for ${database.name}` : 'CAN review rules'}</DialogTitle>
+          <DialogTitle>{database ? `Review rules for ${database.name}` : 'Default review rules'}</DialogTitle>
           <DialogDescription>
             {database
               ? 'Decide when a proposed version can be merged. People who can bypass review rules can always merge.'

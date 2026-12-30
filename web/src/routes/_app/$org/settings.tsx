@@ -31,7 +31,7 @@ const sections = [
   { id: 'members', label: 'Members' },
   { id: 'invite-codes', label: 'Invite codes' },
   { id: 'roles', label: 'Roles' },
-  { id: 'can-review', label: 'CAN review' },
+  { id: 'can-databases', label: 'CAN Databases' },
   { id: 'danger', label: 'Danger zone' },
 ]
 
@@ -203,7 +203,7 @@ function CANReviewPanel({ org }: { org: Organization }) {
     : ''
 
   return (
-    <Panel id="can-review" title="CAN review" className="scroll-mt-20" bodyClassName="px-0 pb-0">
+    <Panel id="can-databases" title="CAN Databases" className="scroll-mt-20" bodyClassName="px-0 pb-0">
       <div className="border-t">
         <SettingRow title="Default review rules" description={r ? `${describeRules(r)}; ${details}.` : 'Loading…'}>
           {access.can('can.bypass') && (
