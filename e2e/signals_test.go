@@ -9,10 +9,12 @@ import (
 )
 
 type signalInfo struct {
-	Name     string    `json:"name"`
-	Readings int       `json:"readings"`
-	FirstAt  time.Time `json:"first_at"`
-	LastAt   time.Time `json:"last_at"`
+	Name        string    `json:"name"`
+	Readings    int       `json:"readings"`
+	FirstAt     time.Time `json:"first_at"`
+	LastAt      time.Time `json:"last_at"`
+	LastValue   float64   `json:"last_value"`
+	CANSchemaID string    `json:"can_schema_id"`
 }
 
 type universalSignal struct {
@@ -73,6 +75,9 @@ func TestSignalDiscovery(t *testing.T) {
 	if len(list) != 2 || list[0].Name != "bcu.pack_voltage" || list[0].Readings != 2 ||
 		list[1].Name != "vdm.speed" || list[1].Readings != 3 || !list[1].LastAt.Equal(sessionStart.Add(2*time.Millisecond)) {
 		t.Errorf("signals = %+v", list)
+	}
+	if len(list) == 2 && (list[1].LastValue != 0.2 || list[1].CANSchemaID != "") {
+		t.Errorf("vdm.speed latest = %+v", list[1])
 	}
 
 	outsider := newUser(t)

@@ -6,6 +6,8 @@ export type SignalInfo = {
   readings: number
   first_at: string
   last_at: string
+  last_value: number
+  can_schema_id: string
 }
 
 export type UniversalSignal = {
