@@ -82,9 +82,92 @@ export type CANVersion = {
   message_count: number
   signal_count: number
   warning_count: number
+  proposal_id: string | null
   created_by: string | null
   created_at: string
 }
+
+export type CANReviewRules = {
+  required_approvals: number
+  dismiss_stale_approvals: boolean
+  require_up_to_date: boolean
+  source: 'default' | 'organization' | 'database'
+  updated_by: string | null
+  updated_at: string | null
+}
+
+export type CANReviewRulesInput = Pick<
+  CANReviewRules,
+  'required_approvals' | 'dismiss_stale_approvals' | 'require_up_to_date'
+>
+
+export type CANRevision = {
+  id: string
+  proposal_id: string
+  number: number
+  base_version_id: string | null
+  filename: string
+  node_count: number
+  message_count: number
+  signal_count: number
+  warning_count: number
+  created_by: string | null
+  created_at: string
+}
+
+export type CANReviewState = 'approved' | 'changes_requested' | 'commented'
+
+export type CANReview = {
+  id: string
+  proposal_id: string
+  revision_id: string
+  reviewer_id: string
+  state: CANReviewState
+  body: string
+  created_at: string
+}
+
+export type CANProposalChecks = {
+  required_approvals: number
+  approved_by: string[]
+  changes_requested_by: string[]
+  outdated: boolean
+  blockers: string[]
+  mergeable: boolean
+}
+
+export type CANProposalStatus = 'open' | 'merged' | 'closed'
+
+export type CANProposal = {
+  id: string
+  database_id: string
+  number: number
+  title: string
+  description: string
+  status: CANProposalStatus
+  version_id: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  merged_by: string | null
+  merged_at: string | null
+  closed_by: string | null
+  closed_at: string | null
+  revision_count: number
+  current_revision: CANRevision
+  checks: CANProposalChecks
+}
+
+export type CANProposalDetail = CANProposal & {
+  database: CANDatabase
+  review_rules: CANReviewRules
+  revisions: CANRevision[]
+  reviews: CANReview[]
+  base_version: CANVersion | null
+  latest_version: CANVersion | null
+}
+
+export type CANRevisionDetail = CANRevision & { definition: DBCDefinition }
 
 export type CANDatabase = {
   id: string
@@ -97,10 +180,11 @@ export type CANDatabase = {
   updated_at: string
   latest_version: CANVersion | null
   version_count: number
+  open_proposal_count: number
   vehicle_ids: string[]
 }
 
-export type CANDatabaseDetail = CANDatabase & { versions: CANVersion[] }
+export type CANDatabaseDetail = CANDatabase & { versions: CANVersion[]; review_rules: CANReviewRules }
 
 export type CANVersionDetail = CANVersion & {
   database: CANDatabase
@@ -132,6 +216,17 @@ export const canKeys = {
   database: (orgID: string, id: string) => [...canKeys.databases(orgID), id] as const,
   version: (orgID: string, databaseID: string, id: string) =>
     [...canKeys.database(orgID, databaseID), 'versions', id] as const,
+  proposals: (orgID: string, databaseID: string, status: string) =>
+    [...canKeys.database(orgID, databaseID), 'proposals', status] as const,
+  proposal: (orgID: string, databaseID: string, number: number) =>
+    [...canKeys.database(orgID, databaseID), 'proposal', number] as const,
+  revision: (orgID: string, databaseID: string, number: number, id: string) =>
+    [...canKeys.proposal(orgID, databaseID, number), 'revisions', id] as const,
+  versionFile: (orgID: string, databaseID: string, id: string) =>
+    [...canKeys.version(orgID, databaseID, id), 'file'] as const,
+  revisionFile: (orgID: string, databaseID: string, number: number, id: string) =>
+    [...canKeys.revision(orgID, databaseID, number, id), 'file'] as const,
+  rules: (orgID: string) => [...coreKeys.org(orgID), 'can-review-rules'] as const,
   assignments: (orgID: string, vehicleID: string) =>
     [...coreKeys.org(orgID), 'vehicles', vehicleID, 'can-databases'] as const,
 }
@@ -150,6 +245,54 @@ export const canVersionQuery = (orgID: string, databaseID: string, id: string) =
     queryKey: canKeys.version(orgID, databaseID, id),
     queryFn: () => request<CANVersionDetail>('GET', `${base(orgID)}/${databaseID}/versions/${id}`),
     staleTime: Infinity,
+  })
+
+const proposalPath = (orgID: string, databaseID: string, number: number) =>
+  `${base(orgID)}/${databaseID}/proposals/${number}`
+
+type CANFile = { filename: string; content: string }
+
+export const canProposalsQuery = (orgID: string, databaseID: string, status: 'open' | 'all') =>
+  queryOptions({
+    queryKey: canKeys.proposals(orgID, databaseID, status),
+    queryFn: () => request<CANProposal[]>('GET', `${base(orgID)}/${databaseID}/proposals?status=${status}`),
+  })
+
+export const canProposalQuery = (orgID: string, databaseID: string, number: number) =>
+  queryOptions({
+    queryKey: canKeys.proposal(orgID, databaseID, number),
+    queryFn: () => request<CANProposalDetail>('GET', proposalPath(orgID, databaseID, number)),
+  })
+
+export const canRevisionQuery = (orgID: string, databaseID: string, number: number, id: string) =>
+  queryOptions({
+    queryKey: canKeys.revision(orgID, databaseID, number, id),
+    queryFn: () => request<CANRevisionDetail>('GET', `${proposalPath(orgID, databaseID, number)}/revisions/${id}`),
+    staleTime: Infinity,
+  })
+
+export const canVersionFileQuery = (orgID: string, databaseID: string, id: string) =>
+  queryOptions({
+    queryKey: canKeys.versionFile(orgID, databaseID, id),
+    queryFn: () =>
+      request<CANFile>('GET', `${base(orgID)}/${databaseID}/versions/${id}/file`).then((f) => decodeText(f.content)),
+    staleTime: Infinity,
+  })
+
+export const canRevisionFileQuery = (orgID: string, databaseID: string, number: number, id: string) =>
+  queryOptions({
+    queryKey: canKeys.revisionFile(orgID, databaseID, number, id),
+    queryFn: () =>
+      request<CANFile>('GET', `${proposalPath(orgID, databaseID, number)}/revisions/${id}/file`).then((f) =>
+        decodeText(f.content),
+      ),
+    staleTime: Infinity,
+  })
+
+export const canReviewRulesQuery = (orgID: string) =>
+  queryOptions({
+    queryKey: canKeys.rules(orgID),
+    queryFn: () => request<CANReviewRules>('GET', `/core/orgs/${encodeURIComponent(orgID)}/can-review-rules`),
   })
 
 export const canAssignmentsQuery = (orgID: string, vehicleID: string) =>
@@ -180,12 +323,91 @@ export function useDeleteCANDatabase(orgID: string) {
   return useCANMutation(orgID, (id: string) => request<void>('DELETE', `${base(orgID)}/${id}`))
 }
 
-export function useUploadCANVersion(orgID: string) {
-  return useCANMutation(orgID, ({ databaseID, file, note }: { databaseID: string; file: File; note: string }) => {
-    const query = new URLSearchParams({ filename: file.name, note })
-    const body = new Blob([file], { type: 'application/octet-stream' })
-    return request<CANVersionDetail>('POST', `${base(orgID)}/${databaseID}/versions?${query}`, body)
-  })
+export function useCreateCANProposal(orgID: string) {
+  return useCANMutation(
+    orgID,
+    async ({
+      databaseID,
+      file,
+      title,
+      description,
+    }: {
+      databaseID: string
+      file: File
+      title: string
+      description: string
+    }) =>
+      request<CANProposalDetail>('POST', `${base(orgID)}/${databaseID}/proposals`, {
+        title,
+        description,
+        filename: file.name,
+        content: await encodeFile(file),
+      }),
+  )
+}
+
+export function useUpdateCANProposal(orgID: string) {
+  return useCANMutation(
+    orgID,
+    ({ databaseID, number, ...input }: { databaseID: string; number: number; title?: string; description?: string }) =>
+      request<CANProposalDetail>('PATCH', proposalPath(orgID, databaseID, number), input),
+  )
+}
+
+export function useAddCANRevision(orgID: string) {
+  return useCANMutation(
+    orgID,
+    async ({ databaseID, number, file }: { databaseID: string; number: number; file: File }) =>
+      request<CANProposalDetail>('POST', `${proposalPath(orgID, databaseID, number)}/revisions`, {
+        filename: file.name,
+        content: await encodeFile(file),
+      }),
+  )
+}
+
+export function useReviewCANProposal(orgID: string) {
+  return useCANMutation(
+    orgID,
+    ({
+      databaseID,
+      number,
+      state,
+      body,
+    }: {
+      databaseID: string
+      number: number
+      state: CANReviewState
+      body: string
+    }) => request<CANProposalDetail>('POST', `${proposalPath(orgID, databaseID, number)}/reviews`, { state, body }),
+  )
+}
+
+export function useMergeCANProposal(orgID: string) {
+  return useCANMutation(
+    orgID,
+    ({ databaseID, number, bypass }: { databaseID: string; number: number; bypass: boolean }) =>
+      request<CANProposalDetail>('POST', `${proposalPath(orgID, databaseID, number)}/merge`, { bypass }),
+  )
+}
+
+export function useSetCANProposalOpen(orgID: string) {
+  return useCANMutation(orgID, ({ databaseID, number, open }: { databaseID: string; number: number; open: boolean }) =>
+    request<CANProposalDetail>('POST', `${proposalPath(orgID, databaseID, number)}/${open ? 'reopen' : 'close'}`),
+  )
+}
+
+export function useSetOrgCANReviewRules(orgID: string) {
+  return useCANMutation(orgID, (input: CANReviewRulesInput) =>
+    request<CANReviewRules>('PUT', `/core/orgs/${encodeURIComponent(orgID)}/can-review-rules`, input),
+  )
+}
+
+export function useSetCANDatabaseReviewRules(orgID: string) {
+  return useCANMutation(orgID, ({ databaseID, rules }: { databaseID: string; rules: CANReviewRulesInput | null }) =>
+    rules
+      ? request<CANReviewRules>('PUT', `${base(orgID)}/${databaseID}/review-rules`, rules)
+      : request<CANReviewRules>('DELETE', `${base(orgID)}/${databaseID}/review-rules`),
+  )
 }
 
 export function useDeleteCANVersion(orgID: string) {
@@ -212,10 +434,7 @@ export function useRemoveCANAssignment(orgID: string) {
 }
 
 export async function downloadCANVersion(orgID: string, databaseID: string, versionID: string) {
-  const file = await request<{ filename: string; content: string }>(
-    'GET',
-    `${base(orgID)}/${databaseID}/versions/${versionID}/file`,
-  )
+  const file = await request<CANFile>('GET', `${base(orgID)}/${databaseID}/versions/${versionID}/file`)
   const bytes = Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0))
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
   const link = document.createElement('a')
@@ -223,6 +442,36 @@ export async function downloadCANVersion(orgID: string, databaseID: string, vers
   link.download = file.filename
   link.click()
   URL.revokeObjectURL(url)
+}
+
+async function encodeFile(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  return btoa(binary)
+}
+
+// decodeText mirrors the server: UTF-8 when the file is valid UTF-8, else
+// Windows-1252, which most DBC editors write.
+function decodeText(base64: string) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+export function describeRules(rules: Pick<CANReviewRules, 'required_approvals'>) {
+  if (rules.required_approvals === 0) return 'No review required'
+  return `${rules.required_approvals} ${rules.required_approvals === 1 ? 'approval' : 'approvals'} required`
+}
+
+export function dbcBlockers(error: unknown): string[] {
+  if (!(error instanceof ApiError) || !error.body || typeof error.body !== 'object') return []
+  const blockers = (error.body as { blockers?: unknown }).blockers
+  return Array.isArray(blockers) ? (blockers as string[]) : []
 }
 
 export function dbcProblems(error: unknown): Diagnostic[] {

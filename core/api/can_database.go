@@ -1,8 +1,6 @@
 package api
 
 import (
-	"errors"
-	"io"
 	"net/http"
 
 	"github.com/gaucho-racing/mapache/core/service"
@@ -40,23 +38,6 @@ func UpdateCANDatabase(c *gin.Context) {
 func DeleteCANDatabase(c *gin.Context) {
 	err := service.DeleteCANDatabase(actor(c), c.Param("org"), c.Param("database"))
 	respond(c, http.StatusNoContent, nil, err)
-}
-
-// CreateCANVersion takes the DBC file as the raw request body, with its name
-// and an optional note in the query.
-func CreateCANVersion(c *gin.Context) {
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, service.MaxDBCBytes))
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"message": "DBC files must be at most 10 MB"})
-		return
-	}
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid request body"})
-		return
-	}
-	v, err := service.CreateCANVersion(actor(c), c.Param("org"), c.Param("database"), c.Query("filename"), c.Query("note"), body)
-	respond(c, http.StatusCreated, v, err)
 }
 
 func GetCANVersion(c *gin.Context) {

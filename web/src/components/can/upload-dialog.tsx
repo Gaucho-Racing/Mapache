@@ -11,25 +11,32 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useWhileOpen } from '@/hooks/use-while-open'
-import { dbcProblems, useUploadCANVersion, type CANDatabase, type CANVersionDetail } from '@/lib/can'
+import {
+  dbcProblems,
+  useAddCANRevision,
+  useCreateCANProposal,
+  type CANDatabase,
+  type CANProposalDetail,
+} from '@/lib/can'
 import { formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const maxBytes = 10 * 1024 * 1024
 
-export function UploadDBCDialog({
+export function ProposeDialog({
   orgID,
   database: current,
   open,
   onOpenChange,
-  onUploaded,
+  onProposed,
 }: {
   orgID: string
   database: CANDatabase | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
-  onUploaded?: (version: CANVersionDetail) => void
+  onProposed: (proposal: CANProposalDetail) => void
 }) {
   const database = useWhileOpen(open, current)
   if (!database) return null
@@ -38,20 +45,19 @@ export function UploadDBCDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Upload version {next}</DialogTitle>
+          <DialogTitle>Propose version {next}</DialogTitle>
           <DialogDescription>
-            Add a DBC file to {database.name}. Earlier versions are kept, and vehicles keep the version they use until
-            you change it.
+            Upload a DBC file for review. It becomes version {next} of {database.name} once it&apos;s merged.
           </DialogDescription>
         </DialogHeader>
-        <UploadForm
+        <ProposeForm
           key={open ? 'open' : 'closed'}
           orgID={orgID}
           database={database}
           onCancel={() => onOpenChange(false)}
-          onUploaded={(version) => {
+          onProposed={(proposal) => {
             onOpenChange(false)
-            onUploaded?.(version)
+            onProposed(proposal)
           }}
         />
       </DialogContent>
@@ -59,39 +65,147 @@ export function UploadDBCDialog({
   )
 }
 
-function UploadForm({
+function ProposeForm({
   orgID,
   database,
   onCancel,
-  onUploaded,
+  onProposed,
 }: {
   orgID: string
   database: CANDatabase
   onCancel: () => void
-  onUploaded: (version: CANVersionDetail) => void
+  onProposed: (proposal: CANProposalDetail) => void
 }) {
-  const upload = useUploadCANVersion(orgID)
-  const input = useRef<HTMLInputElement>(null)
+  const propose = useCreateCANProposal(orgID)
   const [file, setFile] = useState<File | null>(null)
-  const [note, setNote] = useState('')
-  const [dragging, setDragging] = useState(false)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
   const tooLarge = file !== null && file.size > maxBytes
-  const problems = dbcProblems(upload.error)
-
-  const choose = (chosen: File | undefined) => {
-    if (!chosen) return
-    upload.reset()
-    setFile(chosen)
-  }
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (file && !tooLarge) upload.mutate({ databaseID: database.id, file, note }, { onSuccess: onUploaded })
+        if (!file || tooLarge) return
+        propose.mutate(
+          { databaseID: database.id, file, title: title.trim() || file.name, description },
+          { onSuccess: onProposed },
+        )
       }}
     >
+      <FilePicker
+        file={file}
+        onChoose={(f) => {
+          propose.reset()
+          setFile(f)
+        }}
+      />
+      <Field label="Title" hint="What this version changes. Defaults to the file name.">
+        <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+      </Field>
+      <Field label="Description" hint="Optional. Context for reviewers.">
+        <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={5000} rows={4} />
+      </Field>
+      <UploadErrors tooLarge={tooLarge} error={propose.error} />
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!file || tooLarge || propose.isPending}>
+          {propose.isPending ? 'Uploading…' : 'Propose'}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+export function UpdateFileDialog({
+  orgID,
+  proposal: current,
+  open,
+  onOpenChange,
+}: {
+  orgID: string
+  proposal: CANProposalDetail | undefined
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const proposal = useWhileOpen(open, current)
+  if (!proposal) return null
+  const latest = proposal.latest_version
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Update file</DialogTitle>
+          <DialogDescription>
+            {latest
+              ? `Upload a new file for #${proposal.number}. It's compared with v${latest.number}, the latest version.`
+              : `Upload a new file for #${proposal.number}.`}
+            {proposal.review_rules.dismiss_stale_approvals && proposal.checks.approved_by.length > 0
+              ? ' Existing approvals no longer count once it changes.'
+              : ''}
+          </DialogDescription>
+        </DialogHeader>
+        <UpdateFileForm
+          key={open ? 'open' : 'closed'}
+          orgID={orgID}
+          proposal={proposal}
+          onDone={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function UpdateFileForm({
+  orgID,
+  proposal,
+  onDone,
+}: {
+  orgID: string
+  proposal: CANProposalDetail
+  onDone: () => void
+}) {
+  const update = useAddCANRevision(orgID)
+  const [file, setFile] = useState<File | null>(null)
+  const tooLarge = file !== null && file.size > maxBytes
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (file && !tooLarge)
+          update.mutate({ databaseID: proposal.database_id, number: proposal.number, file }, { onSuccess: onDone })
+      }}
+    >
+      <FilePicker
+        file={file}
+        onChoose={(f) => {
+          update.reset()
+          setFile(f)
+        }}
+      />
+      <UploadErrors tooLarge={tooLarge} error={update.error} />
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!file || tooLarge || update.isPending}>
+          {update.isPending ? 'Uploading…' : 'Upload'}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function FilePicker({ file, onChoose }: { file: File | null; onChoose: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const choose = (chosen: File | undefined) => chosen && onChoose(chosen)
+  return (
+    <>
       <button
         type="button"
         onClick={() => input.current?.click()}
@@ -133,10 +247,15 @@ function UploadForm({
           event.target.value = ''
         }}
       />
-      <Field label="Note" hint="Optional. What changed in this version.">
-        <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-      </Field>
-      {tooLarge ? <FormError error="DBC files must be at most 10 MB." /> : <FormError error={upload.error} />}
+    </>
+  )
+}
+
+function UploadErrors({ tooLarge, error }: { tooLarge: boolean; error: unknown }) {
+  const problems = dbcProblems(error)
+  return (
+    <>
+      {tooLarge ? <FormError error="DBC files must be at most 10 MB." /> : <FormError error={error} />}
       {problems.length > 1 && (
         <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border bg-panel-raised p-3 font-mono text-xs">
           {problems.map((p, i) => (
@@ -147,14 +266,6 @@ function UploadForm({
           ))}
         </ul>
       )}
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!file || tooLarge || upload.isPending}>
-          {upload.isPending ? 'Uploading…' : 'Upload'}
-        </Button>
-      </DialogFooter>
-    </form>
+    </>
   )
 }

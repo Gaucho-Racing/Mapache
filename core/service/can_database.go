@@ -1,12 +1,8 @@
 package service
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/gaucho-racing/mapache/core/database"
@@ -23,7 +19,6 @@ var (
 	ErrCANNameTaken  = errors.New("a CAN Database with that name already exists")
 	ErrVersionInUse  = errors.New("a vehicle decodes with this version; remove it from every vehicle first")
 	ErrDatabaseInUse = errors.New("a vehicle decodes with a version of this database; remove it from every vehicle first")
-	ErrSameFile      = errors.New("this file is identical to the latest version")
 	ErrEffectiveTime = errors.New("this vehicle already switches CAN Database versions at that time")
 )
 
@@ -43,14 +38,16 @@ type CANDatabaseInput struct {
 
 type CANDatabaseSummary struct {
 	model.CANDatabase
-	Latest   *model.CANDatabaseVersion `json:"latest_version"`
-	Versions int                       `json:"version_count"`
-	Vehicles []string                  `json:"vehicle_ids"`
+	Latest        *model.CANDatabaseVersion `json:"latest_version"`
+	Versions      int                       `json:"version_count"`
+	OpenProposals int                       `json:"open_proposal_count"`
+	Vehicles      []string                  `json:"vehicle_ids"`
 }
 
 type CANDatabaseDetail struct {
 	CANDatabaseSummary
 	History []model.CANDatabaseVersion `json:"versions"`
+	Rules   CANReviewRules             `json:"review_rules"`
 }
 
 type CANVersionDetail struct {
@@ -81,7 +78,7 @@ type CANAssignmentInput struct {
 
 // versionColumns leaves out the stored file, which only downloads and
 // parsing need.
-const versionColumns = "id, org_id, database_id, number, note, filename, node_count, message_count, signal_count, warning_count, created_by, created_at"
+const versionColumns = "id, org_id, database_id, number, note, filename, node_count, message_count, signal_count, warning_count, proposal_id, created_by, created_at"
 
 func ListCANDatabases(actor Actor, orgID string) ([]CANDatabaseSummary, error) {
 	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
@@ -193,72 +190,6 @@ func DeleteCANDatabase(actor Actor, orgID, databaseID string) error {
 		}
 		return nil
 	})
-}
-
-func CreateCANVersion(actor Actor, orgID, databaseID, filename, note string, source []byte) (*CANVersionDetail, error) {
-	if _, err := requirePermission(database.DB, orgID, actor, permission.CANManage); err != nil {
-		return nil, err
-	}
-	filename = strings.TrimSpace(filepath.Base(strings.ReplaceAll(filename, `\`, "/")))
-	if filename == "" || filename == "." || filename == "/" {
-		filename = "database.dbc"
-	}
-	if len(filename) > 255 {
-		return nil, invalid("filename must be at most 255 characters")
-	}
-	note = strings.TrimSpace(note)
-	if len([]rune(note)) > 500 {
-		return nil, invalid("note must be at most 500 characters")
-	}
-	if len(source) == 0 {
-		return nil, invalid("the file is empty")
-	}
-
-	parsed, err := dbc.Parse(source)
-	if err != nil {
-		return nil, dbcError(err)
-	}
-	signals := 0
-	for _, m := range parsed.Messages {
-		signals += len(m.Signals)
-	}
-	sum := sha256.Sum256(source)
-
-	var versionID string
-	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		var locked model.CANDatabase
-		if err := tx.Raw(`SELECT * FROM core.can_databases WHERE org_id = ? AND id = ? FOR UPDATE`, orgID, databaseID).
-			Scan(&locked).Error; err != nil {
-			return fmt.Errorf("lock can database: %w", err)
-		}
-		if locked.ID == "" {
-			return ErrNotFound
-		}
-		var latest model.CANDatabaseVersion
-		err := tx.Select("number, sha256").Where("database_id = ?", databaseID).Order("number DESC").Limit(1).Find(&latest).Error
-		if err != nil {
-			return fmt.Errorf("latest can version: %w", err)
-		}
-		if latest.Number > 0 && bytes.Equal(latest.SHA256, sum[:]) {
-			return ErrSameFile
-		}
-		version := model.CANDatabaseVersion{
-			ID: id.New(id.CANVersion), OrgID: orgID, DatabaseID: databaseID, Number: latest.Number + 1,
-			Note: note, Filename: filename, Source: source, SHA256: sum[:],
-			NodeCount: len(parsed.Nodes), MessageCount: len(parsed.Messages), SignalCount: signals,
-			WarningCount: len(parsed.Warnings), CreatedBy: &actor.ID,
-		}
-		if err := tx.Create(&version).Error; err != nil {
-			return fmt.Errorf("create can version: %w", err)
-		}
-		versionID = version.ID
-		return tx.Model(&model.CANDatabase{}).Where("id = ?", databaseID).
-			Updates(map[string]any{"updated_by": actor.ID, "updated_at": time.Now()}).Error
-	})
-	if err != nil {
-		return nil, err
-	}
-	return canVersionDetail(database.DB, orgID, databaseID, versionID)
 }
 
 func GetCANVersion(actor Actor, orgID, databaseID, versionID string) (*CANVersionDetail, error) {
@@ -427,6 +358,11 @@ func summarize(db *gorm.DB, d model.CANDatabase) (*CANDatabaseSummary, error) {
 		return nil, fmt.Errorf("count can versions: %w", err)
 	}
 	summary.Versions = int(count)
+	var open int64
+	if err := db.Model(&model.CANProposal{}).Where("database_id = ? AND status = ?", d.ID, model.ProposalOpen).Count(&open).Error; err != nil {
+		return nil, fmt.Errorf("count open can proposals: %w", err)
+	}
+	summary.OpenProposals = int(open)
 	err := db.Raw(`
 		SELECT DISTINCT a.vehicle_id FROM core.vehicle_can_databases a
 		JOIN core.can_database_versions v ON v.id = a.version_id
@@ -450,6 +386,11 @@ func canDatabaseDetail(db *gorm.DB, orgID, databaseID string) (*CANDatabaseDetai
 	if err := db.Select(versionColumns).Where("database_id = ?", databaseID).Order("number DESC").Find(&detail.History).Error; err != nil {
 		return nil, fmt.Errorf("list can versions: %w", err)
 	}
+	rules, err := effectiveRules(db, orgID, &databaseID)
+	if err != nil {
+		return nil, err
+	}
+	detail.Rules = *rules
 	return detail, nil
 }
 
