@@ -115,7 +115,6 @@ function Signals() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Signal</TableHead>
-                    <TableHead>Unit</TableHead>
                     <TableHead className="text-right">Rate</TableHead>
                     <TableHead>Source</TableHead>
                     <TableHead className="text-right">Last value</TableHead>
@@ -135,13 +134,10 @@ function Signals() {
                         <TableCell>
                           <div className="font-mono text-[13px]">{s.name}</div>
                           {source && (
-                            <div className="max-w-md truncate text-xs text-muted-foreground">
+                            <div className="max-w-xs truncate text-xs text-muted-foreground lg:max-w-sm">
                               {source.signal.comment || `${source.message.name}.${source.signal.name}`}
                             </div>
                           )}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">
-                          {source?.signal.unit || '—'}
                         </TableCell>
                         <TableCell className="text-right font-mono text-xs tabular-nums">{formatRate(s)}</TableCell>
                         <TableCell className="font-mono text-xs text-muted-foreground">
@@ -149,6 +145,9 @@ function Signals() {
                         </TableCell>
                         <TableCell className="text-right font-mono font-semibold tabular-nums">
                           {formatValue(s.last_value, source)}
+                          {source?.signal.unit && (
+                            <span className="ml-1 text-xs font-normal text-muted-foreground">{source.signal.unit}</span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right text-xs text-muted-foreground">
                           {formatAgo(s.last_at)}
@@ -158,7 +157,7 @@ function Signals() {
                   })}
                   {signals.data && filtered.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                      <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                         No signals match{needle ? ` “${query.trim()}”` : ' this node'}.
                       </TableCell>
                     </TableRow>
@@ -193,7 +192,7 @@ function SignalDetail({ signal, source }: { signal: SignalInfo; source: CANSourc
   const values = points.map((p) => p[1])
   const unit = source?.signal.unit ?? ''
 
-  const meta: [string, React.ReactNode][] = source
+  const meta: [string, React.ReactNode, wide?: boolean][] = source
     ? [
         [
           'CAN Database',
@@ -206,27 +205,30 @@ function SignalDetail({ signal, source }: { signal: SignalInfo; source: CANSourc
           >
             {source.databaseName} v{source.versionNumber}
           </Link>,
+          true,
         ],
+        ['Message', `${source.message.name} · ${canID(source)}`, true],
         ['Bus', source.buses.join(', ')],
-        ['Message', `${source.message.name} · ${canID(source)}`],
-        ['Bits', `${source.signal.start_bit}|${source.signal.size} ${source.signal.byte_order.replace('_', '-')}`],
+        [
+          'Bits',
+          `${source.signal.start_bit}|${source.signal.size} ${source.signal.byte_order === 'big_endian' ? 'big' : 'little'} endian`,
+        ],
         ['Type', valueType(source)],
-        ['Scale', `${source.signal.factor} · offset ${source.signal.offset}`],
+        ['Scale', `×${source.signal.factor} + ${source.signal.offset}`],
         ['Range', `${source.signal.min} – ${source.signal.max}${unit ? ` ${unit}` : ''}`],
         ['Rate', formatRate(signal)],
       ]
     : [
-        ['Source', 'Sent as a signal'],
+        ['Source', 'Sent as a signal', true],
         ['Rate', formatRate(signal)],
       ]
   meta.push(['Readings', formatCount(signal.readings)], ['Last seen', formatAgo(signal.last_at)])
-
-  const title = source?.signal.comment || source?.signal.name || signal.name
+  const narrowCount = meta.filter(([, , wide]) => !wide).length
 
   return (
     <Panel
-      title={title}
-      channel={title === signal.name ? undefined : signal.name}
+      title={signal.name}
+      channel={source && source.signal.name !== signal.name ? source.signal.name : undefined}
       actions={
         <Button asChild variant="ghost" size="xs">
           <Link to="/$org/$vehicle/queries" params={{ org: org.slug, vehicle: vehicle.slug }}>
@@ -238,6 +240,9 @@ function SignalDetail({ signal, source }: { signal: SignalInfo; source: CANSourc
     >
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
+          {source?.signal.comment && (
+            <p className="mb-3 line-clamp-2 text-sm text-muted-foreground">{source.signal.comment}</p>
+          )}
           {points.length > 1 ? (
             <LineChart
               x={points.map((p) => p[0])}
@@ -257,16 +262,16 @@ function SignalDetail({ signal, source }: { signal: SignalInfo; source: CANSourc
           <FormError error={series.error} />
         </div>
         <dl className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-lg border bg-border">
-          {meta.map(([label, value], i) => (
+          {meta.map(([label, value, wide], i) => (
             <div
               key={label}
               className={cn(
                 'min-w-0 bg-panel px-3 py-2',
-                (i === 0 || (i === meta.length - 1 && meta.length % 2 === 0)) && 'col-span-2',
+                (wide || (i === meta.length - 1 && narrowCount % 2 === 1)) && 'col-span-2',
               )}
             >
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="truncate font-mono text-sm">{value}</dd>
+              <dd className="font-mono text-sm break-words">{value}</dd>
             </div>
           ))}
         </dl>
@@ -324,10 +329,14 @@ function decimalsOf(source: CANSource | undefined) {
 }
 
 function formatValue(value: number, source: CANSource | undefined) {
-  const label = source?.signal.value_descriptions?.find((d) => d.value === value)?.description
-  const text = source
-    ? value.toFixed(decimalsOf(source))
-    : value.toLocaleString(undefined, { maximumFractionDigits: 3 })
+  const raw = source ? Math.round((value - source.signal.offset) / (source.signal.factor || 1)) : value
+  const label = source?.signal.value_descriptions?.find((d) => d.value === raw)?.description
+  const text =
+    Math.abs(value) >= 1e9
+      ? value.toExponential(3)
+      : source
+        ? value.toFixed(decimalsOf(source))
+        : value.toLocaleString(undefined, { maximumFractionDigits: 3 })
   return label ? `${text} · ${label}` : text
 }
 
