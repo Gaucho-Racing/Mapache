@@ -255,3 +255,103 @@ export function signalBits(signal: Pick<DBCSignal, 'start_bit' | 'size' | 'byte_
   }
   return bits
 }
+
+export type MuxRange = { low: number; high: number }
+export type MuxCondition = { switch: string; ranges: MuxRange[] }
+export type MuxSwitch = { signal: DBCSignal; values: number[]; hex: boolean }
+
+export type MuxState = { shown: MuxSwitch[]; chosen: Map<string, number>; present: Set<string> }
+
+export type MuxLayout = {
+  switches: MuxSwitch[]
+  conditions: Map<string, MuxCondition[]>
+  resolve: (picked: Record<string, number>) => MuxState
+}
+
+const maxExpandedRange = 64
+
+export function muxLayout(signals: DBCSignal[]): MuxLayout {
+  const root =
+    signals.find((s) => s.multiplexer && s.multiplex_value === null && !s.multiplex_ranges?.length) ??
+    signals.find((s) => s.multiplexer)
+
+  const conditions = new Map<string, MuxCondition[]>()
+  for (const s of signals) conditions.set(s.name, muxConditions(s, root && root.name !== s.name ? root.name : null))
+
+  const values = new Map<string, Set<number>>()
+  for (const cs of conditions.values()) {
+    for (const c of cs) {
+      const set = values.get(c.switch) ?? new Set<number>()
+      for (const r of c.ranges) {
+        if (r.high - r.low < maxExpandedRange) for (let v = r.low; v <= r.high; v++) set.add(v)
+        else set.add(r.low).add(r.high)
+      }
+      values.set(c.switch, set)
+    }
+  }
+
+  const depth = new Map<string, number>()
+  const depthOf = (name: string, seen: Set<string>): number => {
+    const known = depth.get(name)
+    if (known !== undefined) return known
+    if (seen.has(name)) return 0
+    seen.add(name)
+    const d = Math.max(0, ...(conditions.get(name) ?? []).map((c) => depthOf(c.switch, seen) + 1))
+    depth.set(name, d)
+    return d
+  }
+
+  const switches = signals
+    .filter((s) => s.multiplexer)
+    .map((s) => {
+      const vs = [...(values.get(s.name) ?? [])].sort((a, b) => a - b)
+      return { signal: s, values: vs, hex: vs.some((v) => v >= 16) }
+    })
+    .sort((a, b) => depthOf(a.signal.name, new Set()) - depthOf(b.signal.name, new Set()))
+
+  const resolve = (picked: Record<string, number>): MuxState => {
+    const chosen = new Map<string, number>()
+    const present = new Set<string>()
+    const shown: MuxSwitch[] = []
+    for (const sw of switches) {
+      if (!conditionsHold(conditions.get(sw.signal.name) ?? [], present, chosen)) continue
+      present.add(sw.signal.name)
+      if (sw.values.length === 0) continue
+      const pick = picked[sw.signal.name]
+      chosen.set(sw.signal.name, pick !== undefined && sw.values.includes(pick) ? pick : sw.values[0])
+      shown.push(sw)
+    }
+    return { shown, chosen, present }
+  }
+
+  return { switches, conditions, resolve }
+}
+
+function muxConditions(signal: DBCSignal, root: string | null): MuxCondition[] {
+  if (signal.multiplex_ranges?.length) {
+    const bySwitch = new Map<string, MuxCondition>()
+    for (const r of signal.multiplex_ranges) {
+      const c = bySwitch.get(r.switch) ?? { switch: r.switch, ranges: [] }
+      c.ranges.push({ low: r.low, high: r.high })
+      bySwitch.set(r.switch, c)
+    }
+    return [...bySwitch.values()]
+  }
+  if (signal.multiplex_value !== null && root) {
+    return [{ switch: root, ranges: [{ low: signal.multiplex_value, high: signal.multiplex_value }] }]
+  }
+  return []
+}
+
+export function conditionsHold(conditions: MuxCondition[], present: Set<string>, chosen: Map<string, number>) {
+  return conditions.every((c) => {
+    const v = chosen.get(c.switch)
+    return present.has(c.switch) && v !== undefined && c.ranges.some((r) => v >= r.low && v <= r.high)
+  })
+}
+
+export function formatMuxValue(sw: Pick<MuxSwitch, 'signal' | 'hex'> | undefined, value: number) {
+  if (!sw?.hex) return String(value)
+  const digits = Math.min(16, Math.max(2, Math.ceil(sw.signal.size / 4)))
+  return `0x${value.toString(16).toUpperCase().padStart(digits, '0')}`
+}

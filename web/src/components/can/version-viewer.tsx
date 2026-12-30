@@ -1,12 +1,24 @@
-import { TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { BitLayout } from '@/components/can/bit-layout'
 import { FilterMenu, SearchInput } from '@/components/app/filters'
 import { Panel } from '@/components/hud/panel'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Segmented } from '@/components/ui/segmented'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatCANID, type DBCDefinition, type DBCMessage, type DBCSignal } from '@/lib/can'
+import {
+  conditionsHold,
+  formatCANID,
+  formatMuxValue,
+  muxLayout,
+  type DBCDefinition,
+  type DBCMessage,
+  type DBCSignal,
+  type MuxRange,
+  type MuxSwitch,
+} from '@/lib/can'
 import { cn } from '@/lib/utils'
 
 export function VersionViewer({
@@ -109,25 +121,19 @@ export function VersionViewer({
 
 function MessageDetail({ message }: { message: DBCMessage }) {
   const signals = message.signals ?? []
-  const switchSignal = signals.find((s) => s.multiplexer)
-  const muxValues = [
-    ...new Set(
-      signals.flatMap((s) => [
-        ...(s.multiplex_value !== null ? [s.multiplex_value] : []),
-        ...(s.multiplex_ranges ?? []).flatMap((r) => (r.high - r.low < 16 ? range(r.low, r.high) : [r.low])),
-      ]),
-    ),
-  ].sort((a, b) => a - b)
-  const [mux, setMux] = useState(muxValues[0] ?? 0)
+  const layout = useMemo(() => muxLayout(message.signals ?? []), [message.signals])
+  const [picked, setPicked] = useState<Record<string, number>>({})
+  const [showAll, setShowAll] = useState(false)
   const [highlighted, setHighlighted] = useState<string | null>(null)
 
-  const active = signals.filter((s) => {
-    if (!s.decodable) return false
-    if (s.multiplex_value === null && !s.multiplex_ranges?.length) return true
-    if (s.multiplex_value === mux) return true
-    return (s.multiplex_ranges ?? []).some((r) => mux >= r.low && mux <= r.high)
-  })
+  const { shown, chosen, present } = layout.resolve(picked)
+  const inLayout = (s: DBCSignal) => conditionsHold(layout.conditions.get(s.name) ?? [], present, chosen)
+  const layoutSignals = signals.filter(inLayout)
+  const active = layoutSignals.filter((s) => s.decodable)
+  const hidden = signals.length - layoutSignals.length
+  const tableSignals = showAll ? signals : layoutSignals
   const receivers = [...new Set(signals.flatMap((s) => s.receivers ?? []))]
+  const switchByName = new Map(layout.switches.map((sw) => [sw.signal.name, sw]))
 
   return (
     <Panel
@@ -151,18 +157,29 @@ function MessageDetail({ message }: { message: DBCMessage }) {
           {receivers.length > 0 && <Badge variant="outline">Read by {receivers.join(', ')}</Badge>}
         </div>
         {message.comment && <p className="text-sm whitespace-pre-line text-muted-foreground">{message.comment}</p>}
-        {switchSignal && muxValues.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted-foreground">
-              Layout when <span className="font-mono text-foreground">{switchSignal.name}</span> is
-            </span>
-            <Segmented
-              label={`${switchSignal.name} value`}
-              value={String(mux)}
-              options={muxValues.map((v) => ({ value: String(v), label: muxLabel(switchSignal, v) }))}
-              onChange={(v) => setMux(Number(v))}
-              className="h-8"
-            />
+        {shown.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <span className="text-muted-foreground">Layout when</span>
+            {shown.map((sw) => (
+              <div key={sw.signal.name} className="flex min-w-0 items-center gap-2">
+                <span className="font-mono text-xs">{sw.signal.name}</span>
+                <span className="text-muted-foreground">=</span>
+                <MuxControl
+                  sw={sw}
+                  dependents={(v) =>
+                    signals
+                      .filter((d) =>
+                        (layout.conditions.get(d.name) ?? []).some(
+                          (c) => c.switch === sw.signal.name && c.ranges.some((r) => v >= r.low && v <= r.high),
+                        ),
+                      )
+                      .map((d) => d.name)
+                  }
+                  value={chosen.get(sw.signal.name) ?? sw.values[0]}
+                  onChange={(v) => setPicked((p) => ({ ...p, [sw.signal.name]: v }))}
+                />
+              </div>
+            ))}
           </div>
         )}
         {message.size > 0 ? (
@@ -170,9 +187,19 @@ function MessageDetail({ message }: { message: DBCMessage }) {
         ) : (
           <p className="text-sm text-muted-foreground">This message has no payload.</p>
         )}
+        {hidden > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {showAll
+              ? `Showing every signal; ${hidden} belong to other layouts. `
+              : `${hidden} ${hidden === 1 ? 'signal belongs' : 'signals belong'} to other layouts. `}
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="text-hud hover:underline">
+              {showAll ? 'Show this layout only' : 'Show all signals'}
+            </button>
+          </p>
+        )}
       </div>
 
-      {signals.length > 0 && (
+      {tableSignals.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
@@ -184,10 +211,13 @@ function MessageDetail({ message }: { message: DBCMessage }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {signals.map((s) => (
+            {tableSignals.map((s) => (
               <SignalRow
                 key={s.name}
                 signal={s}
+                conditions={(layout.conditions.get(s.name) ?? []).map(
+                  (c) => `${c.switch} = ${c.ranges.map((r) => formatRange(switchByName.get(c.switch), r)).join(', ')}`,
+                )}
                 dimmed={!active.includes(s)}
                 highlighted={highlighted === s.name}
                 onHighlight={setHighlighted}
@@ -200,13 +230,157 @@ function MessageDetail({ message }: { message: DBCMessage }) {
   )
 }
 
+const maxSegments = 6
+const maxSegmentChars = 48
+
+type MuxOption = { value: number; label: string; description: string | undefined; signals: string[] }
+
+function MuxControl({
+  sw,
+  value,
+  dependents,
+  onChange,
+}: {
+  sw: MuxSwitch
+  value: number
+  dependents: (value: number) => string[]
+  onChange: (value: number) => void
+}) {
+  const options: MuxOption[] = sw.values.map((v) => ({
+    value: v,
+    label: formatMuxValue(sw, v),
+    description: muxDescription(sw, v),
+    signals: dependents(v),
+  }))
+  if (options.length === 1) {
+    const [only] = options
+    return (
+      <span className="rounded-md border px-2.5 py-1 font-mono text-xs">
+        {only.label}
+        {only.description && <span className="font-sans text-muted-foreground"> · {only.description}</span>}
+      </span>
+    )
+  }
+  const segmentLabels = options.map((o) => (o.description ? `${o.label} · ${o.description}` : o.label))
+  if (options.length <= maxSegments && segmentLabels.join('').length <= maxSegmentChars) {
+    return (
+      <Segmented
+        label={`${sw.signal.name} value`}
+        value={String(value)}
+        options={options.map((o, i) => ({ value: String(o.value), label: segmentLabels[i] }))}
+        onChange={(v) => onChange(Number(v))}
+        className="h-8 font-mono text-xs"
+      />
+    )
+  }
+  return <MuxPicker sw={sw} options={options} value={value} onChange={onChange} />
+}
+
+function MuxPicker({
+  sw,
+  options,
+  value,
+  onChange,
+}: {
+  sw: MuxSwitch
+  options: MuxOption[]
+  value: number
+  onChange: (value: number) => void
+}) {
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const visible = q
+    ? options.filter(
+        (o) =>
+          o.label.toLowerCase().includes(q) ||
+          String(o.value).includes(q) ||
+          o.description?.toLowerCase().includes(q) ||
+          o.signals.some((name) => name.toLowerCase().includes(q)),
+      )
+    : options
+  const index = options.findIndex((o) => o.value === value)
+  const current = options[index]
+
+  return (
+    <div className="flex items-center gap-1">
+      <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="min-w-0 font-mono text-xs">
+            <span className="truncate">
+              {current?.label}
+              {current?.description && (
+                <span className="font-sans text-muted-foreground"> · {current.description}</span>
+              )}
+            </span>
+            <ChevronDown className="text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-96 p-0">
+          <div className="border-b p-1">
+            <SearchInput
+              autoFocus
+              placeholder={`Search ${options.length} values and their signals`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'Escape') e.stopPropagation()
+              }}
+            />
+          </div>
+          <div className="max-h-80 overflow-y-auto p-1">
+            {visible.length === 0 ? (
+              <p className="px-2 py-1.5 text-sm text-muted-foreground">No values match.</p>
+            ) : (
+              visible.map((o) => (
+                <DropdownMenuItem key={o.value} onSelect={() => onChange(o.value)} className="items-start">
+                  <span className="pt-px font-mono text-xs">{o.label}</span>
+                  <span className="min-w-0 flex-1">
+                    {o.description && <span className="block truncate">{o.description}</span>}
+                    <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                      {summarize(o.signals, q)}
+                    </span>
+                  </span>
+                  {o.value === value && <Check className="stroke-3" />}
+                </DropdownMenuItem>
+              ))
+            )}
+          </div>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Previous ${sw.signal.name} value`}
+        disabled={index <= 0}
+        onClick={() => onChange(options[index - 1].value)}
+      >
+        <ChevronLeft />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Next ${sw.signal.name} value`}
+        disabled={index >= options.length - 1}
+        onClick={() => onChange(options[index + 1].value)}
+      >
+        <ChevronRight />
+      </Button>
+      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+        {index + 1} of {options.length}
+      </span>
+    </div>
+  )
+}
+
 function SignalRow({
   signal: s,
+  conditions,
   dimmed,
   highlighted,
   onHighlight,
 }: {
   signal: DBCSignal
+  conditions: string[]
   dimmed: boolean
   highlighted: boolean
   onHighlight: (name: string | null) => void
@@ -222,7 +396,11 @@ function SignalRow({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs font-medium">{s.name}</span>
           {s.multiplexer && <Badge variant="outline">Multiplexer</Badge>}
-          {s.multiplex_value !== null && <Badge variant="outline">When {s.multiplex_value}</Badge>}
+          {conditions.map((c) => (
+            <Badge key={c} variant="outline" className="font-mono">
+              When {c}
+            </Badge>
+          ))}
           {!s.decodable && <Badge variant="outline">Not decoded</Badge>}
         </div>
         {s.comment && <div className="mt-0.5 text-xs text-muted-foreground">{s.comment}</div>}
@@ -280,11 +458,18 @@ function Warnings({ warnings }: { warnings: { line: number; message: string }[] 
   )
 }
 
-function muxLabel(signal: DBCSignal, value: number) {
-  const label = signal.value_descriptions?.find((v) => v.value === value)?.description
-  return label ? `${value} · ${label}` : String(value)
+function summarize(names: string[], query: string) {
+  if (names.length === 0) return 'No signals'
+  const ordered = query
+    ? [...names].sort((a, b) => +!a.toLowerCase().includes(query) - +!b.toLowerCase().includes(query))
+    : names
+  return ordered.length <= 2 ? ordered.join(', ') : `${ordered.slice(0, 2).join(', ')} +${ordered.length - 2}`
 }
 
-function range(low: number, high: number) {
-  return Array.from({ length: high - low + 1 }, (_, i) => low + i)
+function muxDescription(sw: MuxSwitch, value: number) {
+  return sw.signal.value_descriptions?.find((v) => v.value === value)?.description
+}
+
+function formatRange(sw: MuxSwitch | undefined, r: MuxRange) {
+  return r.low === r.high ? formatMuxValue(sw, r.low) : `${formatMuxValue(sw, r.low)}–${formatMuxValue(sw, r.high)}`
 }

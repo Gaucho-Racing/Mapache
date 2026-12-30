@@ -2,6 +2,9 @@ import { signalBits, type DBCSignal } from '@/lib/can'
 import { cn } from '@/lib/utils'
 
 type Run = { signal: DBCSignal | null; from: number; span: number; lsb: boolean; msb: boolean }
+type Block = { kind: 'byte'; byte: number; runs: Run[] } | { kind: 'gap'; from: number; to: number }
+
+const minCollapsedBytes = 3
 
 // BitLayout draws a message's payload as one row per byte, bit 7 on the left,
 // the way DBC editors show it.
@@ -46,6 +49,19 @@ export function BitLayout({
     return runs
   })
 
+  const blocks: Block[] = []
+  for (let byte = 0; byte < size;) {
+    let end = byte
+    while (end < size && rows[end].every((r) => r.signal === null)) end++
+    if (end - byte >= minCollapsedBytes) {
+      blocks.push({ kind: 'gap', from: byte, to: end - 1 })
+      byte = end
+    } else {
+      blocks.push({ kind: 'byte', byte, runs: rows[byte] })
+      byte++
+    }
+  }
+
   return (
     <div className="overflow-x-auto">
       <div className="grid min-w-[32rem] grid-cols-[2.5rem_repeat(8,minmax(0,1fr))] gap-1 font-mono text-[11px]">
@@ -55,9 +71,13 @@ export function BitLayout({
             {7 - col}
           </div>
         ))}
-        {rows.map((runs, byte) => (
-          <Row key={byte} byte={byte} runs={runs} highlighted={highlighted} onHighlight={onHighlight} />
-        ))}
+        {blocks.map((b) =>
+          b.kind === 'gap' ? (
+            <Gap key={b.from} from={b.from} to={b.to} />
+          ) : (
+            <Row key={b.byte} byte={b.byte} runs={b.runs} highlighted={highlighted} onHighlight={onHighlight} />
+          ),
+        )}
       </div>
     </div>
   )
@@ -106,6 +126,19 @@ function Row({
           />
         ),
       )}
+    </>
+  )
+}
+
+function Gap({ from, to }: { from: number; to: number }) {
+  return (
+    <>
+      <div className="flex items-center justify-end pr-1 text-subtle-foreground tabular-nums">
+        {from}–{to}
+      </div>
+      <div className="col-span-8 flex h-8 items-center justify-center rounded-md border border-dashed border-border/70 font-sans text-xs text-subtle-foreground">
+        {to - from + 1} unused bytes
+      </div>
     </>
   )
 }
