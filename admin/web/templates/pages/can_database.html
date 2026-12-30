@@ -1,0 +1,70 @@
+{{define "content"}}
+{{$d := .Database}}
+<p class="crumbs"><a href="{{base}}/can-databases">CAN Databases</a> /</p>
+<h1>{{$d.Name}}</h1>
+<dl class="props">
+  <dt>ID</dt><dd class="mono">{{$d.ID}}</dd>
+  <dt>Organization</dt><dd><a href="{{base}}/orgs/{{$d.OrgID}}">{{$d.OrgName}}</a></dd>
+  <dt>Description</dt><dd>{{with $d.Description}}{{.}}{{else}}<span class="muted">none</span>{{end}}</dd>
+  <dt>Latest version</dt><dd>{{with $d.LatestNumber}}v{{.}} <span class="muted">of {{$d.Versions}}</span>{{else}}<span class="muted">none yet</span>{{end}}</dd>
+  <dt>Vehicles</dt><dd>{{$d.Vehicles}}</dd>
+  {{with .Rules}}
+  <dt>Review rules</dt><dd>{{.RequiredApprovals}} {{if eq .RequiredApprovals 1}}approval{{else}}approvals{{end}}{{if .DismissStaleApprovals}}, stale approvals dismissed{{end}}{{if .RequireUpToDate}}, must be up to date{{end}} <span class="muted">· {{if eq .Source "database"}}set for this database{{else if eq .Source "organization"}}organization default{{else}}built-in default{{end}}{{with .UpdatedAt}} <span title="{{ts .}}">{{ago .}}</span>{{end}}</span></dd>
+  {{end}}
+  <dt>Created by</dt><dd>{{with $d.CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">deleted entity</span>{{end}}</dd>
+  <dt>Created</dt><dd title="{{ts $d.CreatedAt}}">{{ago $d.CreatedAt}}</dd>
+  <dt>Updated</dt><dd title="{{ts $d.UpdatedAt}}">{{ago $d.UpdatedAt}}</dd>
+</dl>
+
+<h2>Versions <span class="muted">{{len .Versions}}</span></h2>
+{{if .Versions}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Version</th><th>File</th><th class="num">Size</th><th class="num">Nodes</th><th class="num">Messages</th><th class="num">Signals</th><th class="num">Warnings</th><th>Proposal</th><th class="num">Vehicles</th><th>Published by</th><th>Published</th></tr></thead>
+  <tbody>
+  {{range .Versions}}
+    <tr>
+      <td>v{{.Number}} <span class="muted mono">{{.ID}}</span>{{with .Note}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td class="mono">{{.Filename}}</td>
+      <td class="num">{{bytes .SizeBytes}}</td>
+      <td class="num">{{num .Nodes}}</td>
+      <td class="num">{{num .Messages}}</td>
+      <td class="num">{{num .Signals}}</td>
+      <td class="num">{{num .Warnings}}</td>
+      <td>{{with .ProposalNum}}#{{.}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td class="num">{{.Vehicles}}</td>
+      <td>{{with .CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">deleted entity</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No versions yet.</p>
+{{end}}
+
+<h2>Proposals <span class="muted">{{len .Proposals}}</span></h2>
+{{if .Proposals}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Proposal</th><th>Status</th><th class="num">Revisions</th><th class="num">Reviews</th><th>Author</th><th>Opened</th><th>Updated</th></tr></thead>
+  <tbody>
+  {{range .Proposals}}
+    <tr>
+      <td>#{{.Number}} {{.Title}} <span class="muted mono">{{.ID}}</span></td>
+      <td><span class="badge badge-{{.Status}}">{{.Status}}</span></td>
+      <td class="num">{{.Revisions}}</td>
+      <td class="num">{{.Reviews}}</td>
+      <td>{{with .CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">deleted entity</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+      <td title="{{ts .UpdatedAt}}">{{ago .UpdatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">No proposals yet.</p>
+{{end}}
+{{end}}

@@ -27,10 +27,14 @@ func Overview(c *gin.Context) {
 	if len(events) > 20 {
 		events = events[:20]
 	}
-	render(c, http.StatusOK, "overview", gin.H{
+	data := gin.H{
 		"Title": "Overview", "Nav": "overview", "Overview": overview, "Events": events,
 		"Ingest": loadIngest(ctx, service.IngestFilter{Range: "24h"}),
-	})
+	}
+	if frames, err := service.CountCANFrames(ctx); err == nil {
+		data["Frames"] = &frames
+	}
+	render(c, http.StatusOK, "overview", data)
 }
 
 func Entities(c *gin.Context) {
@@ -155,8 +159,14 @@ func Org(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	canDatabases, err := service.ListOrgCANDatabases(ctx, orgID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	render(c, http.StatusOK, "org", gin.H{
-		"Title": org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites, "InviteCodes": inviteCodes,
+		"CANDatabases": canDatabases,
+		"Title":        org.Name, "Nav": "orgs", "Org": org, "Members": members, "Roles": roles, "Invites": invites, "InviteCodes": inviteCodes,
 		"Vehicles": vehicles, "Devices": devices, "RateLimits": limits,
 		"Usage": service.GetOrgRateLimitUsage(ctx, orgID, limits),
 	})

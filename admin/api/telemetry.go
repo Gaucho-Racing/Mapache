@@ -72,12 +72,26 @@ func Vehicle(c *gin.Context) {
 		renderError(c, err)
 		return
 	}
+	buses, err := service.ListVehicleCANBuses(ctx, vehicle.ID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
+	assignments, err := service.ListVehicleCANAssignments(ctx, vehicle.ID)
+	if err != nil {
+		renderError(c, err)
+		return
+	}
 	data := gin.H{
 		"Title": vehicle.Name, "Nav": "vehicles", "Vehicle": vehicle, "Connections": connections, "Videos": videos,
+		"Buses": buses, "Assignments": assignments,
 		"Ingest": loadIngest(ctx, service.IngestFilter{OrgID: vehicle.OrgID, VehicleID: vehicle.ID, Range: "24h"}),
 	}
 	if summary, err := service.GetSignalSummary(ctx, vehicle.OrgID, vehicle.ID); err == nil {
 		data["Signals"] = summary
+	}
+	if summary, err := service.GetFrameSummary(ctx, vehicle.OrgID, vehicle.ID); err == nil {
+		data["Frames"] = summary
 	}
 	render(c, http.StatusOK, "vehicle", data)
 }

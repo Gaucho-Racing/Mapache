@@ -56,6 +56,8 @@ func InitializeRoutes(router *gin.Engine) {
 	r.GET("/vehicles", Vehicles)
 	r.GET("/vehicles/:vehicleID", Vehicle)
 	r.GET("/devices", Devices)
+	r.GET("/can-databases", CANDatabases)
+	r.GET("/can-databases/:databaseID", CANDatabase)
 	r.GET("/videos", Videos)
 	r.GET("/videos/:videoID", Video)
 	r.GET("/ingest", Ingest)

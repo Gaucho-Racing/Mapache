@@ -6,6 +6,9 @@
   <a class="stat" href="{{base}}/entities?type=device"><span class="label">Devices</span><span class="value">{{.Overview.Devices}}</span></a>
   <a class="stat" href="{{base}}/orgs"><span class="label">Organizations</span><span class="value">{{.Overview.Organizations}}</span></a>
   <a class="stat" href="{{base}}/vehicles?status=active"><span class="label">Vehicles</span><span class="value">{{.Overview.Vehicles}}</span></a>
+  <a class="stat" href="{{base}}/can-databases"><span class="label">CAN Databases</span><span class="value">{{.Overview.CANDatabases}}</span></a>
+  <div class="stat"><span class="label">CAN buses</span><span class="value">{{.Overview.CANBuses}}</span></div>
+  {{with .Frames}}<div class="stat"><span class="label">CAN frames stored</span><span class="value">{{num .}}</span></div>{{end}}
   <div class="stat"><span class="label">Unverified users</span><span class="value">{{.Overview.Unverified}}</span></div>
   <div class="stat"><span class="label">Disabled</span><span class="value">{{.Overview.Disabled}}</span></div>
   <a class="stat" href="{{base}}/sessions?status=active"><span class="label">Active sessions</span><span class="value">{{.Overview.ActiveSessions}}</span></a>
