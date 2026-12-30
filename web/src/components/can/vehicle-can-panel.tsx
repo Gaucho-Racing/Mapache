@@ -18,7 +18,6 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   canBusesQuery,
   canDatabaseQuery,
@@ -37,6 +36,9 @@ import { displayName, membersQuery, type Organization, type Vehicle } from '@/li
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+const maxColumns = 3
+const columnClass: Record<number, string> = { 2: 'md:grid-cols-2', 3: 'md:grid-cols-3' }
+
 export function VehicleCANPanel({ org, vehicle, manage }: { org: Organization; vehicle: Vehicle; manage: boolean }) {
   const buses = useQuery(canBusesQuery(org.id, vehicle.id))
   const remove = useRemoveCANAssignment(org.id)
@@ -49,6 +51,8 @@ export function VehicleCANPanel({ org, vehicle, manage }: { org: Organization; v
   const editable = manage && vehicle.archived_at === null
   const list = buses.data ?? []
   const clashes = useNameClashes(org, list)
+  const [selected, setSelected] = useState('')
+  const shown = list.length > maxColumns ? [list.find((b) => b.id === selected) ?? list[0]] : list
 
   return (
     <Panel
@@ -86,20 +90,33 @@ export function VehicleCANPanel({ org, vehicle, manage }: { org: Organization; v
           </ul>
         </div>
       )}
-      <div className="divide-y border-t">
-        {list.map((bus) => (
-          <BusSection
-            key={bus.id}
-            org={org}
-            bus={bus}
-            editable={editable}
-            onAssign={() => setAssigning(bus)}
-            onRename={() => setRenaming(bus)}
-            onDelete={() => setDeleting(bus)}
-            onRemove={(assignment) => setRemoving({ bus, assignment })}
+      {list.length > maxColumns && (
+        <div className="px-4 pb-3">
+          <Segmented
+            label="Bus"
+            value={shown[0]?.id ?? ''}
+            options={list.map((b) => ({ value: b.id, label: `${b.number} · ${b.name}` }))}
+            onChange={setSelected}
           />
-        ))}
-      </div>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <div className={cn('grid border-t', columnClass[shown.length])}>
+          {shown.map((bus, i) => (
+            <BusSection
+              key={bus.id}
+              org={org}
+              bus={bus}
+              editable={editable}
+              className={cn(i > 0 && 'border-t md:border-t-0 md:border-l')}
+              onAssign={() => setAssigning(bus)}
+              onRename={() => setRenaming(bus)}
+              onDelete={() => setDeleting(bus)}
+              onRemove={(assignment) => setRemoving({ bus, assignment })}
+            />
+          ))}
+        </div>
+      )}
 
       <BusDialog org={org} vehicle={vehicle} buses={list} open={adding} onOpenChange={setAdding} />
       <BusDialog
@@ -168,6 +185,7 @@ function BusSection({
   org,
   bus,
   editable,
+  className,
   onAssign,
   onRename,
   onDelete,
@@ -176,6 +194,7 @@ function BusSection({
   org: Organization
   bus: CANBus
   editable: boolean
+  className?: string
   onAssign: () => void
   onRename: () => void
   onDelete: () => void
@@ -189,14 +208,14 @@ function BusSection({
   const current = currentAssignment(bus)
 
   return (
-    <section>
+    <section className={cn('min-w-0', className)}>
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="rounded-md border bg-panel-raised px-1.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
           {bus.number}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium">{bus.name}</div>
-          <div className="text-xs text-muted-foreground">
+          <div className="truncate text-sm font-medium">{bus.name}</div>
+          <div className="truncate text-xs text-muted-foreground">
             {current ? (
               <>
                 Read with{' '}
@@ -211,86 +230,76 @@ function BusSection({
                 {current.state === 'scheduled' && ` from ${formatDate(current.effective_from)}`}
               </>
             ) : (
-              'No CAN Database yet, so its frames are stored but not decoded.'
+              <>
+                No CAN Database yet
+                {editable && (
+                  <>
+                    {' · '}
+                    <button type="button" onClick={onAssign} className="text-hud hover:underline">
+                      Choose one
+                    </button>
+                  </>
+                )}
+              </>
             )}
           </div>
         </div>
         {editable && (
-          <>
-            <Button variant="outline" size="sm" onClick={onAssign}>
-              {current ? 'Change version' : 'Choose database'}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`More for ${bus.name}`}>
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                  Remove bus
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`More for ${bus.name}`}>
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onAssign}>
+                {current ? 'Change version' : 'Choose CAN Database'}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                Remove bus
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {bus.assignments.length > 0 && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Version</TableHead>
-              <TableHead>In effect from</TableHead>
-              <TableHead>Set by</TableHead>
-              {editable && <TableHead className="w-10" />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {bus.assignments.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell>
+        <ul className="divide-y border-t">
+          {bus.assignments.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-sm">
                   <Link
                     to="/$org/can-databases/$database"
                     params={{ org: org.slug, database: a.database.id }}
                     search={{ version: a.version.id }}
-                    className="font-medium hover:underline"
+                    className="truncate font-medium hover:underline"
                   >
                     {a.database.name}
                   </Link>
-                  <span className="ml-2 font-mono text-xs text-muted-foreground">v{a.version.number}</span>
-                  {a.state === 'current' && (
-                    <Badge variant="outline" className="ml-2">
-                      Current
-                    </Badge>
-                  )}
-                  {a.state === 'scheduled' && (
-                    <Badge variant="outline" className="ml-2">
-                      Scheduled
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="font-mono text-xs">{new Date(a.effective_from).toLocaleString()}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {byline(a.created_by) ?? '—'}
-                  <div className="text-xs">{formatDate(a.created_at)}</div>
-                </TableCell>
-                {editable && (
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Remove ${a.database.name} v${a.version.number}`}
-                      onClick={() => onRemove(a)}
-                    >
-                      <X />
-                    </Button>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  <span className="font-mono text-xs text-muted-foreground">v{a.version.number}</span>
+                  {a.state === 'current' && <Badge variant="outline">Current</Badge>}
+                  {a.state === 'scheduled' && <Badge variant="outline">Scheduled</Badge>}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  <span className="font-mono">From {new Date(a.effective_from).toLocaleString()}</span>
+                  {' · '}
+                  {byline(a.created_by) ?? 'Unknown'}
+                </div>
+              </div>
+              {editable && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${a.database.name} v${a.version.number}`}
+                  onClick={() => onRemove(a)}
+                >
+                  <X />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )
