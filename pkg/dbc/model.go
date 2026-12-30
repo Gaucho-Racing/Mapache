@@ -131,7 +131,9 @@ type Signal struct {
 	// Decodable is false for a signal its message cannot hold, such as one
 	// running past the end of the payload. The rest of the file still works.
 	Decodable bool `json:"decodable"`
-	line      int
+	// MapacheName is the signal this one is stored as, from SignalName.
+	MapacheName string `json:"mapache_name"`
+	line        int
 }
 
 // MultiplexRange comes from SG_MUL_VAL_: the signal is present while Switch

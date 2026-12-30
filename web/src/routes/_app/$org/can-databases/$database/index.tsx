@@ -6,7 +6,7 @@ import { CANDatabaseDialog } from '@/components/can/database-dialog'
 import { ProposalStatus } from '@/components/can/proposal-status'
 import { ReviewRulesDialog } from '@/components/can/review-rules-dialog'
 import { ProposeDialog } from '@/components/can/upload-dialog'
-import { VersionViewer } from '@/components/can/version-viewer'
+import { VersionViewer, type VersionView } from '@/components/can/version-viewer'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
 import { SettingRow } from '@/components/app/setting-row'
@@ -33,12 +33,13 @@ import {
 import { displayName, membersQuery } from '@/lib/core'
 import { formatCount, formatRelative } from '@/lib/format'
 
-type Search = { version?: string; message?: string }
+type Search = { version?: string; message?: string; view?: VersionView }
 
 export const Route = createFileRoute('/_app/$org/can-databases/$database/')({
   validateSearch: (search: Record<string, unknown>): Search => ({
     version: typeof search.version === 'string' ? search.version : undefined,
     message: typeof search.message === 'string' ? search.message : undefined,
+    view: search.view === 'signals' ? 'signals' : undefined,
   }),
   component: CANDatabasePage,
 })
@@ -399,8 +400,10 @@ function CANDatabasePage() {
               <VersionViewer
                 key={selected.id}
                 definition={definition}
+                view={search.view ?? 'messages'}
                 message={search.message}
-                onSelectMessage={(message) => select({ message })}
+                onSelectView={(view) => select({ view: view === 'messages' ? undefined : view })}
+                onSelectMessage={(message) => select({ message, view: undefined })}
               />
             )}
           </section>

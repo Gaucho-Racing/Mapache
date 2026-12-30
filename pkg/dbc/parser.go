@@ -113,6 +113,7 @@ func Parse(src []byte) (*Database, error) {
 	if problems := validate(p.db); len(problems) > 0 {
 		return nil, &ValidationError{Problems: problems}
 	}
+	assignSignalNames(p.db)
 	return p.db, nil
 }
 

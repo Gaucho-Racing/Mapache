@@ -1,6 +1,7 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { BitLayout } from '@/components/can/bit-layout'
+import { SignalExplorer } from '@/components/can/signal-explorer'
 import { FilterMenu, SearchInput } from '@/components/app/filters'
 import { Panel } from '@/components/hud/panel'
 import { Badge } from '@/components/ui/badge'
@@ -21,13 +22,19 @@ import {
 } from '@/lib/can'
 import { cn } from '@/lib/utils'
 
+export type VersionView = 'messages' | 'signals'
+
 export function VersionViewer({
   definition,
+  view,
   message: selectedName,
+  onSelectView,
   onSelectMessage,
 }: {
   definition: DBCDefinition
+  view: VersionView
   message: string | undefined
+  onSelectView: (view: VersionView) => void
   onSelectMessage: (name: string) => void
 }) {
   const [query, setQuery] = useState('')
@@ -51,8 +58,18 @@ export function VersionViewer({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          label="View"
+          value={view}
+          options={[
+            { value: 'messages', label: 'Messages' },
+            { value: 'signals', label: 'Signals' },
+          ]}
+          onChange={onSelectView}
+          className="h-8"
+        />
         <SearchInput
-          placeholder="Search messages, IDs and signals"
+          placeholder={view === 'signals' ? 'Search signals and messages' : 'Search messages, IDs and signals'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="w-full sm:w-72"
@@ -60,61 +77,65 @@ export function VersionViewer({
         {nodes.length > 0 && <FilterMenu label="Transmitter" value={node} options={nodes} onChange={setNode} />}
       </div>
 
-      <div className="grid items-start gap-4 2xl:grid-cols-12">
-        <Panel
-          title="Messages"
-          meta={visible.length === messages.length ? `${messages.length}` : `${visible.length} of ${messages.length}`}
-          className="2xl:col-span-5"
-          bodyClassName="max-h-[40rem] overflow-y-auto px-0 pb-0"
-        >
-          {visible.length === 0 ? (
-            <p className="px-4 pb-4 text-sm text-muted-foreground">
-              {messages.length === 0 ? 'This file defines no messages.' : 'No messages match.'}
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Message</TableHead>
-                  <TableHead className="text-right">Bytes</TableHead>
-                  <TableHead className="text-right">Signals</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visible.map((m) => (
-                  <TableRow
-                    key={m.name}
-                    data-state={m === selected ? 'selected' : undefined}
-                    className="relative cursor-pointer"
-                  >
-                    <TableCell className="font-mono text-xs">{formatCANID(m)}</TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        onClick={() => onSelectMessage(m.name)}
-                        className="text-left font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
-                      >
-                        {m.name}
-                      </button>
-                      <div className="text-xs text-muted-foreground">{m.transmitter || 'No transmitter'}</div>
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums">{m.size}</TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums">
-                      {m.signals?.length ?? 0}
-                    </TableCell>
+      {view === 'signals' ? (
+        <SignalExplorer messages={messages} query={query} node={node} onSelectMessage={onSelectMessage} />
+      ) : (
+        <div className="grid items-start gap-4 2xl:grid-cols-12">
+          <Panel
+            title="Messages"
+            meta={visible.length === messages.length ? `${messages.length}` : `${visible.length} of ${messages.length}`}
+            className="2xl:col-span-5"
+            bodyClassName="max-h-[40rem] overflow-y-auto px-0 pb-0"
+          >
+            {visible.length === 0 ? (
+              <p className="px-4 pb-4 text-sm text-muted-foreground">
+                {messages.length === 0 ? 'This file defines no messages.' : 'No messages match.'}
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>ID</TableHead>
+                    <TableHead>Message</TableHead>
+                    <TableHead className="text-right">Bytes</TableHead>
+                    <TableHead className="text-right">Signals</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </Panel>
+                </TableHeader>
+                <TableBody>
+                  {visible.map((m) => (
+                    <TableRow
+                      key={m.name}
+                      data-state={m === selected ? 'selected' : undefined}
+                      className="relative cursor-pointer"
+                    >
+                      <TableCell className="font-mono text-xs">{formatCANID(m)}</TableCell>
+                      <TableCell>
+                        <button
+                          type="button"
+                          onClick={() => onSelectMessage(m.name)}
+                          className="text-left font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
+                        >
+                          {m.name}
+                        </button>
+                        <div className="text-xs text-muted-foreground">{m.transmitter || 'No transmitter'}</div>
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">{m.size}</TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">
+                        {m.signals?.length ?? 0}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Panel>
 
-        <div className="space-y-4 2xl:col-span-7">
-          {selected && <MessageDetail key={selected.name} message={selected} />}
-          {warnings.length > 0 && <Warnings warnings={warnings} />}
+          <div className="space-y-4 2xl:col-span-7">
+            {selected && <MessageDetail key={selected.name} message={selected} />}
+            {warnings.length > 0 && <Warnings warnings={warnings} />}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
