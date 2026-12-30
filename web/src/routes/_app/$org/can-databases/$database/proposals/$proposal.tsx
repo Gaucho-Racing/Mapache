@@ -75,7 +75,8 @@ function ProposalPage() {
     const member = members.data?.find((m) => m.entity_id === entityID)
     return member ? displayName(member) : 'Someone'
   }
-  const select = (next: Search) => void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true, resetScroll: false })
+  const select = (next: Search) =>
+    void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true, resetScroll: false })
 
   const p = proposal.data
   if (!p) {
