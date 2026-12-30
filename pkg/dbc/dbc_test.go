@@ -405,7 +405,14 @@ func TestDecodeText(t *testing.T) {
 func TestSignalNames(t *testing.T) {
 	db, err := Parse([]byte(header + "BO_ 1 Pedals: 8 ECU\n SG_ APPS_1 : 0|8@1+ (1,0) [0|0] \"\" B\n" +
 		"BO_ 2 Lonely: 8 Vector__XXX\n SG_ Temp : 0|8@1+ (1,0) [0|0] \"\" B\n" +
-		"BO_ 3 Muxed: 8 ECU\n SG_ Mode M : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ A m0 : 8|8@1+ (1,0) [0|0] \"\" B\n SG_ B m1 : 8|8@1+ (1,0) [0|0] \"\" B\n"))
+		"BO_ 3 Muxed: 8 ECU\n SG_ Mode M : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ A m0 : 8|8@1+ (1,0) [0|0] \"\" B\n SG_ B m1 : 8|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 4 LV_Status: 8 ECU\n SG_ Volts : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 5 HV_Status: 8 ECU\n SG_ Volts : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 6 Bad: 8 ECU\n SG_ Name : 0|8@1+ (1,0) [0|0] \"\" B\n" +
+		"BA_DEF_ SG_ \"MapacheName\" STRING;\n" +
+		"BA_ \"MapacheName\" SG_ 4 Volts \"ecu.lv.volts\";\n" +
+		"BA_ \"MapacheName\" SG_ 5 Volts \"ecu.hv.volts\";\n" +
+		"BA_ \"MapacheName\" SG_ 6 Name \"Not Valid\";\n"))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -414,14 +421,22 @@ func TestSignalNames(t *testing.T) {
 		{"Lonely", "Temp", "lonely.temp"},
 		{"Muxed", "Mode", "ecu.mode"},
 		{"Muxed", "B", "ecu.b"},
+		{"LV_Status", "Volts", "ecu.lv.volts"},
+		{"HV_Status", "Volts", "ecu.hv.volts"},
+		{"Bad", "Name", "ecu.name"},
 	} {
 		if got := signal(t, message(t, db, tt.message), tt.signal).MapacheName; got != tt.want {
 			t.Errorf("%s.%s = %q, want %q", tt.message, tt.signal, got, tt.want)
 		}
 	}
+	unusable := false
 	for _, w := range db.Warnings {
 		if strings.Contains(w.Message, "would be written") {
 			t.Errorf("unexpected conflict: %s", w.Message)
 		}
+		unusable = unusable || strings.Contains(w.Message, `MapacheName "Not Valid" of Name in Bad is not usable`)
+	}
+	if !unusable {
+		t.Errorf("warnings = %+v, want one about the unusable MapacheName", db.Warnings)
 	}
 }

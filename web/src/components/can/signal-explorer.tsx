@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react'
+import { Check, Copy, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Panel } from '@/components/hud/panel'
 import { Badge } from '@/components/ui/badge'
@@ -31,9 +31,10 @@ export function SignalExplorer({
     return new Set([...sources].filter(([, set]) => set.size > 1).map(([name]) => name))
   }, [rows])
 
+  const showGraph = conflictsOnly && conflicts.size > 0
   const q = query.trim().toLowerCase()
   const visible = rows.filter((r) => {
-    if (conflictsOnly && !conflicts.has(r.signal.mapache_name)) return false
+    if (showGraph && !conflicts.has(r.signal.mapache_name)) return false
     if (node && r.message.transmitter !== node) return false
     if (!q) return true
     return (
@@ -48,7 +49,13 @@ export function SignalExplorer({
   return (
     <Panel
       title="Signals"
-      meta={visible.length === rows.length ? `${stored} names` : `${visible.length} of ${rows.length}`}
+      meta={
+        showGraph
+          ? `${conflicts.size} conflicts`
+          : visible.length === rows.length
+            ? `${stored} names`
+            : `${visible.length} of ${rows.length}`
+      }
       bodyClassName="px-0 pb-0"
     >
       <div className="space-y-2 px-4 pb-3 text-xs text-muted-foreground">
@@ -62,12 +69,14 @@ export function SignalExplorer({
             {conflicts.size} {conflicts.size === 1 ? 'name is' : 'names are'} sent by more than one message, so their
             readings would overwrite each other.
             <button type="button" onClick={() => setConflictsOnly((v) => !v)} className="text-hud hover:underline">
-              {conflictsOnly ? 'Show all signals' : 'Show only these'}
+              {showGraph ? 'Show all signals' : 'Review conflicts'}
             </button>
           </p>
         )}
       </div>
-      {visible.length === 0 ? (
+      {showGraph ? (
+        <ConflictGraph rows={visible} onSelectMessage={onSelectMessage} />
+      ) : visible.length === 0 ? (
         <p className="border-t px-4 py-4 text-sm text-muted-foreground">
           {rows.length === 0 ? 'This file defines no signals.' : 'No signals match.'}
         </p>
@@ -114,6 +123,7 @@ function SignalRow({ row: r, conflict, onSelect }: { row: Row; conflict: boolean
           >
             {s.mapache_name}
           </button>
+          {named(s) && <Badge variant="outline">Named in file</Badge>}
           {conflict && (
             <Badge className="bg-status-warning/12 text-foreground">
               <TriangleAlert className="text-status-warning" />
@@ -152,6 +162,135 @@ function SignalRow({ row: r, conflict, onSelect }: { row: Row; conflict: boolean
         )}
       </TableCell>
     </TableRow>
+  )
+}
+
+const nameAttribute = 'MapacheName'
+const rowHeight = 56
+const linkWidth = 96
+
+function named(s: DBCSignal) {
+  return (s.attributes ?? []).some((a) => a.name === nameAttribute)
+}
+
+function ConflictGraph({ rows, onSelectMessage }: { rows: Row[]; onSelectMessage: (name: string) => void }) {
+  const groups = new Map<string, Row[]>()
+  for (const r of rows) groups.set(r.signal.mapache_name, [...(groups.get(r.signal.mapache_name) ?? []), r])
+
+  if (groups.size === 0) return <p className="border-t px-4 py-4 text-sm text-muted-foreground">No conflicts match.</p>
+  return (
+    <div className="border-t">
+      <div className="space-y-1.5 border-b px-4 py-3 text-xs text-muted-foreground">
+        <p>
+          Give each signal its own name with a <span className="font-mono text-foreground">{nameAttribute}</span>{' '}
+          attribute, or rename it. Copy a line below, edit the name, and add it to the file along with:
+        </p>
+        <pre className="w-fit rounded-md bg-panel-raised px-2 py-1 font-mono text-foreground">
+          BA_DEF_ SG_ &quot;{nameAttribute}&quot; STRING;
+        </pre>
+      </div>
+      <ul className="divide-y">
+        {[...groups].map(([name, sources]) => (
+          <li key={name} className="overflow-x-auto px-4 py-3">
+            <ConflictGroup name={name} sources={sources} onSelectMessage={onSelectMessage} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function ConflictGroup({
+  name,
+  sources,
+  onSelectMessage,
+}: {
+  name: string
+  sources: Row[]
+  onSelectMessage: (name: string) => void
+}) {
+  const height = sources.length * rowHeight
+  const mid = height / 2
+  return (
+    <div className="flex min-w-fit items-stretch">
+      <ol className="w-[26rem] shrink-0">
+        {sources.map((r) => (
+          <li key={r.message.name} style={{ height: rowHeight }} className="flex items-center py-1">
+            <SourceCard row={r} onSelect={() => onSelectMessage(r.message.name)} />
+          </li>
+        ))}
+      </ol>
+      <svg width={linkWidth} height={height} className="shrink-0 text-status-warning" aria-hidden>
+        {sources.map((r, i) => {
+          const y = i * rowHeight + rowHeight / 2
+          return (
+            <path
+              key={r.message.name}
+              d={`M0 ${y} C${linkWidth / 2} ${y} ${linkWidth / 2} ${mid} ${linkWidth - 6} ${mid}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+            />
+          )
+        })}
+        <circle cx={linkWidth - 4} cy={mid} r={3.5} fill="currentColor" />
+      </svg>
+      <div className="flex shrink-0 items-center">
+        <div className="rounded-lg border border-status-warning/50 bg-status-warning/10 px-3 py-2">
+          <div className="font-mono text-xs font-medium">{name}</div>
+          <div className="text-xs text-muted-foreground">
+            written by {sources.length} {sources.length === 1 ? 'signal' : 'signals'}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SourceCard({ row: r, onSelect }: { row: Row; onSelect: () => void }) {
+  const s = r.signal
+  const receivers = s.receivers?.filter((n) => n !== 'Vector__XXX') ?? []
+  const rawID = r.message.extended ? (r.message.id | 0x80000000) >>> 0 : r.message.id
+  return (
+    <div className="flex h-full w-full items-center gap-2 rounded-lg border bg-panel-raised px-3">
+      <button
+        type="button"
+        onClick={onSelect}
+        className="min-w-0 flex-1 text-left outline-none focus-visible:underline"
+      >
+        <div className="truncate font-mono text-xs">
+          <span className="font-medium">{s.name}</span> <span className="text-muted-foreground">in</span>{' '}
+          {r.message.name}
+        </div>
+        <div className="truncate text-xs text-muted-foreground">
+          <span className="font-mono">{formatCANID(r.message)}</span>
+          {receivers.length > 0 && ` · to ${receivers.join(', ')}`}
+          {s.unit && ` · ${s.unit}`}
+          {r.conditions.length > 0 && ` · when ${r.conditions.join(', ')}`}
+        </div>
+      </button>
+      <CopyButton text={`BA_ "${nameAttribute}" SG_ ${rawID} ${s.name} "${s.mapache_name}";`} />
+    </div>
+  )
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      type="button"
+      title="Copy a MapacheName line for this signal"
+      aria-label={`Copy a ${nameAttribute} line`}
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1500)
+        })
+      }
+      className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      {copied ? <Check className="size-3.5 text-status-good" /> : <Copy className="size-3.5" />}
+    </button>
   )
 }
 

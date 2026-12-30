@@ -7,6 +7,10 @@ import (
 	signals "github.com/gaucho-racing/mapache/pkg/signal"
 )
 
+// NameAttribute is the signal attribute that overrides SignalName, as in
+// BA_ "MapacheName" SG_ 1 Speed "ecu.wheel_speed";
+const NameAttribute = "MapacheName"
+
 // SignalName is the Mapache signal a DBC signal decodes into: the node that
 // sends its message and its own name, lowercased, as node.signal. Messages
 // with no transmitter fall back to the message name.
@@ -44,6 +48,16 @@ func assignSignalNames(db *Database) {
 		for si := range m.Signals {
 			s := &m.Signals[si]
 			s.MapacheName = SignalName(*m, *s)
+			if override, ok := attributeValue(s.Attributes, NameAttribute); ok {
+				if err := signals.ValidateName(override); err != nil {
+					db.Warnings = append(db.Warnings, Diagnostic{
+						Line:    s.line,
+						Message: fmt.Sprintf("%s %q of %s in %s is not usable (%v), so it is recorded as %s", NameAttribute, override, s.Name, m.Name, err, s.MapacheName),
+					})
+				} else {
+					s.MapacheName = override
+				}
+			}
 			if err := signals.ValidateName(s.MapacheName); err != nil {
 				db.Warnings = append(db.Warnings, Diagnostic{
 					Line:    s.line,
@@ -71,4 +85,13 @@ func assignSignalNames(db *Database) {
 			Message: fmt.Sprintf("%s would be written by %d messages: %s", name, len(list), strings.Join(messages, ", ")),
 		})
 	}
+}
+
+func attributeValue(attrs []Attribute, name string) (string, bool) {
+	for _, a := range attrs {
+		if a.Name == name {
+			return a.Value, true
+		}
+	}
+	return "", false
 }

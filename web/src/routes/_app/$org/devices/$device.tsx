@@ -133,7 +133,7 @@ function DeviceDetails({ device }: { device: Device }) {
   const range = search.range ?? '24h'
   const rangeLabel = activityRanges.find((r) => r.value === range)!.label
   const setSearch = (next: Partial<DeviceSearch>) =>
-    navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
+    navigate({ search: (prev) => ({ ...prev, ...next }), replace: true, resetScroll: false })
 
   const activity = useQuery(deviceActivityQuery(org.id, device.id, range))
   const problems = useQuery(

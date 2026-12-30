@@ -86,7 +86,7 @@ function CANDatabasePage() {
       to: '/$org/can-databases/$database/proposals/$proposal',
       params: { org: org.slug, database: databaseID, proposal: String(number) },
     })
-  const select = (next: Search) => void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
+  const select = (next: Search) => void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true, resetScroll: false })
 
   const download = async () => {
     if (!selected) return
