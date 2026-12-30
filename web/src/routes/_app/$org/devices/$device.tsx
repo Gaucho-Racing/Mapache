@@ -529,66 +529,32 @@ function ConnectionRow({
         {actions}
       </div>
 
-      <div className="overflow-hidden rounded-lg border text-sm">
-        <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline">
-          <AddressCell row={1} col={1} className="text-muted-foreground">
-            Upload key
-          </AddressCell>
-          <AddressCell row={1} col={2} className="font-mono text-xs">
-            {keyID}
-          </AddressCell>
-        </div>
-        <div className="grid grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)] border-t">
-          <AddressCell row={1} col={2} className="text-xs font-medium text-muted-foreground">
-            Signals
-          </AddressCell>
-          <AddressCell row={1} col={3} className="border-l text-xs">
-            <span className="font-medium text-muted-foreground">CAN frames</span>
-            {can && (
-              <>
-                <span className="text-muted-foreground"> · </span>
-                <Link
-                  to="/$org/can-databases/$database"
-                  params={{ org: org.slug, database: can.database.id }}
-                  search={{ version: can.version.id }}
-                  className="font-medium text-hud underline-offset-4 hover:underline"
-                >
-                  {can.database.name} v{can.version.number}
-                </Link>
-                {can.state === 'scheduled' && (
-                  <span className="text-muted-foreground"> from {formatDate(can.effective_from)}</span>
-                )}
-              </>
-            )}
-          </AddressCell>
-
-          <AddressCell row={2} col={1} className="border-t text-muted-foreground">
-            HTTP
-          </AddressCell>
-          <AddressCell row={2} col={2} className="border-t font-mono text-xs">
-            POST /api/ingest/signals
-          </AddressCell>
-
-          <AddressCell row={3} col={1} className="border-t text-muted-foreground">
-            MQTT
-          </AddressCell>
-          <AddressCell row={3} col={2} className="border-t font-mono text-xs">
-            ingest/{keyID}/signals
-          </AddressCell>
-
-          <AddressCell row={4} col={1} className="border-t text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              Kafka <Badge variant="beta">Beta</Badge>
-            </span>
-          </AddressCell>
-          <AddressCell
-            row={4}
-            col={2}
-            span={c.kafka_enabled_at || !can ? 1 : 2}
-            className={cn('border-t', c.kafka_enabled_at && 'font-mono text-xs')}
+      <div className={cn('grid gap-3', can && 'lg:grid-cols-2')}>
+        <dl className="divide-y self-start rounded-lg border text-sm">
+          <Address label="Upload key">
+            <span className="font-mono text-xs">{keyID}</span>
+          </Address>
+          <Address label="HTTP">
+            <span className="font-mono text-xs">POST /api/ingest/signals</span>
+          </Address>
+          <Address label="MQTT">
+            <div className="space-y-0.5 font-mono text-xs">
+              <div>ingest/{keyID}/signals</div>
+              <div className="text-muted-foreground">ingest/{keyID}/errors</div>
+            </div>
+          </Address>
+          <Address
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                Kafka <Badge variant="beta">Beta</Badge>
+              </span>
+            }
           >
             {c.kafka_enabled_at ? (
-              `ingest.${keyID}.signals`
+              <div className="space-y-0.5 font-mono text-xs">
+                <div>ingest.{keyID}.signals</div>
+                <div className="text-muted-foreground">ingest.{keyID}.errors</div>
+              </div>
             ) : (
               <span className="text-muted-foreground">
                 Not enabled
@@ -606,50 +572,45 @@ function ConnectionRow({
                 )}
               </span>
             )}
-          </AddressCell>
+          </Address>
+        </dl>
 
-          {can ? (
-            <>
-              <AddressCell row={2} col={3} className="border-t border-l font-mono text-xs">
-                POST /api/ingest/frames
-              </AddressCell>
-              <AddressCell row={3} col={3} className="border-t border-l font-mono text-xs">
-                ingest/{keyID}/frames
-              </AddressCell>
-              {c.kafka_enabled_at && (
-                <AddressCell row={4} col={3} className="border-t border-l font-mono text-xs">
-                  ingest.{keyID}.frames
-                </AddressCell>
+        {can && (
+          <dl className="divide-y self-start rounded-lg border text-sm">
+            <Address label="CAN Database">
+              <Link
+                to="/$org/can-databases/$database"
+                params={{ org: org.slug, database: can.database.id }}
+                search={{ version: can.version.id }}
+                className="font-medium text-hud underline-offset-4 hover:underline"
+              >
+                {can.database.name} v{can.version.number}
+              </Link>
+              {can.state === 'scheduled' && (
+                <span className="text-muted-foreground"> · from {formatDate(can.effective_from)}</span>
               )}
-            </>
-          ) : (
-            <AddressCell row={2} col={3} rows={3} className="flex flex-col justify-center gap-1 border-t border-l">
-              <span className="text-muted-foreground">No CAN Database on this vehicle.</span>
-              {vehicle && (
-                <Link
-                  to="/$org/vehicles/$vehicle"
-                  params={{ org: org.slug, vehicle: vehicle.slug }}
-                  className="font-medium text-hud underline-offset-4 hover:underline"
-                >
-                  Choose one to upload frames
-                </Link>
+            </Address>
+            <Address label="HTTP">
+              <span className="font-mono text-xs">POST /api/ingest/frames</span>
+            </Address>
+            <Address label="MQTT">
+              <span className="font-mono text-xs">ingest/{keyID}/frames</span>
+            </Address>
+            <Address
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  Kafka <Badge variant="beta">Beta</Badge>
+                </span>
+              }
+            >
+              {c.kafka_enabled_at ? (
+                <span className="font-mono text-xs">ingest.{keyID}.frames</span>
+              ) : (
+                <span className="text-muted-foreground">Not enabled</span>
               )}
-            </AddressCell>
-          )}
-
-          <AddressCell row={5} col={1} className="border-t text-muted-foreground">
-            Errors
-          </AddressCell>
-          <AddressCell
-            row={5}
-            col={2}
-            span={2}
-            className="space-y-0.5 border-t font-mono text-xs text-muted-foreground"
-          >
-            <div>ingest/{keyID}/errors</div>
-            {c.kafka_enabled_at && <div>ingest.{keyID}.errors</div>}
-          </AddressCell>
-        </div>
+            </Address>
+          </dl>
+        )}
       </div>
     </div>
   )
@@ -762,27 +723,11 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function AddressCell({
-  row,
-  col,
-  span = 1,
-  rows = 1,
-  className,
-  children,
-}: {
-  row: number
-  col: number
-  span?: number
-  rows?: number
-  className?: string
-  children?: ReactNode
-}) {
+function Address({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
-    <div
-      className={cn('min-w-0 px-3 py-2 break-all', className)}
-      style={{ gridRow: `${row} / span ${rows}`, gridColumn: `${col} / span ${span}` }}
-    >
-      {children}
+    <div className="grid grid-cols-[7rem_1fr] items-baseline gap-3 px-3 py-2">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-all">{children}</dd>
     </div>
   )
 }
