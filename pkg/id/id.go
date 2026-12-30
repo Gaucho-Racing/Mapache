@@ -30,6 +30,7 @@ const (
 	CANDatabase       Prefix = "cdb"
 	CANVersion        Prefix = "cdv"
 	CANAssignment     Prefix = "vcd"
+	CANBus            Prefix = "cbs"
 	CANProposal       Prefix = "cpr"
 	CANRevision       Prefix = "cpv"
 	CANReview         Prefix = "crw"

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { canAssignmentsQuery } from '@/lib/can'
+import { canBusesQuery, currentAssignment } from '@/lib/can'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -489,8 +489,11 @@ function ConnectionRow({
     return stream ? [stream] : []
   })
   const lastAt = latestAt(streams)
-  const assignments = useQuery(canAssignmentsQuery(org.id, c.vehicle_id)).data ?? []
-  const can = assignments.find((a) => a.state === 'current') ?? assignments.find((a) => a.state === 'scheduled')
+  const decoded = (useQuery(canBusesQuery(org.id, c.vehicle_id)).data ?? []).flatMap((bus) => {
+    const assignment = currentAssignment(bus)
+    return assignment ? [{ bus, assignment }] : []
+  })
+  const can = decoded.length > 0
 
   return (
     <div className="space-y-3 px-4 py-4">
@@ -577,17 +580,17 @@ function ConnectionRow({
 
         {can && (
           <dl className="divide-y self-start rounded-lg border text-sm">
-            <Address label="CAN Database">
-              <Link
-                to="/$org/can-databases/$database"
-                params={{ org: org.slug, database: can.database.id }}
-                search={{ version: can.version.id }}
-                className="font-medium text-hud underline-offset-4 hover:underline"
-              >
-                {can.database.name} v{can.version.number}
-              </Link>
-              {can.state === 'scheduled' && (
-                <span className="text-muted-foreground"> · from {formatDate(can.effective_from)}</span>
+            <Address label="CAN buses">
+              {vehicle ? (
+                <Link
+                  to="/$org/vehicles/$vehicle"
+                  params={{ org: org.slug, vehicle: vehicle.slug }}
+                  className="font-medium text-hud underline-offset-4 hover:underline"
+                >
+                  {decoded.length} {decoded.length === 1 ? 'bus' : 'buses'}
+                </Link>
+              ) : (
+                `${decoded.length} ${decoded.length === 1 ? 'bus' : 'buses'}`
               )}
             </Address>
             <Address label="HTTP">

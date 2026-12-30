@@ -157,8 +157,47 @@ type canAssignment struct {
 
 func canDatabasesPath(o org) string { return "/api/core/orgs/" + o.ID + "/can-databases" }
 
-func canAssignmentsPath(o org, v vehicle) string {
-	return vehiclesPath(o) + "/" + v.ID + "/can-databases"
+type canBus struct {
+	ID          string          `json:"id"`
+	VehicleID   string          `json:"vehicle_id"`
+	Number      int             `json:"number"`
+	Name        string          `json:"name"`
+	Assignments []canAssignment `json:"assignments"`
+}
+
+func canBusesPath(o org, v vehicle) string { return vehiclesPath(o) + "/" + v.ID + "/can-buses" }
+
+func canBusDatabasesPath(o org, v vehicle, b canBus) string {
+	return canBusesPath(o, v) + "/" + b.ID + "/databases"
+}
+
+func busNumbered(t *testing.T, buses []canBus, number int) canBus {
+	t.Helper()
+	for _, b := range buses {
+		if b.Number == number {
+			return b
+		}
+	}
+	t.Fatalf("no bus %d in %+v", number, buses)
+	return canBus{}
+}
+
+func createCANBus(t *testing.T, o org, v vehicle, u user, number int, name string) canBus {
+	t.Helper()
+	var buses []canBus
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": number, "name": name}, u.Token).
+		expect(t, http.StatusCreated).decode(t, &buses)
+	return busNumbered(t, buses, number)
+}
+
+func assignCAN(t *testing.T, o org, v vehicle, b canBus, u user, body map[string]any, status int) []canBus {
+	t.Helper()
+	var buses []canBus
+	r := call(t, http.MethodPost, canBusDatabasesPath(o, v, b), body, u.Token).expect(t, status)
+	if status == http.StatusCreated {
+		r.decode(t, &buses)
+	}
+	return buses
 }
 
 func createCANDatabase(t *testing.T, o org, u user, name string) canDatabase {
@@ -344,25 +383,70 @@ func TestInvalidDBCFilesAreRejected(t *testing.T) {
 	}
 }
 
+func TestVehicleCANBuses(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	v := createVehicle(t, o, owner, "GR26", "gr26")
+
+	var buses []canBus
+	call(t, http.MethodGet, canBusesPath(o, v), nil, owner.Token).expect(t, http.StatusOK).decode(t, &buses)
+	if len(buses) != 0 {
+		t.Fatalf("new vehicle buses = %+v", buses)
+	}
+
+	primary := createCANBus(t, o, v, owner, 0, "Primary")
+	data := createCANBus(t, o, v, owner, 1, "Data")
+	if primary.VehicleID != v.ID || len(primary.Assignments) != 0 || data.Name != "Data" {
+		t.Errorf("buses = %+v, %+v", primary, data)
+	}
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": 1, "name": "Other"}, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": 2, "name": "primary"}, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": 256, "name": "Big"}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": 2, "name": " "}, owner.Token).expect(t, http.StatusBadRequest)
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"name": "Missing"}, owner.Token).expect(t, http.StatusBadRequest)
+
+	call(t, http.MethodPatch, canBusesPath(o, v)+"/"+data.ID, map[string]any{"name": "Chassis"}, owner.Token).
+		expect(t, http.StatusOK).decode(t, &buses)
+	if busNumbered(t, buses, 1).Name != "Chassis" {
+		t.Errorf("renamed = %+v", buses)
+	}
+	call(t, http.MethodPatch, canBusesPath(o, v)+"/"+data.ID, map[string]any{"name": "Primary"}, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodPatch, canBusesPath(o, v)+"/"+data.ID, map[string]any{"name": "X", "number": 3}, owner.Token).expect(t, http.StatusBadRequest)
+
+	d := createCANDatabase(t, o, owner, "GR26")
+	version := publishDBC(t, o, d, owner, "gr26.dbc", "First", statusDBC)
+	buses = assignCAN(t, o, v, data, owner, map[string]any{"version_id": version.ID}, http.StatusCreated)
+	if a := busNumbered(t, buses, 1).Assignments; len(a) != 1 || a[0].State != "current" || len(busNumbered(t, buses, 0).Assignments) != 0 {
+		t.Errorf("assigned to bus 1 = %+v", buses)
+	}
+
+	call(t, http.MethodDelete, canBusesPath(o, v)+"/"+data.ID, nil, owner.Token).expect(t, http.StatusOK).decode(t, &buses)
+	if len(buses) != 1 || buses[0].ID != primary.ID {
+		t.Errorf("after deleting bus 1 = %+v", buses)
+	}
+	call(t, http.MethodDelete, canDatabasesPath(o)+"/"+d.ID+"/versions/"+version.ID, nil, owner.Token).expect(t, http.StatusNoContent)
+	call(t, http.MethodDelete, canBusesPath(o, v)+"/"+data.ID, nil, owner.Token).expect(t, http.StatusNotFound)
+
+	other := createVehicle(t, o, owner, "GR25", "gr25")
+	call(t, http.MethodPost, canBusDatabasesPath(o, other, primary), map[string]any{"version_id": version.ID}, owner.Token).expect(t, http.StatusNotFound)
+
+	call(t, http.MethodPost, vehiclesPath(o)+"/"+v.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": 2, "name": "Late"}, owner.Token).expect(t, http.StatusConflict)
+	call(t, http.MethodDelete, canBusesPath(o, v)+"/"+primary.ID, nil, owner.Token).expect(t, http.StatusConflict)
+}
+
 func TestVehicleCANAssignments(t *testing.T) {
 	owner := newUser(t)
 	o := createOrg(t, owner)
 	v := createVehicle(t, o, owner, "GR26", "gr26")
+	bus := createCANBus(t, o, v, owner, 0, "Primary")
 	d := createCANDatabase(t, o, owner, "GR26")
 	v1 := publishDBC(t, o, d, owner, "gr26.dbc", "First", statusDBC)
 	v2 := publishDBC(t, o, d, owner, "gr26.dbc", "Second", statusDBC+"\n// tweak\n")
 
-	var assignments []canAssignment
-	call(t, http.MethodGet, canAssignmentsPath(o, v), nil, owner.Token).expect(t, http.StatusOK).decode(t, &assignments)
-	if len(assignments) != 0 {
-		t.Fatalf("new vehicle assignments = %+v", assignments)
-	}
-
 	since := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": v1.ID, "effective_from": since}, owner.Token).
-		expect(t, http.StatusCreated)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": v2.ID}, owner.Token).
-		expect(t, http.StatusCreated).decode(t, &assignments)
+	assignCAN(t, o, v, bus, owner, map[string]any{"version_id": v1.ID, "effective_from": since}, http.StatusCreated)
+	assignments := busNumbered(t, assignCAN(t, o, v, bus, owner, map[string]any{"version_id": v2.ID}, http.StatusCreated), 0).Assignments
 	if len(assignments) != 2 || assignments[0].VersionID != v2.ID || assignments[1].VersionID != v1.ID || !assignments[1].EffectiveFrom.Equal(since) {
 		t.Fatalf("assignments = %+v", assignments)
 	}
@@ -373,17 +457,17 @@ func TestVehicleCANAssignments(t *testing.T) {
 		t.Errorf("latest assignment = %+v", assignments[0])
 	}
 
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": v2.ID, "effective_from": since}, owner.Token).
-		expect(t, http.StatusConflict)
-	var scheduled []canAssignment
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": v1.ID, "effective_from": time.Now().Add(time.Hour)}, owner.Token).
-		expect(t, http.StatusCreated).decode(t, &scheduled)
+	assignCAN(t, o, v, bus, owner, map[string]any{"version_id": v2.ID, "effective_from": since}, http.StatusConflict)
+	second := createCANBus(t, o, v, owner, 1, "Data")
+	assignCAN(t, o, v, second, owner, map[string]any{"version_id": v2.ID, "effective_from": since}, http.StatusCreated)
+
+	scheduled := busNumbered(t, assignCAN(t, o, v, bus, owner, map[string]any{"version_id": v1.ID, "effective_from": time.Now().Add(time.Hour)}, http.StatusCreated), 0).Assignments
 	if len(scheduled) != 3 || scheduled[0].State != "scheduled" || scheduled[1].State != "current" {
 		t.Errorf("with a scheduled version = %+v", scheduled)
 	}
-	call(t, http.MethodDelete, canAssignmentsPath(o, v)+"/"+scheduled[0].ID, nil, owner.Token).expect(t, http.StatusOK)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": "cdv_missing"}, owner.Token).
-		expect(t, http.StatusBadRequest)
+	call(t, http.MethodDelete, canBusDatabasesPath(o, v, bus)+"/"+scheduled[0].ID, nil, owner.Token).expect(t, http.StatusOK)
+	call(t, http.MethodDelete, canBusDatabasesPath(o, v, second)+"/"+assignments[0].ID, nil, owner.Token).expect(t, http.StatusNotFound)
+	assignCAN(t, o, v, bus, owner, map[string]any{"version_id": "cdv_missing"}, http.StatusBadRequest)
 
 	var detail canVersionDetail
 	call(t, http.MethodGet, canDatabasesPath(o)+"/"+d.ID+"/versions/"+v1.ID, nil, owner.Token).expect(t, http.StatusOK).decode(t, &detail)
@@ -397,18 +481,19 @@ func TestVehicleCANAssignments(t *testing.T) {
 	other := newUser(t)
 	otherOrg := createOrg(t, other)
 	otherVehicle := createVehicle(t, otherOrg, other, "GR26", "gr26")
-	call(t, http.MethodPost, canAssignmentsPath(otherOrg, otherVehicle), map[string]any{"version_id": v1.ID}, other.Token).
-		expect(t, http.StatusBadRequest)
+	otherBus := createCANBus(t, otherOrg, otherVehicle, other, 0, "Primary")
+	assignCAN(t, otherOrg, otherVehicle, otherBus, other, map[string]any{"version_id": v1.ID}, http.StatusBadRequest)
 
-	call(t, http.MethodDelete, canAssignmentsPath(o, v)+"/"+assignments[1].ID, nil, owner.Token).
-		expect(t, http.StatusOK).decode(t, &assignments)
-	if len(assignments) != 1 || assignments[0].VersionID != v2.ID {
-		t.Errorf("after removal = %+v", assignments)
+	var buses []canBus
+	call(t, http.MethodDelete, canBusDatabasesPath(o, v, bus)+"/"+assignments[1].ID, nil, owner.Token).
+		expect(t, http.StatusOK).decode(t, &buses)
+	if a := busNumbered(t, buses, 0).Assignments; len(a) != 1 || a[0].VersionID != v2.ID {
+		t.Errorf("after removal = %+v", a)
 	}
 	call(t, http.MethodDelete, canDatabasesPath(o)+"/"+d.ID+"/versions/"+v1.ID, nil, owner.Token).expect(t, http.StatusNoContent)
 
 	call(t, http.MethodPost, vehiclesPath(o)+"/"+v.ID+"/archive", nil, owner.Token).expect(t, http.StatusOK)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": v2.ID}, owner.Token).expect(t, http.StatusConflict)
+	assignCAN(t, o, v, bus, owner, map[string]any{"version_id": v2.ID}, http.StatusConflict)
 }
 
 func TestCANDatabaseAccess(t *testing.T) {
@@ -422,14 +507,17 @@ func TestCANDatabaseAccess(t *testing.T) {
 
 	d := createCANDatabase(t, o, admin, "GR26")
 	version := publishDBC(t, o, d, admin, "gr26.dbc", "First", statusDBC)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": version.ID}, admin.Token).expect(t, http.StatusCreated)
+	bus := createCANBus(t, o, v, admin, 0, "Primary")
+	assignCAN(t, o, v, bus, admin, map[string]any{"version_id": version.ID}, http.StatusCreated)
 
 	call(t, http.MethodGet, canDatabasesPath(o), nil, member.Token).expect(t, http.StatusOK)
 	call(t, http.MethodGet, canDatabasesPath(o)+"/"+d.ID+"/versions/"+version.ID, nil, member.Token).expect(t, http.StatusOK)
-	call(t, http.MethodGet, canAssignmentsPath(o, v), nil, member.Token).expect(t, http.StatusOK)
+	call(t, http.MethodGet, canBusesPath(o, v), nil, member.Token).expect(t, http.StatusOK)
 	call(t, http.MethodPost, canDatabasesPath(o), map[string]string{"name": "Mine"}, member.Token).expect(t, http.StatusForbidden)
 	proposeDBC(t, o, d, member, "gr26.dbc", "Mine", statusDBC+" ").expect(t, http.StatusForbidden)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": version.ID}, member.Token).expect(t, http.StatusForbidden)
+	assignCAN(t, o, v, bus, member, map[string]any{"version_id": version.ID}, http.StatusForbidden)
+	call(t, http.MethodPost, canBusesPath(o, v), map[string]any{"number": 1, "name": "Data"}, member.Token).expect(t, http.StatusForbidden)
+	call(t, http.MethodDelete, canBusesPath(o, v)+"/"+bus.ID, nil, member.Token).expect(t, http.StatusForbidden)
 	call(t, http.MethodDelete, canDatabasesPath(o)+"/"+d.ID, nil, member.Token).expect(t, http.StatusForbidden)
 
 	call(t, http.MethodGet, canDatabasesPath(o), nil, outsider.Token).expect(t, http.StatusNotFound)

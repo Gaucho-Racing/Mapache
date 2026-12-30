@@ -95,9 +95,12 @@ func InitializeRoutes(router *gin.Engine) {
 	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", EnableKafka)
 	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", DisableKafka)
 
-	core.GET("/orgs/:org/vehicles/:vehicle/can-databases", ListCANAssignments)
-	core.POST("/orgs/:org/vehicles/:vehicle/can-databases", AssignCANVersion)
-	core.DELETE("/orgs/:org/vehicles/:vehicle/can-databases/:assignment", RemoveCANAssignment)
+	core.GET("/orgs/:org/vehicles/:vehicle/can-buses", ListCANBuses)
+	core.POST("/orgs/:org/vehicles/:vehicle/can-buses", CreateCANBus)
+	core.PATCH("/orgs/:org/vehicles/:vehicle/can-buses/:bus", RenameCANBus)
+	core.DELETE("/orgs/:org/vehicles/:vehicle/can-buses/:bus", DeleteCANBus)
+	core.POST("/orgs/:org/vehicles/:vehicle/can-buses/:bus/databases", AssignCANVersion)
+	core.DELETE("/orgs/:org/vehicles/:vehicle/can-buses/:bus/databases/:assignment", RemoveCANAssignment)
 
 	core.GET("/orgs/:org/can-databases", ListCANDatabases)
 	core.POST("/orgs/:org/can-databases", CreateCANDatabase)
@@ -198,7 +201,7 @@ func respond(c *gin.Context, status int, data any, err error) {
 		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
 		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrNoProfile),
 		errors.Is(err, service.ErrCANNameTaken), errors.Is(err, service.ErrVersionInUse), errors.Is(err, service.ErrDatabaseInUse),
-		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime), errors.Is(err, service.ErrSameRevision),
+		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime), errors.Is(err, service.ErrBusTaken), errors.Is(err, service.ErrSameRevision),
 		errors.Is(err, service.ErrProposalNotOpen), errors.Is(err, service.ErrProposalNotClosed):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrDBCTooLarge):

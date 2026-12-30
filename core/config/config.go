@@ -59,7 +59,7 @@ var Issuer = os.Getenv("AUTH_ISSUER")
 var DeviceEmailDomain string
 
 // SchemaVersion is the Postgres migration this build needs.
-const SchemaVersion = 22
+const SchemaVersion = 23
 
 func IsProduction() bool {
 	return Env == "PROD"

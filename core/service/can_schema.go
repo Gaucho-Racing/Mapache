@@ -13,24 +13,25 @@ import (
 // CANSchema is one version a vehicle decodes CAN frames with, from its
 // effective time until the next one's.
 type CANSchema struct {
+	Bus           int       `json:"bus"`
 	VersionID     string    `json:"version_id"`
 	EffectiveFrom time.Time `json:"effective_from"`
 }
 
-// VehicleCANSchemas lists a vehicle's CAN Database versions oldest first, for
-// ingest to pick the one in effect at each frame's time.
+// VehicleCANSchemas lists each of a vehicle's buses' CAN Database versions
+// oldest first, for ingest to pick the one in effect at each frame's time.
 func VehicleCANSchemas(orgID, vehicleID string) ([]CANSchema, error) {
 	if _, err := getVehicle(database.DB, orgID, vehicleID); err != nil {
 		return nil, err
 	}
-	var rows []model.VehicleCANDatabase
-	err := database.DB.Where("org_id = ? AND vehicle_id = ?", orgID, vehicleID).Order("effective_from").Find(&rows).Error
+	out := []CANSchema{}
+	err := database.DB.Table("core.vehicle_can_databases a").
+		Select("b.number AS bus, a.version_id, a.effective_from").
+		Joins("JOIN core.vehicle_can_buses b ON b.id = a.bus_id").
+		Where("a.org_id = ? AND a.vehicle_id = ?", orgID, vehicleID).
+		Order("b.number, a.effective_from").Scan(&out).Error
 	if err != nil {
 		return nil, fmt.Errorf("list can schemas: %w", err)
-	}
-	out := make([]CANSchema, len(rows))
-	for i, row := range rows {
-		out[i] = CANSchema{VersionID: row.VersionID, EffectiveFrom: row.EffectiveFrom}
 	}
 	return out, nil
 }

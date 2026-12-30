@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,8 +80,8 @@ func canVehicle(t *testing.T) (org, vehicle, device, connectedKey, user, canVers
 	db := createCANDatabase(t, o, owner, "GR26")
 	version := publishDBC(t, o, db, owner, "gr26.dbc", "First", statusDBC)
 	since := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	call(t, http.MethodPost, canAssignmentsPath(o, v), map[string]any{"version_id": version.ID, "effective_from": since}, owner.Token).
-		expect(t, http.StatusCreated)
+	bus := createCANBus(t, o, v, owner, 0, "Primary")
+	assignCAN(t, o, v, bus, owner, map[string]any{"version_id": version.ID, "effective_from": since}, http.StatusCreated)
 	return o, v, d, c, owner, version
 }
 
@@ -305,4 +306,42 @@ func TestKafkaFramesAreDecoded(t *testing.T) {
 		t.Errorf("frames = %d, want 2", n)
 	}
 	expectDecoded(t, decodedSignals(t, v, version.ID), statusAndBattery(ts))
+}
+
+func TestFramesDecodeWithTheirBusCANDatabase(t *testing.T) {
+	o, v, _, c, owner, primary := canVehicle(t)
+	db := createCANDatabase(t, o, owner, "Inverter")
+	inverter := publishDBC(t, o, db, owner, "inverter.dbc", "First", strings.ReplaceAll(statusDBC, "ECU", "Inverter"))
+	data := createCANBus(t, o, v, owner, 1, "Data")
+	assignCAN(t, o, v, data, owner, map[string]any{"version_id": inverter.ID, "effective_from": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, http.StatusCreated)
+	ts := sessionStart.UnixMicro()
+
+	frames := jsonFrames(statusFrame(ts))
+	onData := jsonFrames(statusFrame(ts + 1000))[0]
+	onData["bus"] = 1
+	onUnknown := jsonFrames(statusFrame(ts + 2000))[0]
+	onUnknown["bus"] = 2
+	result := uploadFramesOK(t, c.APIKey, "application/json", framesJSON(t, append(frames, onData, onUnknown)))
+	if result.Accepted != 3 || result.Signals != 4 || result.Undecoded != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+
+	rows := queryClickHouse(t, fmt.Sprintf(`
+		SELECT name, can_schema_id FROM signal FINAL WHERE vehicle_id = '%s' ORDER BY ts, name`, v.ID))
+	want := [][2]string{
+		{"ecu.speed", primary.ID}, {"ecu.torque", primary.ID},
+		{"inverter.speed", inverter.ID}, {"inverter.torque", inverter.ID},
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("signals = %v", rows)
+	}
+	for i, w := range want {
+		if rows[i]["name"] != w[0] || rows[i]["can_schema_id"] != w[1] {
+			t.Errorf("signal %d = %v, want %v", i, rows[i], w)
+		}
+	}
+	busRows := queryClickHouse(t, fmt.Sprintf("SELECT toString(bus) AS bus FROM can_frame WHERE vehicle_id = '%s' ORDER BY ts", v.ID))
+	if len(busRows) != 3 || busRows[0]["bus"] != "0" || busRows[1]["bus"] != "1" || busRows[2]["bus"] != "2" {
+		t.Errorf("frame buses = %v", busRows)
+	}
 }

@@ -3,7 +3,9 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gaucho-racing/mapache/core/database"
 	"github.com/gaucho-racing/mapache/pkg/dbc"
@@ -19,7 +21,8 @@ var (
 	ErrCANNameTaken  = errors.New("a CAN Database with that name already exists")
 	ErrVersionInUse  = errors.New("a vehicle decodes with this version; remove it from every vehicle first")
 	ErrDatabaseInUse = errors.New("a vehicle decodes with a version of this database; remove it from every vehicle first")
-	ErrEffectiveTime = errors.New("this vehicle already switches CAN Database versions at that time")
+	ErrEffectiveTime = errors.New("this bus already switches CAN Database versions at that time")
+	ErrBusTaken      = errors.New("this vehicle already has a bus with that number or name")
 )
 
 // DBCError carries every problem that stopped a DBC file from being stored,
@@ -74,6 +77,17 @@ type CANAssignment struct {
 type CANAssignmentInput struct {
 	VersionID     string     `json:"version_id"`
 	EffectiveFrom *time.Time `json:"effective_from"`
+}
+
+// CANBus is a vehicle's bus with its CAN Database versions, newest first.
+type CANBus struct {
+	model.VehicleCANBus
+	Assignments []CANAssignment `json:"assignments"`
+}
+
+type CANBusInput struct {
+	Number *int    `json:"number"`
+	Name   *string `json:"name"`
 }
 
 // versionColumns leaves out the stored file, which only downloads and
@@ -237,29 +251,85 @@ func DeleteCANVersion(actor Actor, orgID, databaseID, versionID string) error {
 	})
 }
 
-func ListCANAssignments(actor Actor, orgID, vehicleID string) ([]CANAssignment, error) {
+func ListCANBuses(actor Actor, orgID, vehicleID string) ([]CANBus, error) {
 	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
 		return nil, err
 	}
 	if _, err := getVehicle(database.DB, orgID, vehicleID); err != nil {
 		return nil, err
 	}
-	return canAssignments(database.DB, orgID, vehicleID)
+	return canBuses(database.DB, orgID, vehicleID)
 }
 
-func AssignCANVersion(actor Actor, orgID, vehicleID string, in CANAssignmentInput) ([]CANAssignment, error) {
-	if _, err := requirePermission(database.DB, orgID, actor, permission.CANManage); err != nil {
+func CreateCANBus(actor Actor, orgID, vehicleID string, in CANBusInput) ([]CANBus, error) {
+	if err := editableVehicle(actor, orgID, vehicleID); err != nil {
 		return nil, err
 	}
-	vehicle, err := getVehicle(database.DB, orgID, vehicleID)
+	if in.Number == nil || *in.Number < 0 || *in.Number > 255 {
+		return nil, invalid("number must be between 0 and 255")
+	}
+	name, err := busName(in.Name)
 	if err != nil {
 		return nil, err
 	}
-	if vehicle.ArchivedAt != nil {
-		return nil, ErrArchived
+	bus := model.VehicleCANBus{ID: id.New(id.CANBus), OrgID: orgID, VehicleID: vehicleID, Number: *in.Number, Name: name, CreatedBy: &actor.ID}
+	if err := database.DB.Create(&bus).Error; err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, ErrBusTaken
+		}
+		return nil, fmt.Errorf("create can bus: %w", err)
+	}
+	return canBuses(database.DB, orgID, vehicleID)
+}
+
+func RenameCANBus(actor Actor, orgID, vehicleID, busID string, in CANBusInput) ([]CANBus, error) {
+	if err := editableVehicle(actor, orgID, vehicleID); err != nil {
+		return nil, err
+	}
+	if in.Number != nil {
+		return nil, invalid("a bus's number cannot change; add a new bus instead")
+	}
+	name, err := busName(in.Name)
+	if err != nil {
+		return nil, err
+	}
+	res := database.DB.Model(&model.VehicleCANBus{}).Where("org_id = ? AND vehicle_id = ? AND id = ?", orgID, vehicleID, busID).
+		Updates(map[string]any{"name": name, "updated_at": time.Now()})
+	if errors.Is(res.Error, gorm.ErrDuplicatedKey) {
+		return nil, ErrBusTaken
+	}
+	if res.Error != nil {
+		return nil, fmt.Errorf("rename can bus: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return nil, ErrNotFound
+	}
+	return canBuses(database.DB, orgID, vehicleID)
+}
+
+func DeleteCANBus(actor Actor, orgID, vehicleID, busID string) ([]CANBus, error) {
+	if err := editableVehicle(actor, orgID, vehicleID); err != nil {
+		return nil, err
+	}
+	res := database.DB.Where("org_id = ? AND vehicle_id = ? AND id = ?", orgID, vehicleID, busID).Delete(&model.VehicleCANBus{})
+	if res.Error != nil {
+		return nil, fmt.Errorf("delete can bus: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return nil, ErrNotFound
+	}
+	return canBuses(database.DB, orgID, vehicleID)
+}
+
+func AssignCANVersion(actor Actor, orgID, vehicleID, busID string, in CANAssignmentInput) ([]CANBus, error) {
+	if err := editableVehicle(actor, orgID, vehicleID); err != nil {
+		return nil, err
+	}
+	if _, err := getCANBus(database.DB, orgID, vehicleID, busID); err != nil {
+		return nil, err
 	}
 	var version model.CANDatabaseVersion
-	err = database.DB.Select(versionColumns).Where("org_id = ? AND id = ?", orgID, in.VersionID).Take(&version).Error
+	err := database.DB.Select(versionColumns).Where("org_id = ? AND id = ?", orgID, in.VersionID).Take(&version).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, invalid("version_id must be a CAN Database version in this organization")
 	}
@@ -271,7 +341,7 @@ func AssignCANVersion(actor Actor, orgID, vehicleID string, in CANAssignmentInpu
 		effective = in.EffectiveFrom.UTC().Truncate(time.Microsecond)
 	}
 	assignment := model.VehicleCANDatabase{
-		ID: id.New(id.CANAssignment), OrgID: orgID, VehicleID: vehicleID, VersionID: version.ID,
+		ID: id.New(id.CANAssignment), OrgID: orgID, VehicleID: vehicleID, BusID: busID, VersionID: version.ID,
 		EffectiveFrom: effective, CreatedBy: &actor.ID,
 	}
 	if err := database.DB.Create(&assignment).Error; err != nil {
@@ -280,21 +350,14 @@ func AssignCANVersion(actor Actor, orgID, vehicleID string, in CANAssignmentInpu
 		}
 		return nil, fmt.Errorf("assign can version: %w", err)
 	}
-	return canAssignments(database.DB, orgID, vehicleID)
+	return canBuses(database.DB, orgID, vehicleID)
 }
 
-func RemoveCANAssignment(actor Actor, orgID, vehicleID, assignmentID string) ([]CANAssignment, error) {
-	if _, err := requirePermission(database.DB, orgID, actor, permission.CANManage); err != nil {
+func RemoveCANAssignment(actor Actor, orgID, vehicleID, busID, assignmentID string) ([]CANBus, error) {
+	if err := editableVehicle(actor, orgID, vehicleID); err != nil {
 		return nil, err
 	}
-	vehicle, err := getVehicle(database.DB, orgID, vehicleID)
-	if err != nil {
-		return nil, err
-	}
-	if vehicle.ArchivedAt != nil {
-		return nil, ErrArchived
-	}
-	res := database.DB.Where("org_id = ? AND vehicle_id = ? AND id = ?", orgID, vehicleID, assignmentID).
+	res := database.DB.Where("org_id = ? AND vehicle_id = ? AND bus_id = ? AND id = ?", orgID, vehicleID, busID, assignmentID).
 		Delete(&model.VehicleCANDatabase{})
 	if res.Error != nil {
 		return nil, fmt.Errorf("remove can assignment: %w", res.Error)
@@ -302,7 +365,44 @@ func RemoveCANAssignment(actor Actor, orgID, vehicleID, assignmentID string) ([]
 	if res.RowsAffected == 0 {
 		return nil, ErrNotFound
 	}
-	return canAssignments(database.DB, orgID, vehicleID)
+	return canBuses(database.DB, orgID, vehicleID)
+}
+
+func editableVehicle(actor Actor, orgID, vehicleID string) error {
+	if _, err := requirePermission(database.DB, orgID, actor, permission.CANManage); err != nil {
+		return err
+	}
+	vehicle, err := getVehicle(database.DB, orgID, vehicleID)
+	if err != nil {
+		return err
+	}
+	if vehicle.ArchivedAt != nil {
+		return ErrArchived
+	}
+	return nil
+}
+
+func busName(in *string) (string, error) {
+	if in == nil {
+		return "", invalid("name is required")
+	}
+	name := strings.TrimSpace(*in)
+	if name == "" || utf8.RuneCountInString(name) > 50 {
+		return "", invalid("name must be 1 to 50 characters")
+	}
+	return name, nil
+}
+
+func getCANBus(db *gorm.DB, orgID, vehicleID, busID string) (*model.VehicleCANBus, error) {
+	var bus model.VehicleCANBus
+	err := db.Where("org_id = ? AND vehicle_id = ? AND id = ?", orgID, vehicleID, busID).Take(&bus).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get can bus: %w", err)
+	}
+	return &bus, nil
 }
 
 func dbcError(err error) error {
@@ -416,22 +516,31 @@ func canVersionDetail(db *gorm.DB, orgID, databaseID, versionID string) (*CANVer
 	return detail, nil
 }
 
-func canAssignments(db *gorm.DB, orgID, vehicleID string) ([]CANAssignment, error) {
+func canBuses(db *gorm.DB, orgID, vehicleID string) ([]CANBus, error) {
+	var buses []model.VehicleCANBus
+	if err := db.Where("org_id = ? AND vehicle_id = ?", orgID, vehicleID).Order("number").Find(&buses).Error; err != nil {
+		return nil, fmt.Errorf("list can buses: %w", err)
+	}
 	var rows []model.VehicleCANDatabase
 	if err := db.Where("org_id = ? AND vehicle_id = ?", orgID, vehicleID).Order("effective_from DESC").Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("list can assignments: %w", err)
 	}
-	out := make([]CANAssignment, 0, len(rows))
+	out := make([]CANBus, len(buses))
+	index := map[string]int{}
+	for i, b := range buses {
+		out[i] = CANBus{VehicleCANBus: b, Assignments: []CANAssignment{}}
+		index[b.ID] = i
+	}
 	now := time.Now()
-	seenCurrent := false
+	seenCurrent := map[string]bool{}
 	for _, row := range rows {
 		state := "past"
 		switch {
 		case row.EffectiveFrom.After(now):
 			state = "scheduled"
-		case !seenCurrent:
+		case !seenCurrent[row.BusID]:
 			state = "current"
-			seenCurrent = true
+			seenCurrent[row.BusID] = true
 		}
 		var v model.CANDatabaseVersion
 		if err := db.Select(versionColumns).Where("id = ?", row.VersionID).Take(&v).Error; err != nil {
@@ -441,7 +550,8 @@ func canAssignments(db *gorm.DB, orgID, vehicleID string) ([]CANAssignment, erro
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, CANAssignment{VehicleCANDatabase: row, State: state, Version: v, Database: *d})
+		bus := &out[index[row.BusID]]
+		bus.Assignments = append(bus.Assignments, CANAssignment{VehicleCANDatabase: row, State: state, Version: v, Database: *d})
 	}
 	return out, nil
 }
