@@ -51,6 +51,9 @@ export function KafkaDialog({
 
           <Step title="Topics it creates">
             <Topic name={`ingest.${keyID}.signals`}>Produce signals here. Only this key can write to it.</Topic>
+            <Topic name={`ingest.${keyID}.frames`}>
+              Produce raw CAN frames here, decoded with the vehicle&apos;s CAN Database. Only this key can write to it.
+            </Topic>
             <Topic name={`ingest.${keyID}.errors`}>
               Read reports here about rejected signals and unreadable records. Messages are kept for an hour.
             </Topic>

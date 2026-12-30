@@ -48,7 +48,7 @@ function CANDatabases() {
             <h2 className="font-medium">No CAN Databases yet</h2>
             <p className="max-w-sm text-sm text-muted-foreground">
               {manage
-                ? 'Upload the DBC files that describe your cars’ CAN buses, then choose which version each vehicle uses.'
+                ? 'Add your first DBC file to start decoding CAN data.'
                 : 'Ask an admin of this organization to upload one.'}
             </p>
             {manage && (

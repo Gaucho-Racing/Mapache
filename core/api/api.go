@@ -48,6 +48,8 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET("/internal/keys/:key/connection", GetKeyConnection)
 	router.GET("/internal/orgs/:org/members/:entity", GetMemberAccess)
 	router.GET("/internal/orgs/:org/vehicles/:vehicle", GetInternalVehicle)
+	router.GET("/internal/orgs/:org/vehicles/:vehicle/can-schemas", GetVehicleCANSchemas)
+	router.GET("/internal/orgs/:org/can-versions/:version/source", GetCANVersionSource)
 
 	core := router.Group("/core", RequireAuth())
 	core.GET("/permissions", ListPermissions)

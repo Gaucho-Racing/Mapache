@@ -19,6 +19,7 @@ const (
 
 const (
 	ProblemInvalidSignals = "invalid_signals"
+	ProblemInvalidFrames  = "invalid_frames"
 	ProblemMalformed      = "malformed"
 	ProblemTooLarge       = "too_large"
 	ProblemRateLimited    = "rate_limited"

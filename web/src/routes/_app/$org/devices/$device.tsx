@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { canAssignmentsQuery } from '@/lib/can'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Cpu, Ellipsis, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -488,6 +489,8 @@ function ConnectionRow({
     return stream ? [stream] : []
   })
   const lastAt = latestAt(streams)
+  const assignments = useQuery(canAssignmentsQuery(org.id, c.vehicle_id)).data ?? []
+  const can = assignments.find((a) => a.state === 'current') ?? assignments.find((a) => a.state === 'scheduled')
 
   return (
     <div className="space-y-3 px-4 py-4">
@@ -526,50 +529,95 @@ function ConnectionRow({
         {actions}
       </div>
 
-      <dl className="divide-y rounded-lg border text-sm">
-        <Address label="Upload key">
-          <span className="font-mono text-xs">{keyID}</span>
-        </Address>
-        <Address label="HTTP">
-          <span className="font-mono text-xs">POST /api/ingest/signals</span>
-        </Address>
-        <Address label="MQTT">
-          <div className="space-y-0.5 font-mono text-xs">
-            <div>ingest/{keyID}/signals</div>
-            <div className="text-muted-foreground">ingest/{keyID}/errors</div>
-          </div>
-        </Address>
-        <Address
-          label={
-            <span className="inline-flex items-center gap-1.5">
-              Kafka <Badge variant="beta">Beta</Badge>
-            </span>
-          }
-        >
-          {c.kafka_enabled_at ? (
+      <div className={cn('grid gap-3', can && 'lg:grid-cols-2')}>
+        <dl className="divide-y self-start rounded-lg border text-sm">
+          <Address label="Upload key">
+            <span className="font-mono text-xs">{keyID}</span>
+          </Address>
+          <Address label="HTTP">
+            <span className="font-mono text-xs">POST /api/ingest/signals</span>
+          </Address>
+          <Address label="MQTT">
             <div className="space-y-0.5 font-mono text-xs">
-              <div>ingest.{keyID}.signals</div>
-              <div className="text-muted-foreground">ingest.{keyID}.errors</div>
+              <div>ingest/{keyID}/signals</div>
+              <div className="text-muted-foreground">ingest/{keyID}/errors</div>
             </div>
-          ) : (
-            <span className="text-muted-foreground">
-              Not enabled
-              {onEnableKafka && (
-                <>
-                  {' · '}
-                  <button
-                    type="button"
-                    onClick={onEnableKafka}
-                    className="font-medium text-hud underline-offset-4 outline-none hover:underline focus-visible:underline"
-                  >
-                    Enable Kafka ingest
-                  </button>
-                </>
+          </Address>
+          <Address
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                Kafka <Badge variant="beta">Beta</Badge>
+              </span>
+            }
+          >
+            {c.kafka_enabled_at ? (
+              <div className="space-y-0.5 font-mono text-xs">
+                <div>ingest.{keyID}.signals</div>
+                <div className="text-muted-foreground">ingest.{keyID}.errors</div>
+              </div>
+            ) : (
+              <span className="text-muted-foreground">
+                Not enabled
+                {onEnableKafka && (
+                  <>
+                    {' · '}
+                    <button
+                      type="button"
+                      onClick={onEnableKafka}
+                      className="font-medium text-hud underline-offset-4 outline-none hover:underline focus-visible:underline"
+                    >
+                      Enable Kafka ingest
+                    </button>
+                  </>
+                )}
+              </span>
+            )}
+          </Address>
+        </dl>
+
+        {can && (
+          <dl className="divide-y self-start rounded-lg border text-sm">
+            <Address label="CAN Database">
+              <Link
+                to="/$org/can-databases/$database"
+                params={{ org: org.slug, database: can.database.id }}
+                search={{ version: can.version.id }}
+                className="font-medium text-hud underline-offset-4 hover:underline"
+              >
+                {can.database.name} v{can.version.number}
+              </Link>
+              {can.state === 'scheduled' && (
+                <span className="text-muted-foreground"> · from {formatDate(can.effective_from)}</span>
               )}
-            </span>
-          )}
-        </Address>
-      </dl>
+            </Address>
+            <Address label="HTTP">
+              <span className="font-mono text-xs">POST /api/ingest/frames</span>
+            </Address>
+            <Address label="MQTT">
+              <div className="space-y-0.5 font-mono text-xs">
+                <div>ingest/{keyID}/frames</div>
+                <div className="text-muted-foreground">ingest/{keyID}/errors</div>
+              </div>
+            </Address>
+            <Address
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  Kafka <Badge variant="beta">Beta</Badge>
+                </span>
+              }
+            >
+              {c.kafka_enabled_at ? (
+                <div className="space-y-0.5 font-mono text-xs">
+                  <div>ingest.{keyID}.frames</div>
+                  <div className="text-muted-foreground">ingest.{keyID}.errors</div>
+                </div>
+              ) : (
+                <span className="text-muted-foreground">Not enabled</span>
+              )}
+            </Address>
+          </dl>
+        )}
+      </div>
     </div>
   )
 }

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 
 	_ "github.com/ClickHouse/clickhouse-go/v2"
@@ -94,6 +95,43 @@ func TestSignalConstraints(t *testing.T) {
 	for _, bad := range []string{"tcm-26", "veh_1"} {
 		if err := insert(bad); err == nil {
 			t.Errorf("device_id %q accepted", bad)
+		}
+	}
+}
+
+func TestCANFrameConstraints(t *testing.T) {
+	db := freshClickHouse(t)
+	ctx := context.Background()
+	p, err := NewClickHouse(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewClickHouse: %v", err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	insert := func(id uint32, extended bool, data string) error {
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO can_frame (org_id, vehicle_id, ts, bus, can_id, extended, data, device_id, uploader_id, upload_id)
+			VALUES ('org_1', 'veh_1', '2026-12-20 00:00:00', 0, ?, ?, unhex(?), '', 'ent_1', 'upl_1')`, id, extended, data)
+		return err
+	}
+	for _, ok := range []struct {
+		id       uint32
+		extended bool
+		data     string
+	}{{0x7FF, false, "0102"}, {0x1FFFFFFF, true, ""}, {0x100, false, strings.Repeat("00", 64)}} {
+		if err := insert(ok.id, ok.extended, ok.data); err != nil {
+			t.Errorf("frame %#x extended=%v (%d bytes) rejected: %v", ok.id, ok.extended, len(ok.data)/2, err)
+		}
+	}
+	for _, bad := range []struct {
+		id       uint32
+		extended bool
+		data     string
+	}{{0x800, false, "00"}, {0x20000000, true, "00"}, {0x100, false, strings.Repeat("00", 9)}} {
+		if err := insert(bad.id, bad.extended, bad.data); err == nil {
+			t.Errorf("frame %#x extended=%v (%d bytes) accepted", bad.id, bad.extended, len(bad.data)/2)
 		}
 	}
 }

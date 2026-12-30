@@ -2,6 +2,7 @@ package dbc
 
 import (
 	"errors"
+	"math"
 	"os"
 	"reflect"
 	"strings"
@@ -438,5 +439,45 @@ func TestSignalNames(t *testing.T) {
 	}
 	if !unusable {
 		t.Errorf("warnings = %+v, want one about the unusable MapacheSignal", db.Warnings)
+	}
+}
+
+func TestDecode(t *testing.T) {
+	db, err := Parse([]byte(header +
+		"BO_ 256 Intel: 8 ECU\n SG_ U16 : 0|16@1+ (0.1,0) [0|0] \"\" B\n SG_ S8 : 16|8@1- (1,0) [0|0] \"\" B\n SG_ F32 : 32|32@1- (1,0) [0|0] \"\" B\n" +
+		"BO_ 257 Moto: 2 ECU\n SG_ M12 : 7|12@0+ (1,0) [0|0] \"\" B\n" +
+		"BO_ 258 Mux: 3 ECU\n SG_ Mode M : 0|8@1+ (1,0) [0|0] \"\" B\n SG_ A m1 : 8|8@1+ (1,0) [0|0] \"\" B\n SG_ B m2 : 8|16@1+ (1,5) [0|0] \"\" B\n" +
+		"BO_ 2147483905 Ext: 1 ECU\n SG_ X : 0|8@1+ (2,0) [0|0] \"\" B\n" +
+		"SIG_VALTYPE_ 256 F32 : 1;\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	d := NewDecoder(db)
+	f32 := math.Float32bits(1.5)
+	tests := []struct {
+		name     string
+		id       uint32
+		extended bool
+		data     []byte
+		want     []Value
+		matched  bool
+	}{
+		{"intel, signed and float", 256, false, []byte{0x10, 0x27, 0xFE, 0, byte(f32), byte(f32 >> 8), byte(f32 >> 16), byte(f32 >> 24)},
+			[]Value{{"ecu.u16", 1000}, {"ecu.s8", -2}, {"ecu.f32", 1.5}}, true},
+		{"short payload skips what does not fit", 256, false, []byte{0x10, 0x27}, []Value{{"ecu.u16", 1000}}, true},
+		{"motorola", 257, false, []byte{0xAB, 0xC0}, []Value{{"ecu.m12", 0xABC}}, true},
+		{"multiplexed layout 1", 258, false, []byte{1, 7, 0}, []Value{{"ecu.mode", 1}, {"ecu.a", 7}}, true},
+		{"multiplexed layout 2", 258, false, []byte{2, 1, 1}, []Value{{"ecu.mode", 2}, {"ecu.b", 257 + 5}}, true},
+		{"extended id", 257, true, []byte{3}, []Value{{"ecu.x", 6}}, true},
+		{"standard id does not match an extended one", 257 | 0, false, []byte{3, 0}, []Value{{"ecu.m12", 0x030}}, true},
+		{"unknown id", 999, false, []byte{1}, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, matched := d.Decode(tt.id, tt.extended, tt.data, nil)
+			if matched != tt.matched || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Decode = %v, %v; want %v, %v", got, matched, tt.want, tt.matched)
+			}
+		})
 	}
 }

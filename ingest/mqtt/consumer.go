@@ -45,6 +45,7 @@ type Consumer struct {
 	resolver *service.Resolver
 	limiter  *service.Limiter
 	recorder *service.Recorder
+	schemas  *service.CANSchemas
 	cm       *autopaho.ConnectionManager
 	msgs     chan received
 	// conn counts lost connections. Acking a message from an earlier
@@ -58,7 +59,7 @@ type Consumer struct {
 	stopped chan struct{}
 }
 
-func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *service.Recorder) (*Consumer, error) {
+func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *service.Recorder, schemas *service.CANSchemas) (*Consumer, error) {
 	server, err := url.Parse(config.MQTTURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse INGEST_MQTT_URL: %w", err)
@@ -71,6 +72,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 		resolver: resolver,
 		limiter:  limiter,
 		recorder: recorder,
+		schemas:  schemas,
 		msgs:     make(chan received, config.MQTTReceiveMaximum),
 		stopped:  make(chan struct{}),
 	}
@@ -130,9 +132,13 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 func (c *Consumer) subscribe(cm *autopaho.ConnectionManager) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	filter := "$share/" + config.MQTTShareGroup + "/" + service.SignalsTopic("+")
-	if _, err := cm.Subscribe(ctx, &paho.Subscribe{Subscriptions: []paho.SubscribeOptions{{Topic: filter, QoS: 1}}}); err != nil {
-		slog.Error("subscribe to mqtt signals", "filter", filter, "error", err)
+	share := "$share/" + config.MQTTShareGroup + "/"
+	subs := []paho.SubscribeOptions{
+		{Topic: share + service.SignalsTopic("+"), QoS: 1},
+		{Topic: share + service.FramesTopic("+"), QoS: 1},
+	}
+	if _, err := cm.Subscribe(ctx, &paho.Subscribe{Subscriptions: subs}); err != nil {
+		slog.Error("subscribe to mqtt ingest topics", "error", err)
 	}
 }
 
@@ -180,7 +186,7 @@ func (c *Consumer) handle(ctx context.Context, m received) {
 	item := pending{received: m}
 	defer func() { c.pending = append(c.pending, item) }()
 
-	keyID, ok := service.KeyIDFromSignalsTopic(m.pub.Topic)
+	keyID, kind, ok := service.KeyIDFromTopic(m.pub.Topic)
 	if !ok {
 		slog.Warn("dropping mqtt message on unexpected topic", "topic", m.pub.Topic)
 		return
@@ -194,7 +200,17 @@ func (c *Consumer) handle(ctx context.Context, m received) {
 		}
 		return
 	}
-	part, rep := c.limiter.Message(ctx, up, m.pub.Payload, config.MQTTMaxSignals, limits)
+	var part *service.Part
+	var rep *service.Report
+	if kind == "frames" {
+		timeline, err := service.TimelineWaiting(ctx, c.schemas, up)
+		if err != nil {
+			return
+		}
+		part, rep = c.limiter.FrameMessage(ctx, up, m.pub.Payload, config.MQTTMaxSignals, limits, timeline)
+	} else {
+		part, rep = c.limiter.Message(ctx, up, m.pub.Payload, config.MQTTMaxSignals, limits)
+	}
 	item.event = service.MessageEvent(up, service.TransportMQTT, m.pub.Payload, part, rep)
 	if part != nil {
 		item.part = part

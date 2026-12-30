@@ -85,12 +85,13 @@ const (
 )
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
-const ClickHouseSchemaVersion = 2
+const ClickHouseSchemaVersion = 3
 
 const (
 	MaxBodyBytes        = 64 << 20
 	MaxDecodedBytes     = 512 << 20
 	MaxSignalsPerUpload = 2_000_000
+	MaxFramesPerUpload  = 1_000_000
 	InsertBlockSize     = 100_000
 )
 
