@@ -303,7 +303,7 @@ func DecodeSignals(frames *FrameBatch, timeline Timeline) (batch *Batch, undecod
 	batch = newBatch()
 	var values []dbc.Value
 	for i := 0; i < frames.Len(); i++ {
-		schema := timeline.At(frames.ts[i])
+		schema := timeline.At(frames.bus[i], frames.ts[i])
 		if schema == nil || schema.Decoder == nil {
 			undecoded++
 			continue

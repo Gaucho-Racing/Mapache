@@ -19,8 +19,8 @@ import (
 // change, so dropping them all when it fills is only a cache miss.
 const maxDecoders = 256
 
-// Timeline is a vehicle's CAN Database versions, oldest first.
-type Timeline []Schema
+// Timeline is a vehicle's CAN Database versions per bus number, oldest first.
+type Timeline map[uint8][]Schema
 
 // Schema is one version, in effect from From (Unix microseconds) until the
 // next one's. Decoder is nil when the version could not be parsed.
@@ -30,13 +30,14 @@ type Schema struct {
 	Decoder   *dbc.Decoder
 }
 
-// At is the version in effect at ts, or nil before the first one.
-func (t Timeline) At(ts int64) *Schema {
-	i := sort.Search(len(t), func(i int) bool { return t[i].From > ts })
+// At is the version in effect on bus at ts, or nil before the first one.
+func (t Timeline) At(bus uint8, ts int64) *Schema {
+	schemas := t[bus]
+	i := sort.Search(len(schemas), func(i int) bool { return schemas[i].From > ts })
 	if i == 0 {
 		return nil
 	}
-	return &t[i-1]
+	return &schemas[i-1]
 }
 
 // CANSchemas asks core which CAN Database versions each vehicle decodes
@@ -77,6 +78,7 @@ func (s *CANSchemas) Timeline(ctx context.Context, orgID, vehicleID string) (Tim
 	}
 
 	var entries []struct {
+		Bus           uint8     `json:"bus"`
 		VersionID     string    `json:"version_id"`
 		EffectiveFrom time.Time `json:"effective_from"`
 	}
@@ -85,14 +87,14 @@ func (s *CANSchemas) Timeline(ctx context.Context, orgID, vehicleID string) (Tim
 	if err != nil {
 		return nil, err
 	}
-	timeline := make(Timeline, 0, len(entries))
+	timeline := Timeline{}
 	if found {
 		for _, e := range entries {
 			decoder, err := s.decoder(ctx, orgID, e.VersionID)
 			if err != nil {
 				return nil, err
 			}
-			timeline = append(timeline, Schema{From: e.EffectiveFrom.UnixMicro(), VersionID: e.VersionID, Decoder: decoder})
+			timeline[e.Bus] = append(timeline[e.Bus], Schema{From: e.EffectiveFrom.UnixMicro(), VersionID: e.VersionID, Decoder: decoder})
 		}
 	}
 

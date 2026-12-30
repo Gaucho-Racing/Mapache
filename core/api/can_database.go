@@ -55,9 +55,32 @@ func DeleteCANVersion(c *gin.Context) {
 	respond(c, http.StatusNoContent, nil, err)
 }
 
-func ListCANAssignments(c *gin.Context) {
-	assignments, err := service.ListCANAssignments(actor(c), c.Param("org"), c.Param("vehicle"))
-	respond(c, http.StatusOK, assignments, err)
+func ListCANBuses(c *gin.Context) {
+	buses, err := service.ListCANBuses(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, buses, err)
+}
+
+func CreateCANBus(c *gin.Context) {
+	var in service.CANBusInput
+	if !bind(c, &in) {
+		return
+	}
+	buses, err := service.CreateCANBus(actor(c), c.Param("org"), c.Param("vehicle"), in)
+	respond(c, http.StatusCreated, buses, err)
+}
+
+func RenameCANBus(c *gin.Context) {
+	var in service.CANBusInput
+	if !bind(c, &in) {
+		return
+	}
+	buses, err := service.RenameCANBus(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("bus"), in)
+	respond(c, http.StatusOK, buses, err)
+}
+
+func DeleteCANBus(c *gin.Context) {
+	buses, err := service.DeleteCANBus(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("bus"))
+	respond(c, http.StatusOK, buses, err)
 }
 
 func AssignCANVersion(c *gin.Context) {
@@ -65,11 +88,11 @@ func AssignCANVersion(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
-	assignments, err := service.AssignCANVersion(actor(c), c.Param("org"), c.Param("vehicle"), in)
-	respond(c, http.StatusCreated, assignments, err)
+	buses, err := service.AssignCANVersion(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("bus"), in)
+	respond(c, http.StatusCreated, buses, err)
 }
 
 func RemoveCANAssignment(c *gin.Context) {
-	assignments, err := service.RemoveCANAssignment(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("assignment"))
-	respond(c, http.StatusOK, assignments, err)
+	buses, err := service.RemoveCANAssignment(actor(c), c.Param("org"), c.Param("vehicle"), c.Param("bus"), c.Param("assignment"))
+	respond(c, http.StatusOK, buses, err)
 }

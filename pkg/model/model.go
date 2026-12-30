@@ -25,6 +25,7 @@ func All() []any {
 		&Vehicle{},
 		&CANDatabase{},
 		&CANDatabaseVersion{},
+		&VehicleCANBus{},
 		&VehicleCANDatabase{},
 		&CANReviewRules{},
 		&CANProposal{},

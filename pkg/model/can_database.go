@@ -38,12 +38,27 @@ type CANDatabaseVersion struct {
 
 func (CANDatabaseVersion) TableName() string { return "core.can_database_versions" }
 
-// VehicleCANDatabase says which version a vehicle decodes with from
-// EffectiveFrom until the next assignment's EffectiveFrom.
+// VehicleCANBus is one CAN network on a vehicle. Frames name it by Number.
+type VehicleCANBus struct {
+	ID        string    `json:"id" gorm:"primaryKey"`
+	OrgID     string    `json:"org_id"`
+	VehicleID string    `json:"vehicle_id"`
+	Number    int       `json:"number"`
+	Name      string    `json:"name"`
+	CreatedBy *string   `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (VehicleCANBus) TableName() string { return "core.vehicle_can_buses" }
+
+// VehicleCANDatabase says which version a vehicle's bus decodes with from
+// EffectiveFrom until the next assignment's EffectiveFrom on that bus.
 type VehicleCANDatabase struct {
 	ID            string    `json:"id" gorm:"primaryKey"`
 	OrgID         string    `json:"org_id"`
 	VehicleID     string    `json:"vehicle_id"`
+	BusID         string    `json:"bus_id"`
 	VersionID     string    `json:"version_id"`
 	EffectiveFrom time.Time `json:"effective_from"`
 	CreatedBy     *string   `json:"created_by"`

@@ -206,11 +206,23 @@ export type CANAssignment = {
   database: CANDatabase
 }
 
+export type CANBus = {
+  id: string
+  org_id: string
+  vehicle_id: string
+  number: number
+  name: string
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  assignments: CANAssignment[]
+}
+
 export type CANDatabaseInput = { name?: string; description?: string }
 
 const base = (orgID: string) => `/core/orgs/${encodeURIComponent(orgID)}/can-databases`
-const assignmentsPath = (orgID: string, vehicleID: string) =>
-  `/core/orgs/${encodeURIComponent(orgID)}/vehicles/${vehicleID}/can-databases`
+const busesPath = (orgID: string, vehicleID: string) =>
+  `/core/orgs/${encodeURIComponent(orgID)}/vehicles/${vehicleID}/can-buses`
 
 export const canKeys = {
   databases: (orgID: string) => [...coreKeys.org(orgID), 'can-databases'] as const,
@@ -228,8 +240,7 @@ export const canKeys = {
   revisionFile: (orgID: string, databaseID: string, number: number, id: string) =>
     [...canKeys.revision(orgID, databaseID, number, id), 'file'] as const,
   rules: (orgID: string) => [...coreKeys.org(orgID), 'can-review-rules'] as const,
-  assignments: (orgID: string, vehicleID: string) =>
-    [...coreKeys.org(orgID), 'vehicles', vehicleID, 'can-databases'] as const,
+  buses: (orgID: string, vehicleID: string) => [...coreKeys.org(orgID), 'vehicles', vehicleID, 'can-buses'] as const,
 }
 
 export const canDatabasesQuery = (orgID: string) =>
@@ -296,11 +307,14 @@ export const canReviewRulesQuery = (orgID: string) =>
     queryFn: () => request<CANReviewRules>('GET', `/core/orgs/${encodeURIComponent(orgID)}/can-review-rules`),
   })
 
-export const canAssignmentsQuery = (orgID: string, vehicleID: string) =>
+export const canBusesQuery = (orgID: string, vehicleID: string) =>
   queryOptions({
-    queryKey: canKeys.assignments(orgID, vehicleID),
-    queryFn: () => request<CANAssignment[]>('GET', assignmentsPath(orgID, vehicleID)),
+    queryKey: canKeys.buses(orgID, vehicleID),
+    queryFn: () => request<CANBus[]>('GET', busesPath(orgID, vehicleID)),
   })
+
+export const currentAssignment = (bus: CANBus) =>
+  bus.assignments.find((a) => a.state === 'current') ?? bus.assignments.find((a) => a.state === 'scheduled') ?? null
 
 function useCANMutation<TInput, TResult>(orgID: string, fn: (input: TInput) => Promise<TResult>) {
   const client = useQueryClient()
@@ -417,11 +431,39 @@ export function useDeleteCANVersion(orgID: string) {
   )
 }
 
+export function useCreateCANBus(orgID: string) {
+  return useCANMutation(orgID, ({ vehicleID, number, name }: { vehicleID: string; number: number; name: string }) =>
+    request<CANBus[]>('POST', busesPath(orgID, vehicleID), { number, name }),
+  )
+}
+
+export function useRenameCANBus(orgID: string) {
+  return useCANMutation(orgID, ({ vehicleID, busID, name }: { vehicleID: string; busID: string; name: string }) =>
+    request<CANBus[]>('PATCH', `${busesPath(orgID, vehicleID)}/${busID}`, { name }),
+  )
+}
+
+export function useDeleteCANBus(orgID: string) {
+  return useCANMutation(orgID, ({ vehicleID, busID }: { vehicleID: string; busID: string }) =>
+    request<CANBus[]>('DELETE', `${busesPath(orgID, vehicleID)}/${busID}`),
+  )
+}
+
 export function useAssignCANVersion(orgID: string) {
   return useCANMutation(
     orgID,
-    ({ vehicleID, versionID, effectiveFrom }: { vehicleID: string; versionID: string; effectiveFrom?: string }) =>
-      request<CANAssignment[]>('POST', assignmentsPath(orgID, vehicleID), {
+    ({
+      vehicleID,
+      busID,
+      versionID,
+      effectiveFrom,
+    }: {
+      vehicleID: string
+      busID: string
+      versionID: string
+      effectiveFrom?: string
+    }) =>
+      request<CANBus[]>('POST', `${busesPath(orgID, vehicleID)}/${busID}/databases`, {
         version_id: versionID,
         effective_from: effectiveFrom,
       }),
@@ -429,8 +471,8 @@ export function useAssignCANVersion(orgID: string) {
 }
 
 export function useRemoveCANAssignment(orgID: string) {
-  return useCANMutation(orgID, ({ vehicleID, id }: { vehicleID: string; id: string }) =>
-    request<CANAssignment[]>('DELETE', `${assignmentsPath(orgID, vehicleID)}/${id}`),
+  return useCANMutation(orgID, ({ vehicleID, busID, id }: { vehicleID: string; busID: string; id: string }) =>
+    request<CANBus[]>('DELETE', `${busesPath(orgID, vehicleID)}/${busID}/databases/${id}`),
   )
 }
 
