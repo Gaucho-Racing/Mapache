@@ -33,6 +33,7 @@ var nav = []navItem{
 	{"orgs", "Organizations", "/orgs"},
 	{"vehicles", "Vehicles", "/vehicles"},
 	{"devices", "Devices", "/devices"},
+	{"can", "CAN Databases", "/can-databases"},
 	{"videos", "Videos", "/videos"},
 	{"ingest", "Ingest", "/ingest"},
 	{"sessions", "Sessions", "/sessions"},

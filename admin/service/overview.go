@@ -14,6 +14,8 @@ type Overview struct {
 	Devices         int64
 	Organizations   int64
 	Vehicles        int64
+	CANDatabases    int64
+	CANBuses        int64
 	Unverified      int64
 	Videos          int64
 	Recording       int64
@@ -36,6 +38,8 @@ func GetOverview(ctx context.Context) (*Overview, error) {
 			(SELECT count(*) FROM auth.entities WHERE type = 'device') AS devices,
 			(SELECT count(*) FROM core.organizations) AS organizations,
 			(SELECT count(*) FROM core.vehicles WHERE archived_at IS NULL) AS vehicles,
+			(SELECT count(*) FROM core.can_databases) AS can_databases,
+			(SELECT count(*) FROM core.vehicle_can_buses) AS can_buses,
 			(SELECT count(*) FROM auth.entities WHERE type = 'user' AND email_verified_at IS NULL) AS unverified,
 			(SELECT count(*) FROM media.videos) AS videos,
 			(SELECT count(*) FROM media.videos WHERE ended_at IS NULL) AS recording,

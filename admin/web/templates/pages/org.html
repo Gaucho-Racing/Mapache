@@ -33,6 +33,13 @@
 <p class="empty">No vehicles yet.</p>
 {{end}}
 
+<h2>CAN Databases <span class="muted">{{len .CANDatabases}}</span> <a class="more" href="{{base}}/can-databases?org={{$o.ID}}">All →</a></h2>
+{{if .CANDatabases}}
+{{template "canDatabasesTable" (dict "Databases" .CANDatabases "ShowOrg" false)}}
+{{else}}
+<p class="empty">No CAN Databases yet.</p>
+{{end}}
+
 <h2>Devices <span class="muted">{{len .Devices}}</span></h2>
 {{if .Devices}}
 <div class="table-wrap">

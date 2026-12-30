@@ -14,7 +14,52 @@
   {{with .Signals}}
   <dt>Signals</dt><dd>{{num .Signals}} {{if eq .Signals 1}}reading{{else}}readings{{end}} of {{num .Names}} {{if eq .Names 1}}signal{{else}}signals{{end}}{{if .FirstAt}} <span class="muted">· <span title="{{ts .FirstAt}}">{{ago .FirstAt}}</span> to <span title="{{ts .LastAt}}">{{ago .LastAt}}</span></span>{{end}}</dd>
   {{end}}
+  {{with .Frames}}
+  <dt>CAN frames</dt><dd>{{if eq .Frames 0}}<span class="muted">none</span>{{else}}{{num .Frames}} {{if eq .Frames 1}}frame{{else}}frames{{end}} of {{num .IDs}} {{if eq .IDs 1}}ID{{else}}IDs{{end}} on {{.Buses}} {{if eq .Buses 1}}bus{{else}}buses{{end}}{{if .FirstAt}} <span class="muted">· <span title="{{ts .FirstAt}}">{{ago .FirstAt}}</span> to <span title="{{ts .LastAt}}">{{ago .LastAt}}</span></span>{{end}}{{end}}</dd>
+  {{end}}
 </dl>
+
+<h2>CAN buses <span class="muted">{{len .Buses}}</span></h2>
+{{if .Buses}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">Bus</th><th>Name</th><th>Current CAN Database</th><th>In effect since</th><th class="num">Versions set</th><th>Added</th></tr></thead>
+  <tbody>
+  {{range $b := .Buses}}
+    <tr>
+      <td class="num mono">{{$b.Number}}</td>
+      <td>{{$b.Name}} <span class="muted mono">{{$b.ID}}</span></td>
+      <td>{{with $b.CurrentDB}}<a href="{{base}}/can-databases/{{.}}">{{$b.CurrentDBName}}</a> v{{$b.CurrentVersion}}{{else}}<span class="muted">none, frames are not decoded</span>{{end}}</td>
+      <td>{{with .CurrentFrom}}<span title="{{ts .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num">{{.Assignments}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{if .Assignments}}
+<h3>CAN Database history</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Bus</th><th>CAN Database</th><th>In effect from</th><th>Set by</th><th>Set</th></tr></thead>
+  <tbody>
+  {{range .Assignments}}
+    <tr>
+      <td><span class="mono">{{.BusNumber}}</span> <span class="muted">{{.BusName}}</span></td>
+      <td><a href="{{base}}/can-databases/{{.DatabaseID}}">{{.DatabaseName}}</a> v{{.VersionNumber}}</td>
+      <td class="mono">{{ts .EffectiveFrom}}</td>
+      <td>{{with .CreatedBy}}{{template "entityLink" .}}{{else}}<span class="muted">deleted entity</span>{{end}}</td>
+      <td title="{{ts .CreatedAt}}">{{ago .CreatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{else}}
+<p class="empty">No CAN buses yet.</p>
+{{end}}
 
 <h2>Devices <span class="muted">{{len .Connections}}</span></h2>
 {{template "connectionsTable" (dict "Connections" .Connections "ShowDevice" true)}}

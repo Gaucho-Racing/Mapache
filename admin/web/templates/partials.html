@@ -207,3 +207,24 @@
 <p class="empty">No runs.</p>
 {{end}}
 {{end}}
+
+{{define "canDatabasesTable"}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Name</th>{{if .ShowOrg}}<th>Organization</th>{{end}}<th>Latest</th><th class="num">Versions</th><th class="num">Open proposals</th><th class="num">Vehicles</th><th>Updated</th></tr></thead>
+  <tbody>
+  {{range .Databases}}
+    <tr>
+      <td><a href="{{base}}/can-databases/{{.ID}}">{{.Name}}</a> <span class="muted mono">{{.ID}}</span></td>
+      {{if $.ShowOrg}}<td><a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a></td>{{end}}
+      <td>{{with .LatestNumber}}v{{.}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td class="num">{{.Versions}}</td>
+      <td class="num">{{.OpenProposals}}</td>
+      <td class="num">{{.Vehicles}}</td>
+      <td title="{{ts .UpdatedAt}}">{{ago .UpdatedAt}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
