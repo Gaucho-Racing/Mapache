@@ -29,20 +29,20 @@ type navItem struct {
 
 var nav = []navItem{
 	{"overview", "Overview", "/"},
-	{"entities", "Entities", "/entities"},
-	{"orgs", "Organizations", "/orgs"},
-	{"vehicles", "Vehicles", "/vehicles"},
-	{"devices", "Devices", "/devices"},
-	{"can", "CAN Databases", "/can-databases"},
-	{"videos", "Videos", "/videos"},
-	{"ingest", "Ingest", "/ingest"},
-	{"sessions", "Sessions", "/sessions"},
-	{"events", "Events", "/events"},
-	{"jobs", "Jobs", "/jobs"},
-	{"rate-limits", "Rate limits", "/rate-limits"},
-	{"databases", "Databases", "/databases"},
-	{"tokens", "Tokens", "/tokens"},
 	{"admins", "Admins", "/admins"},
+	{"can", "CAN Databases", "/can-databases"},
+	{"databases", "Databases", "/databases"},
+	{"devices", "Devices", "/devices"},
+	{"entities", "Entities", "/entities"},
+	{"events", "Events", "/events"},
+	{"ingest", "Ingest", "/ingest"},
+	{"jobs", "Jobs", "/jobs"},
+	{"orgs", "Organizations", "/orgs"},
+	{"rate-limits", "Rate limits", "/rate-limits"},
+	{"sessions", "Sessions", "/sessions"},
+	{"tokens", "Tokens", "/tokens"},
+	{"vehicles", "Vehicles", "/vehicles"},
+	{"videos", "Videos", "/videos"},
 }
 
 var assetVersion = func() string {
