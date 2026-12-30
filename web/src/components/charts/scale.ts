@@ -9,12 +9,14 @@ export function linear(domain: [number, number], range: [number, number]) {
 
 export function niceTicks(min: number, max: number, count = 4) {
   const rough = (max - min) / count
+  if (!Number.isFinite(rough) || rough <= 0) return Number.isFinite(min) ? [min] : []
   const magnitude = 10 ** Math.floor(Math.log10(rough))
   const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rough) ?? rough
-  const ticks: number[] = []
   const first = Math.floor(min / step) * step
-  for (let v = first; ; v += step) {
-    ticks.push(Number(v.toFixed(10)))
+  const ticks: number[] = []
+  for (let i = 0; i <= count * 3; i++) {
+    const v = first + i * step
+    ticks.push(Number(v.toPrecision(12)))
     if (v >= max - step * 1e-9) break
   }
   return ticks
@@ -30,7 +32,8 @@ export function timeTicks(min: number, max: number, count = 4) {
   const step = timeSteps.find((s) => s >= rough) ?? timeSteps[timeSteps.length - 1]
   const offset = new Date(min).getTimezoneOffset() * 60_000
   const ticks: number[] = []
-  for (let t = Math.ceil((min - offset) / step) * step + offset; t <= max; t += step) ticks.push(t)
+  const first = Math.ceil((min - offset) / step) * step + offset
+  for (let i = 0; i <= count * 6 && first + i * step <= max; i++) ticks.push(first + i * step)
   return ticks
 }
 

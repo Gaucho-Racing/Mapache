@@ -249,7 +249,8 @@ function SignalDetail({ signal, source }: { signal: SignalInfo; source: CANSourc
               series={[{ key: signal.name, label: signal.name, color: 'var(--series-1)', values }]}
               domain={domainOf(values)}
               unit={unit}
-              decimals={decimalsOf(source)}
+              formatY={formatAxis}
+              formatValue={(v) => formatValue(v, source)}
               height={200}
               formatX={tickFormat(from, to)}
               ticks={timeTicks}
@@ -348,13 +349,15 @@ function formatRate(s: SignalInfo) {
   return `${hz >= 10 ? Math.round(hz) : hz.toFixed(hz >= 1 ? 1 : 2)} Hz`
 }
 
+function formatAxis(v: number) {
+  if (Math.abs(v) >= 1e6) return v.toExponential(1)
+  return v.toLocaleString(undefined, { maximumFractionDigits: 3 })
+}
+
 function domainOf(values: number[]): [number, number] {
-  let min = Math.min(...values)
-  let max = Math.max(...values)
-  if (min === max) {
-    min -= 1
-    max += 1
-  }
-  const pad = (max - min) * 0.05
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min
+  const pad = span > Math.abs(max) * 1e-9 ? span * 0.05 : Math.max(1, Math.abs(max) * 0.05)
   return [min - pad, max + pad]
 }
