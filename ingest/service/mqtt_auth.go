@@ -27,15 +27,18 @@ type MQTTAuth struct {
 
 func SignalsTopic(keyID string) string { return "ingest/" + keyID + "/signals" }
 
+func FramesTopic(keyID string) string { return "ingest/" + keyID + "/frames" }
+
 func ErrorsTopic(keyID string) string { return "ingest/" + keyID + "/errors" }
 
-// KeyIDFromSignalsTopic is the inverse of SignalsTopic.
-func KeyIDFromSignalsTopic(topic string) (string, bool) {
+// KeyIDFromTopic is the inverse of SignalsTopic and FramesTopic. kind is
+// signals or frames.
+func KeyIDFromTopic(topic string) (keyID, kind string, ok bool) {
 	parts := strings.Split(topic, "/")
-	if len(parts) != 3 || parts[0] != "ingest" || parts[2] != "signals" || !strings.HasPrefix(parts[1], "mpk_") {
-		return "", false
+	if len(parts) != 3 || parts[0] != "ingest" || (parts[2] != "signals" && parts[2] != "frames") || !strings.HasPrefix(parts[1], "mpk_") {
+		return "", "", false
 	}
-	return parts[1], true
+	return parts[1], parts[2], true
 }
 
 var denied = &MQTTAuth{Result: "deny"}
@@ -74,6 +77,7 @@ func AuthenticateMQTT(ctx context.Context, r *Resolver, username, password, clie
 	noRetain := false
 	auth := &MQTTAuth{Result: "allow", ACL: []ACLRule{
 		{Permission: "allow", Action: "publish", Topic: SignalsTopic(keyID), Retain: &noRetain},
+		{Permission: "allow", Action: "publish", Topic: FramesTopic(keyID), Retain: &noRetain},
 		{Permission: "allow", Action: "subscribe", Topic: ErrorsTopic(keyID)},
 		{Permission: "deny", Action: "all", Topic: "#"},
 	}}

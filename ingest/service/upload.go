@@ -42,13 +42,21 @@ type Result struct {
 }
 
 // Batch holds an upload's valid readings column by column, with names
-// interned, so a full-size upload stays around 20 bytes a reading.
+// interned, so a full-size upload stays around 20 bytes a reading. Readings
+// decoded from CAN frames also carry the version that decoded them.
 type Batch struct {
-	names  []string
-	nameOf map[string]uint32
-	name   []uint32
-	ts     []int64
-	value  []float64
+	names    []string
+	nameOf   map[string]uint32
+	name     []uint32
+	ts       []int64
+	value    []float64
+	schemas  []string
+	schemaOf map[string]uint32
+	schema   []uint32
+}
+
+func newBatch() *Batch {
+	return &Batch{nameOf: map[string]uint32{}}
 }
 
 func (b *Batch) Len() int { return len(b.ts) }
@@ -65,6 +73,30 @@ func (b *Batch) add(name string, ts int64, value float64) {
 	b.value = append(b.value, value)
 }
 
+func (b *Batch) addFrom(name string, ts int64, value float64, schemaID string) {
+	if b.schemaOf == nil {
+		b.schemaOf = map[string]uint32{}
+	}
+	j, ok := b.schemaOf[schemaID]
+	if !ok {
+		j = uint32(len(b.schemas))
+		b.schemas = append(b.schemas, schemaID)
+		b.schemaOf[schemaID] = j
+	}
+	for len(b.schema) < len(b.ts) {
+		b.schema = append(b.schema, 0)
+	}
+	b.add(name, ts, value)
+	b.schema = append(b.schema, j)
+}
+
+func (b *Batch) schemaAt(i int) string {
+	if i >= len(b.schema) {
+		return ""
+	}
+	return b.schemas[b.schema[i]]
+}
+
 type reading struct {
 	Name  *string  `json:"name"`
 	TS    *int64   `json:"ts"`
@@ -79,7 +111,7 @@ func Decode(r io.Reader, maxSignals int, now time.Time) (*Batch, *Result, error)
 	if err := expectDelim(dec, '{'); err != nil {
 		return nil, nil, err
 	}
-	batch := &Batch{nameOf: map[string]uint32{}}
+	batch := newBatch()
 	result := &Result{Errors: []RowError{}}
 	seen := false
 	for dec.More() {
@@ -198,11 +230,13 @@ func syntaxError(err error) error {
 	return err
 }
 
-// Part is one upload's readings and who they are attributed to.
+// Part is one upload's readings and who they are attributed to. Frames is
+// set for CAN frame uploads, whose readings were decoded from them.
 type Part struct {
 	Uploader *Uploader
 	UploadID string
 	Batch    *Batch
+	Frames   *FrameBatch
 }
 
 // Insert writes the batch in blocks. A failure partway leaves earlier blocks
@@ -213,8 +247,12 @@ func Insert(ctx context.Context, conn driver.Conn, up *Uploader, uploadID string
 }
 
 // InsertParts writes several uploads together, so many small MQTT messages
-// become one ClickHouse insert.
+// become one ClickHouse insert. Frames go in before the readings decoded from
+// them; both tables replace equal rows, so retrying after a failure is safe.
 func InsertParts(ctx context.Context, conn driver.Conn, parts []Part, blockSize int) error {
+	if err := insertFrames(ctx, conn, parts, blockSize); err != nil {
+		return err
+	}
 	var block driver.Batch
 	rows := 0
 	send := func() error {
@@ -240,7 +278,7 @@ func InsertParts(ctx context.Context, conn driver.Conn, parts []Part, blockSize 
 				}
 			}
 			err := block.Append(up.OrgID, up.VehicleID, b.names[b.name[i]], time.UnixMicro(b.ts[i]).UTC(), b.value[i],
-				up.DeviceID, up.EntityID, "", p.UploadID)
+				up.DeviceID, up.EntityID, b.schemaAt(i), p.UploadID)
 			if err != nil {
 				_ = block.Abort()
 				return fmt.Errorf("append signal %d of %s: %w", i, p.UploadID, err)
@@ -259,6 +297,50 @@ func InsertParts(ctx context.Context, conn driver.Conn, parts []Part, blockSize 
 		touches.record(parts)
 	}
 	return nil
+}
+
+func insertFrames(ctx context.Context, conn driver.Conn, parts []Part, blockSize int) error {
+	var block driver.Batch
+	rows := 0
+	send := func() error {
+		if block == nil {
+			return nil
+		}
+		err := block.Send()
+		block, rows = nil, 0
+		if err != nil {
+			return fmt.Errorf("insert can frames: %w", err)
+		}
+		return nil
+	}
+	for _, p := range parts {
+		f, up := p.Frames, p.Uploader
+		if f == nil {
+			continue
+		}
+		for i := 0; i < f.Len(); i++ {
+			if block == nil {
+				var err error
+				block, err = conn.PrepareBatch(ctx,
+					"INSERT INTO can_frame (org_id, vehicle_id, ts, bus, can_id, extended, data, device_id, uploader_id, upload_id)")
+				if err != nil {
+					return fmt.Errorf("prepare frame insert: %w", err)
+				}
+			}
+			err := block.Append(up.OrgID, up.VehicleID, time.UnixMicro(f.ts[i]).UTC(), f.bus[i], f.id[i], f.extended[i],
+				string(f.data[i]), up.DeviceID, up.EntityID, p.UploadID)
+			if err != nil {
+				_ = block.Abort()
+				return fmt.Errorf("append frame %d of %s: %w", i, p.UploadID, err)
+			}
+			if rows++; rows == blockSize {
+				if err := send(); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return send()
 }
 
 func NewUploadID() string {

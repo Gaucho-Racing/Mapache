@@ -25,7 +25,7 @@ func main() {
 	config.PrintStartupBanner()
 	database.Init()
 	database.InitValkey()
-	resolver, limiter, recorder := api.Init()
+	resolver, limiter, recorder, schemas := api.Init()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -33,7 +33,7 @@ func main() {
 	var consumer *mqtt.Consumer
 	if config.MQTTURL != "" {
 		var err error
-		if consumer, err = mqtt.Start(resolver, limiter, recorder); err != nil {
+		if consumer, err = mqtt.Start(resolver, limiter, recorder, schemas); err != nil {
 			slog.Error("failed to start mqtt consumer", "error", err)
 			os.Exit(1)
 		}
@@ -41,7 +41,7 @@ func main() {
 	var kafkaConsumer *kafka.Consumer
 	if config.KafkaBrokers != "" {
 		var err error
-		if kafkaConsumer, err = kafka.Start(resolver, limiter, recorder); err != nil {
+		if kafkaConsumer, err = kafka.Start(resolver, limiter, recorder, schemas); err != nil {
 			slog.Error("failed to start kafka consumer", "error", err)
 			os.Exit(1)
 		}

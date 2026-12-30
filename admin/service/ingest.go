@@ -15,7 +15,7 @@ var activitySpans = map[string]time.Duration{
 
 var Transports = []string{"http", "mqtt", "kafka"}
 
-var ProblemKinds = []string{"invalid_signals", "malformed", "too_large", "rate_limited", "credential", "unavailable"}
+var ProblemKinds = []string{"invalid_signals", "invalid_frames", "malformed", "too_large", "rate_limited", "credential", "unavailable"}
 
 type IngestFilter struct {
 	OrgID     string

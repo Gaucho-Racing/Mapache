@@ -531,11 +531,15 @@ function ConnectionRow({
           <span className="font-mono text-xs">{keyID}</span>
         </Address>
         <Address label="HTTP">
-          <span className="font-mono text-xs">POST /api/ingest/signals</span>
+          <div className="space-y-0.5 font-mono text-xs">
+            <div>POST /api/ingest/signals</div>
+            <div>POST /api/ingest/frames</div>
+          </div>
         </Address>
         <Address label="MQTT">
           <div className="space-y-0.5 font-mono text-xs">
             <div>ingest/{keyID}/signals</div>
+            <div>ingest/{keyID}/frames</div>
             <div className="text-muted-foreground">ingest/{keyID}/errors</div>
           </div>
         </Address>
@@ -549,6 +553,7 @@ function ConnectionRow({
           {c.kafka_enabled_at ? (
             <div className="space-y-0.5 font-mono text-xs">
               <div>ingest.{keyID}.signals</div>
+              <div>ingest.{keyID}.frames</div>
               <div className="text-muted-foreground">ingest.{keyID}.errors</div>
             </div>
           ) : (

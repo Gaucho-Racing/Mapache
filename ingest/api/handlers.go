@@ -121,6 +121,112 @@ func UploadSignals(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+func UploadFrames(c *gin.Context) {
+	bearer, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+	if !ok || strings.TrimSpace(bearer) == "" {
+		fail(c, http.StatusUnauthorized, "an api key or access token is required")
+		return
+	}
+	uploader, err := resolver.Resolve(c.Request.Context(), strings.TrimSpace(bearer))
+	if err != nil {
+		if uploader != nil {
+			recorder.Record(service.Event{Uploader: uploader, Transport: service.TransportHTTP, Refused: true,
+				Problem: &service.Problem{Kind: service.ProblemCredential, Message: err.Error()}})
+		}
+		failCredential(c, err)
+		return
+	}
+
+	ev := service.Event{Uploader: uploader, Transport: service.TransportHTTP}
+	refuse := func(status int, kind, message string) {
+		ev.Refused = true
+		ev.Problem = &service.Problem{Kind: kind, Message: message}
+		fail(c, status, message)
+	}
+	body := &countingReader{ReadCloser: c.Request.Body}
+	defer func() {
+		ev.Bytes = int(body.n)
+		recorder.Record(ev)
+	}()
+
+	release, err := limiter.Begin(c.Request.Context(), uploader)
+	if err != nil {
+		refuse(limitFailure(c, err))
+		return
+	}
+	defer release()
+
+	var format service.FrameFormat
+	switch mediaType, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type")); mediaType {
+	case "application/json":
+		format = service.FramesJSON
+	case "application/octet-stream":
+		format = service.FramesBinary
+	default:
+		refuse(http.StatusUnsupportedMediaType, service.ProblemMalformed, "Content-Type must be application/json or application/octet-stream")
+		return
+	}
+	decoded, err := decompress(http.MaxBytesReader(c.Writer, body, config.MaxBodyBytes), c.GetHeader("Content-Encoding"))
+	if errors.Is(err, errUnsupportedEncoding) {
+		refuse(http.StatusUnsupportedMediaType, service.ProblemMalformed, err.Error())
+		return
+	}
+	if err != nil {
+		refuse(frameDecodeFailure(err))
+		return
+	}
+	defer decoded.Close()
+	payload, err := io.ReadAll(&limitedReader{r: decoded, n: config.MaxDecodedBytes})
+	if err != nil {
+		refuse(frameDecodeFailure(err))
+		return
+	}
+
+	frames, result, err := service.DecodeFrames(payload, format, config.MaxFramesPerUpload, time.Now())
+	if err != nil {
+		refuse(frameDecodeFailure(err))
+		return
+	}
+	timeline, err := schemas.Timeline(c.Request.Context(), uploader.OrgID, uploader.VehicleID)
+	if err != nil {
+		slog.Error("load can schemas", "vehicle_id", uploader.VehicleID, "error", err)
+		c.Header("Retry-After", "5")
+		ev.Rejected = frames.Len() + result.Rejected
+		refuse(http.StatusServiceUnavailable, service.ProblemUnavailable, "could not load the vehicle's CAN Database; retry the upload")
+		return
+	}
+	batch, undecoded := service.DecodeSignals(frames, timeline)
+	if err := limiter.TakeSignals(c.Request.Context(), uploader, batch.Len()); err != nil {
+		ev.Rejected = frames.Len() + result.Rejected
+		refuse(limitFailure(c, err))
+		return
+	}
+
+	result.UploadID = service.NewUploadID()
+	part := service.Part{Uploader: uploader, UploadID: result.UploadID, Batch: batch, Frames: frames}
+	if err := service.InsertParts(c.Request.Context(), database.CH, []service.Part{part}, config.InsertBlockSize); err != nil {
+		slog.Error("insert can frames", "upload_id", result.UploadID, "vehicle_id", uploader.VehicleID, "error", err)
+		c.Header("Retry-After", "5")
+		ev.Rejected = frames.Len() + result.Rejected
+		refuse(http.StatusServiceUnavailable, service.ProblemUnavailable, "could not store frames; retry the upload")
+		return
+	}
+	result.Signals, result.Undecoded = batch.Len(), undecoded
+	ev.Accepted, ev.Rejected = batch.Len(), result.Rejected
+	if result.Rejected > 0 {
+		ev.Problem = &service.Problem{Kind: service.ProblemInvalidFrames, UploadID: result.UploadID, Errors: result.Errors,
+			Message: strconv.Itoa(result.Rejected) + " of " + strconv.Itoa(result.Accepted+result.Rejected) + " frames were rejected"}
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func frameDecodeFailure(err error) (status int, kind, message string) {
+	if errors.Is(err, service.ErrTooManyFrames) {
+		return http.StatusRequestEntityTooLarge, service.ProblemTooLarge, "an upload holds at most " + strconv.Itoa(config.MaxFramesPerUpload) + " frames; split it into smaller uploads"
+	}
+	return decodeFailure(err)
+}
+
 type countingReader struct {
 	io.ReadCloser
 	n int64

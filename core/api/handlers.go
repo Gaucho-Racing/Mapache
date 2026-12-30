@@ -342,3 +342,13 @@ func GetKeyConnection(c *gin.Context) {
 	conn, err := service.GetKeyConnection(c.Param("key"))
 	respond(c, http.StatusOK, conn, err)
 }
+
+func GetVehicleCANSchemas(c *gin.Context) {
+	schemas, err := service.VehicleCANSchemas(c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, schemas, err)
+}
+
+func GetCANVersionSource(c *gin.Context) {
+	source, err := service.CANVersionSource(c.Param("org"), c.Param("version"))
+	respond(c, http.StatusOK, gin.H{"source": source}, err)
+}

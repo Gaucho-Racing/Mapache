@@ -66,7 +66,7 @@ func SignInEnabled() bool {
 const SchemaVersion = 22
 
 // ClickHouseSchemaVersion is the ClickHouse migration this build needs.
-const ClickHouseSchemaVersion = 2
+const ClickHouseSchemaVersion = 3
 
 func IsProduction() bool {
 	return Env == "PROD"

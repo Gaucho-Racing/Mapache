@@ -18,11 +18,13 @@ var (
 	resolver *service.Resolver
 	limiter  *service.Limiter
 	recorder *service.Recorder
+	schemas  *service.CANSchemas
 	kafka    *kafkaingest.Consumer
 )
 
-func Init() (*service.Resolver, *service.Limiter, *service.Recorder) {
+func Init() (*service.Resolver, *service.Limiter, *service.Recorder, *service.CANSchemas) {
 	resolver = service.NewResolver(config.AuthServiceURL, config.CoreServiceURL, config.Issuer, config.CacheTTL)
+	schemas = service.NewCANSchemas(config.CoreServiceURL, config.CacheTTL)
 	limiter = service.NewLimiter(database.Valkey, config.MaxConcurrentUploads)
 	recorder = service.StartRecorder(database.CH, service.RecorderLimits{
 		FlushInterval:     config.ActivityFlushInterval,
@@ -30,7 +32,7 @@ func Init() (*service.Resolver, *service.Limiter, *service.Recorder) {
 		MaxProblems:       config.MaxBufferedProblems,
 		ErrorsPerProblem:  config.ErrorsPerProblem,
 	})
-	return resolver, limiter, recorder
+	return resolver, limiter, recorder, schemas
 }
 
 // Run serves the API. kafkaConsumer is nil when Kafka ingest is off.
@@ -59,6 +61,7 @@ func InitializeRouter() *gin.Engine {
 func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.POST("/ingest/signals", UploadSignals)
+	router.POST("/ingest/frames", UploadFrames)
 	router.GET("/ingest/orgs/:org/activity", GetActivity)
 	router.GET("/ingest/orgs/:org/problems", ListProblems)
 	router.GET("/ingest/orgs/:org/vehicles/:vehicle/summary", GetVehicleSummary)

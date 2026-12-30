@@ -4,7 +4,8 @@ import { request } from '@/lib/api'
 
 export type Transport = 'http' | 'mqtt' | 'kafka'
 
-export type ProblemKind = 'invalid_signals' | 'malformed' | 'too_large' | 'rate_limited' | 'credential' | 'unavailable'
+export type ProblemKind =
+  'invalid_signals' | 'invalid_frames' | 'malformed' | 'too_large' | 'rate_limited' | 'credential' | 'unavailable'
 
 export type ActivityRange = '1h' | '6h' | '24h' | '7d'
 
@@ -54,6 +55,7 @@ export const transports: Record<Transport, { label: string; color: string }> = {
 
 export const problemKinds: Record<ProblemKind, { label: string; severity: Severity }> = {
   invalid_signals: { label: 'Signals rejected', severity: 'warning' },
+  invalid_frames: { label: 'Frames rejected', severity: 'warning' },
   rate_limited: { label: 'Rate limited', severity: 'warning' },
   malformed: { label: 'Unreadable message', severity: 'serious' },
   too_large: { label: 'Too large', severity: 'serious' },

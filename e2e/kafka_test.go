@@ -23,6 +23,7 @@ const kafkaWait = 20 * time.Second
 
 type kafkaTopics struct {
 	SignalsTopic string
+	FramesTopic  string
 	ErrorsTopic  string
 	GroupPrefix  string
 }
@@ -36,7 +37,7 @@ type kafkaReport struct {
 func kafkaPath(o org, v vehicle, d device) string { return connectionPath(o, v, d) + "/kafka" }
 
 func topicsFor(keyID string) kafkaTopics {
-	return kafkaTopics{SignalsTopic: "ingest." + keyID + ".signals", ErrorsTopic: "ingest." + keyID + ".errors", GroupPrefix: keyID}
+	return kafkaTopics{SignalsTopic: "ingest." + keyID + ".signals", FramesTopic: "ingest." + keyID + ".frames", ErrorsTopic: "ingest." + keyID + ".errors", GroupPrefix: keyID}
 }
 
 // enableKafka turns Kafka on for the connection, which creates its key's topics.

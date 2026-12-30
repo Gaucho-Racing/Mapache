@@ -28,7 +28,7 @@ var limits = service.MessageLimits{
 	OrgSignals: ratelimit.IngestKafkaOrgSignalCount,
 }
 
-var signalsTopicPattern = regexp.MustCompile(`^ingest\.(mpk_[0-9a-z]{26})\.signals$`)
+var ingestTopicPattern = regexp.MustCompile(`^ingest\.(mpk_[0-9a-z]{26})\.(signals|frames)$`)
 
 var keyIDPattern = regexp.MustCompile(`^mpk_[0-9a-z]{26}$`)
 
@@ -36,14 +36,16 @@ func ValidKeyID(keyID string) bool { return keyIDPattern.MatchString(keyID) }
 
 func SignalsTopic(keyID string) string { return "ingest." + keyID + ".signals" }
 
+func FramesTopic(keyID string) string { return "ingest." + keyID + ".frames" }
+
 func ErrorsTopic(keyID string) string { return "ingest." + keyID + ".errors" }
 
-func keyIDFromSignalsTopic(topic string) (string, bool) {
-	m := signalsTopicPattern.FindStringSubmatch(topic)
+func keyIDFromTopic(topic string) (keyID, kind string, ok bool) {
+	m := ingestTopicPattern.FindStringSubmatch(topic)
 	if m == nil {
-		return "", false
+		return "", "", false
 	}
-	return m[1], true
+	return m[1], m[2], true
 }
 
 // Report is produced to a key's errors topic. Partition and offset identify
@@ -62,6 +64,7 @@ type Consumer struct {
 	resolver *service.Resolver
 	limiter  *service.Limiter
 	recorder *service.Recorder
+	schemas  *service.CANSchemas
 	cl       *kgo.Client
 	adm      *kadm.Client
 
@@ -77,7 +80,7 @@ type Consumer struct {
 	stopped chan struct{}
 }
 
-func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *service.Recorder) (*Consumer, error) {
+func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *service.Recorder, schemas *service.CANSchemas) (*Consumer, error) {
 	host, err := os.Hostname()
 	if err != nil {
 		return nil, fmt.Errorf("hostname for kafka client id: %w", err)
@@ -88,7 +91,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 		kgo.ClientID("ingest-"+host),
 		kgo.ConsumerGroup(config.KafkaGroup),
 		kgo.ConsumeRegex(),
-		kgo.ConsumeTopics(signalsTopicPattern.String()),
+		kgo.ConsumeTopics(ingestTopicPattern.String()),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.DisableAutoCommit(),
 		kgo.BlockRebalanceOnPoll(),
@@ -102,6 +105,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 		resolver: resolver,
 		limiter:  limiter,
 		recorder: recorder,
+		schemas:  schemas,
 		cl:       cl,
 		adm:      kadm.NewClient(cl),
 		stop:     stop,
@@ -117,6 +121,7 @@ func Start(resolver *service.Resolver, limiter *service.Limiter, recorder *servi
 func (c *Consumer) Provision(ctx context.Context, keyID string) error {
 	topics := map[string]time.Duration{
 		SignalsTopic(keyID): config.KafkaSignalsRetention,
+		FramesTopic(keyID):  config.KafkaSignalsRetention,
 		ErrorsTopic(keyID):  config.KafkaErrorsRetention,
 	}
 	for topic, retention := range topics {
@@ -128,7 +133,7 @@ func (c *Consumer) Provision(ctx context.Context, keyID string) error {
 	}
 	principal := "User:" + keyID
 	acls := []*kadm.ACLBuilder{
-		kadm.NewACLs().Allow(principal).Topics(SignalsTopic(keyID)).Operations(kadm.OpWrite, kadm.OpDescribe),
+		kadm.NewACLs().Allow(principal).Topics(SignalsTopic(keyID), FramesTopic(keyID)).Operations(kadm.OpWrite, kadm.OpDescribe),
 		kadm.NewACLs().Allow(principal).Topics(ErrorsTopic(keyID)).Operations(kadm.OpRead, kadm.OpDescribe),
 		kadm.NewACLs().Allow(principal).Groups(keyID).ResourcePatternType(kadm.ACLPatternPrefixed).Operations(kadm.OpRead, kadm.OpDescribe),
 	}
@@ -172,7 +177,7 @@ func (c *Consumer) Deprovision(ctx context.Context, keyID string) error {
 	if err := c.RevokeAccess(ctx, keyID); err != nil {
 		return err
 	}
-	deleted, err := c.adm.DeleteTopics(ctx, SignalsTopic(keyID), ErrorsTopic(keyID))
+	deleted, err := c.adm.DeleteTopics(ctx, SignalsTopic(keyID), FramesTopic(keyID), ErrorsTopic(keyID))
 	if err != nil {
 		return fmt.Errorf("delete topics: %w", err)
 	}
@@ -234,7 +239,7 @@ func (c *Consumer) handle(ctx context.Context, r *kgo.Record) {
 		return
 	}
 	c.records++
-	keyID, ok := keyIDFromSignalsTopic(r.Topic)
+	keyID, kind, ok := keyIDFromTopic(r.Topic)
 	if !ok {
 		slog.Warn("dropping kafka record on unexpected topic", "topic", r.Topic)
 		return
@@ -250,7 +255,18 @@ func (c *Consumer) handle(ctx context.Context, r *kgo.Record) {
 		c.report(keyID, r, rep)
 		return
 	}
-	part, rep := c.limiter.Message(ctx, up, r.Value, config.KafkaMaxSignals, limits)
+	var part *service.Part
+	var rep *service.Report
+	if kind == "frames" {
+		timeline, err := service.TimelineWaiting(ctx, c.schemas, up)
+		if err != nil {
+			c.aborted = true
+			return
+		}
+		part, rep = c.limiter.FrameMessage(ctx, up, r.Value, config.KafkaMaxSignals, limits, timeline)
+	} else {
+		part, rep = c.limiter.Message(ctx, up, r.Value, config.KafkaMaxSignals, limits)
+	}
 	c.events = append(c.events, service.MessageEvent(up, service.TransportKafka, r.Value, part, rep))
 	if part != nil {
 		c.parts = append(c.parts, *part)

@@ -19,6 +19,9 @@ type Report struct {
 	Rejected     int        `json:"rejected"`
 	Errors       []RowError `json:"errors"`
 	Kind         string     `json:"kind,omitempty"`
+	// Signals and Undecoded are only set for CAN frame messages.
+	Signals   int `json:"signals,omitempty"`
+	Undecoded int `json:"undecoded,omitempty"`
 }
 
 // MessageLimits names the registry limits one broker path charges.
@@ -56,6 +59,48 @@ func (l *Limiter) Message(ctx context.Context, up *Uploader, payload []byte, max
 	return part, nil
 }
 
+// FrameMessage turns one broker message of CAN frames into the part to insert
+// and, when anything was refused, the report to send back. Decoded signals
+// count against the same limits as signals published directly.
+func (l *Limiter) FrameMessage(ctx context.Context, up *Uploader, payload []byte, maxFrames int, limits MessageLimits, timeline Timeline) (*Part, *Report) {
+	frames, result, err := DecodeFrames(payload, DetectFrameFormat(payload), maxFrames, time.Now())
+	if err != nil {
+		message, kind := decodeFrameMessage(err, maxFrames)
+		return nil, &Report{Message: message, Errors: []RowError{}, Kind: kind}
+	}
+	batch, undecoded := DecodeSignals(frames, timeline)
+	if err := l.TakeMessage(ctx, up, batch.Len(), limits); err != nil {
+		rep := &Report{Message: err.Error(), Rejected: frames.Len() + result.Rejected, Errors: []RowError{}, Kind: ProblemTooLarge}
+		var limit *LimitError
+		if errors.As(err, &limit) {
+			rep.RetryAfterMs = limit.RetryAfter.Milliseconds()
+			rep.Kind = ProblemRateLimited
+		}
+		return nil, rep
+	}
+	uploadID := NewUploadID()
+	var part *Part
+	if frames.Len() > 0 {
+		part = &Part{Uploader: up, UploadID: uploadID, Batch: batch, Frames: frames}
+	}
+	if result.Rejected > 0 {
+		return part, &Report{UploadID: uploadID, Accepted: result.Accepted, Rejected: result.Rejected, Errors: result.Errors,
+			Kind: ProblemInvalidFrames, Signals: batch.Len(), Undecoded: undecoded}
+	}
+	return part, nil
+}
+
+func decodeFrameMessage(err error, maxFrames int) (message, kind string) {
+	var bad *BadRequestError
+	switch {
+	case errors.As(err, &bad):
+		return bad.Message, ProblemMalformed
+	case errors.Is(err, ErrTooManyFrames):
+		return "a message holds at most " + strconv.Itoa(maxFrames) + " frames; split it into smaller messages", ProblemTooLarge
+	}
+	return "could not read the message; it must be JSON frames or binary frames", ProblemMalformed
+}
+
 func decodeMessage(err error, maxSignals int) (message, kind string) {
 	var bad *BadRequestError
 	switch {
@@ -78,7 +123,7 @@ func MessageEvent(up *Uploader, transport string, payload []byte, part *Part, re
 		return ev
 	}
 	ev.Rejected = rep.Rejected
-	ev.Refused = rep.Kind != ProblemInvalidSignals
+	ev.Refused = rep.Kind != ProblemInvalidSignals && rep.Kind != ProblemInvalidFrames
 	ev.Problem = &Problem{Kind: rep.Kind, Message: rep.Message, UploadID: rep.UploadID, Errors: rep.Errors}
 	return ev
 }
