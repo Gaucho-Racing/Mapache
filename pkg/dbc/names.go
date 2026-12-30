@@ -7,9 +7,9 @@ import (
 	signals "github.com/gaucho-racing/mapache/pkg/signal"
 )
 
-// NameAttribute is the signal attribute that overrides SignalName, as in
-// BA_ "MapacheName" SG_ 1 Speed "ecu.wheel_speed";
-const NameAttribute = "MapacheName"
+// SignalAttribute is the signal attribute that overrides SignalName, as in
+// BA_ "MapacheSignal" SG_ 1 Speed "ecu.wheel_speed";
+const SignalAttribute = "MapacheSignal"
 
 // SignalName is the Mapache signal a DBC signal decodes into: the node that
 // sends its message and its own name, lowercased, as node.signal. Messages
@@ -47,28 +47,28 @@ func assignSignalNames(db *Database) {
 		m := &db.Messages[mi]
 		for si := range m.Signals {
 			s := &m.Signals[si]
-			s.MapacheName = SignalName(*m, *s)
-			if override, ok := attributeValue(s.Attributes, NameAttribute); ok {
+			s.MapacheSignal = SignalName(*m, *s)
+			if override, ok := attributeValue(s.Attributes, SignalAttribute); ok {
 				if err := signals.ValidateName(override); err != nil {
 					db.Warnings = append(db.Warnings, Diagnostic{
 						Line:    s.line,
-						Message: fmt.Sprintf("%s %q of %s in %s is not usable (%v), so it is recorded as %s", NameAttribute, override, s.Name, m.Name, err, s.MapacheName),
+						Message: fmt.Sprintf("%s %q of %s in %s is not usable (%v), so it is recorded as %s", SignalAttribute, override, s.Name, m.Name, err, s.MapacheSignal),
 					})
 				} else {
-					s.MapacheName = override
+					s.MapacheSignal = override
 				}
 			}
-			if err := signals.ValidateName(s.MapacheName); err != nil {
+			if err := signals.ValidateName(s.MapacheSignal); err != nil {
 				db.Warnings = append(db.Warnings, Diagnostic{
 					Line:    s.line,
-					Message: fmt.Sprintf("signal %s of %s can't be stored as %s: %v", s.Name, m.Name, s.MapacheName, err),
+					Message: fmt.Sprintf("signal %s of %s can't be stored as %s: %v", s.Name, m.Name, s.MapacheSignal, err),
 				})
 				continue
 			}
-			if _, ok := sources[s.MapacheName]; !ok {
-				order = append(order, s.MapacheName)
+			if _, ok := sources[s.MapacheSignal]; !ok {
+				order = append(order, s.MapacheSignal)
 			}
-			sources[s.MapacheName] = append(sources[s.MapacheName], source{m.Name, s.line})
+			sources[s.MapacheSignal] = append(sources[s.MapacheSignal], source{m.Name, s.line})
 		}
 	}
 	for _, name := range order {

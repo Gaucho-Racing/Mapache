@@ -24,9 +24,9 @@ export function SignalExplorer({
   const conflicts = useMemo(() => {
     const sources = new Map<string, Set<string>>()
     for (const r of rows) {
-      const set = sources.get(r.signal.mapache_name) ?? new Set()
+      const set = sources.get(r.signal.mapache_signal) ?? new Set()
       set.add(r.message.name)
-      sources.set(r.signal.mapache_name, set)
+      sources.set(r.signal.mapache_signal, set)
     }
     return new Set([...sources].filter(([, set]) => set.size > 1).map(([name]) => name))
   }, [rows])
@@ -34,17 +34,17 @@ export function SignalExplorer({
   const showGraph = conflictsOnly && conflicts.size > 0
   const q = query.trim().toLowerCase()
   const visible = rows.filter((r) => {
-    if (showGraph && !conflicts.has(r.signal.mapache_name)) return false
+    if (showGraph && !conflicts.has(r.signal.mapache_signal)) return false
     if (node && r.message.transmitter !== node) return false
     if (!q) return true
     return (
-      r.signal.mapache_name.includes(q) ||
+      r.signal.mapache_signal.includes(q) ||
       r.signal.name.toLowerCase().includes(q) ||
       r.message.name.toLowerCase().includes(q) ||
       formatCANID(r.message).toLowerCase().includes(q)
     )
   })
-  const stored = new Set(rows.map((r) => r.signal.mapache_name)).size
+  const stored = new Set(rows.map((r) => r.signal.mapache_signal)).size
 
   return (
     <Panel
@@ -97,7 +97,7 @@ export function SignalExplorer({
                 <SignalRow
                   key={`${r.message.name}\u0000${r.signal.name}`}
                   row={r}
-                  conflict={conflicts.has(r.signal.mapache_name)}
+                  conflict={conflicts.has(r.signal.mapache_signal)}
                   onSelect={() => onSelectMessage(r.message.name)}
                 />
               ))}
@@ -121,7 +121,7 @@ function SignalRow({ row: r, conflict, onSelect }: { row: Row; conflict: boolean
             onClick={onSelect}
             className="text-left font-mono text-xs font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
           >
-            {s.mapache_name}
+            {s.mapache_signal}
           </button>
           {named(s) && <Badge variant="outline">Named in file</Badge>}
           {conflict && (
@@ -165,28 +165,28 @@ function SignalRow({ row: r, conflict, onSelect }: { row: Row; conflict: boolean
   )
 }
 
-const nameAttribute = 'MapacheName'
+const signalAttribute = 'MapacheSignal'
 const rowHeight = 56
 const linkWidth = 96
 
 function named(s: DBCSignal) {
-  return (s.attributes ?? []).some((a) => a.name === nameAttribute)
+  return (s.attributes ?? []).some((a) => a.name === signalAttribute)
 }
 
 function ConflictGraph({ rows, onSelectMessage }: { rows: Row[]; onSelectMessage: (name: string) => void }) {
   const groups = new Map<string, Row[]>()
-  for (const r of rows) groups.set(r.signal.mapache_name, [...(groups.get(r.signal.mapache_name) ?? []), r])
+  for (const r of rows) groups.set(r.signal.mapache_signal, [...(groups.get(r.signal.mapache_signal) ?? []), r])
 
   if (groups.size === 0) return <p className="border-t px-4 py-4 text-sm text-muted-foreground">No conflicts match.</p>
   return (
     <div className="border-t">
       <div className="space-y-1.5 border-b px-4 py-3 text-xs text-muted-foreground">
         <p>
-          Give each signal its own name with a <span className="font-mono text-foreground">{nameAttribute}</span>{' '}
+          Give each signal its own name with a <span className="font-mono text-foreground">{signalAttribute}</span>{' '}
           attribute, or rename it. Copy a line below, edit the name, and add it to the file along with:
         </p>
         <pre className="w-fit rounded-md bg-panel-raised px-2 py-1 font-mono text-foreground">
-          BA_DEF_ SG_ &quot;{nameAttribute}&quot; STRING;
+          BA_DEF_ SG_ &quot;{signalAttribute}&quot; STRING;
         </pre>
       </div>
       <ul className="divide-y">
@@ -269,7 +269,7 @@ function SourceCard({ row: r, onSelect }: { row: Row; onSelect: () => void }) {
           {r.conditions.length > 0 && ` · when ${r.conditions.join(', ')}`}
         </div>
       </button>
-      <CopyButton text={`BA_ "${nameAttribute}" SG_ ${rawID} ${s.name} "${s.mapache_name}";`} />
+      <CopyButton text={`BA_ "${signalAttribute}" SG_ ${rawID} ${s.name} "${s.mapache_signal}";`} />
     </div>
   )
 }
@@ -279,8 +279,8 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      title="Copy a MapacheName line for this signal"
-      aria-label={`Copy a ${nameAttribute} line`}
+      title="Copy a MapacheSignal line for this signal"
+      aria-label={`Copy a ${signalAttribute} line`}
       onClick={() =>
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true)
@@ -317,6 +317,6 @@ function signalRows(messages: DBCMessage[]): Row[] {
   }
   return rows.sort(
     (a, b) =>
-      a.signal.mapache_name.localeCompare(b.signal.mapache_name) || a.message.name.localeCompare(b.message.name),
+      a.signal.mapache_signal.localeCompare(b.signal.mapache_signal) || a.message.name.localeCompare(b.message.name),
   )
 }

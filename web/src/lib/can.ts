@@ -29,7 +29,7 @@ export type DBCSignal = {
   attributes: Attribute[] | null
   start_value: number | null
   decodable: boolean
-  mapache_name: string
+  mapache_signal: string
 }
 
 export type DBCMessage = {

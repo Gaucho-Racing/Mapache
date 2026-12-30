@@ -129,7 +129,7 @@ func TestParseSignals(t *testing.T) {
 		Name: "Speed", StartBit: 0, Size: 16, ByteOrder: LittleEndian, ValueType: Integer,
 		Factor: 0.01, Max: 655.35, Unit: "km/h", Receivers: []string{"Dash", "Inverter"},
 		Comment: "Vehicle speed", Attributes: []Attribute{{"GenSigStartValue", "42"}}, StartValue: ptr(42.0),
-		Decodable: true, MapacheName: "ecu.speed", line: speed.line,
+		Decodable: true, MapacheSignal: "ecu.speed", line: speed.line,
 	}
 	if !reflect.DeepEqual(speed, want) {
 		t.Errorf("Speed =\n%+v\nwant\n%+v", speed, want)
@@ -409,10 +409,10 @@ func TestSignalNames(t *testing.T) {
 		"BO_ 4 LV_Status: 8 ECU\n SG_ Volts : 0|8@1+ (1,0) [0|0] \"\" B\n" +
 		"BO_ 5 HV_Status: 8 ECU\n SG_ Volts : 0|8@1+ (1,0) [0|0] \"\" B\n" +
 		"BO_ 6 Bad: 8 ECU\n SG_ Name : 0|8@1+ (1,0) [0|0] \"\" B\n" +
-		"BA_DEF_ SG_ \"MapacheName\" STRING;\n" +
-		"BA_ \"MapacheName\" SG_ 4 Volts \"ecu.lv.volts\";\n" +
-		"BA_ \"MapacheName\" SG_ 5 Volts \"ecu.hv.volts\";\n" +
-		"BA_ \"MapacheName\" SG_ 6 Name \"Not Valid\";\n"))
+		"BA_DEF_ SG_ \"MapacheSignal\" STRING;\n" +
+		"BA_ \"MapacheSignal\" SG_ 4 Volts \"ecu.lv.volts\";\n" +
+		"BA_ \"MapacheSignal\" SG_ 5 Volts \"ecu.hv.volts\";\n" +
+		"BA_ \"MapacheSignal\" SG_ 6 Name \"Not Valid\";\n"))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -425,7 +425,7 @@ func TestSignalNames(t *testing.T) {
 		{"HV_Status", "Volts", "ecu.hv.volts"},
 		{"Bad", "Name", "ecu.name"},
 	} {
-		if got := signal(t, message(t, db, tt.message), tt.signal).MapacheName; got != tt.want {
+		if got := signal(t, message(t, db, tt.message), tt.signal).MapacheSignal; got != tt.want {
 			t.Errorf("%s.%s = %q, want %q", tt.message, tt.signal, got, tt.want)
 		}
 	}
@@ -434,9 +434,9 @@ func TestSignalNames(t *testing.T) {
 		if strings.Contains(w.Message, "would be written") {
 			t.Errorf("unexpected conflict: %s", w.Message)
 		}
-		unusable = unusable || strings.Contains(w.Message, `MapacheName "Not Valid" of Name in Bad is not usable`)
+		unusable = unusable || strings.Contains(w.Message, `MapacheSignal "Not Valid" of Name in Bad is not usable`)
 	}
 	if !unusable {
-		t.Errorf("warnings = %+v, want one about the unusable MapacheName", db.Warnings)
+		t.Errorf("warnings = %+v, want one about the unusable MapacheSignal", db.Warnings)
 	}
 }
