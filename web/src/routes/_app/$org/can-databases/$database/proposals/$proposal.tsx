@@ -47,12 +47,12 @@ import { diffDBC } from '@/lib/dbc-diff'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-type Tab = 'changes' | 'file' | 'conversation'
+type Tab = 'changes' | 'file'
 type Search = { tab?: Tab; revision?: string }
 
 export const Route = createFileRoute('/_app/$org/can-databases/$database/proposals/$proposal')({
   validateSearch: (search: Record<string, unknown>): Search => ({
-    tab: search.tab === 'file' || search.tab === 'conversation' ? search.tab : undefined,
+    tab: search.tab === 'file' ? search.tab : undefined,
     revision: typeof search.revision === 'string' ? search.revision : undefined,
   }),
   component: ProposalPage,
@@ -142,18 +142,14 @@ function ProposalPage() {
                 options={[
                   { value: 'changes', label: 'Changes' },
                   { value: 'file', label: 'File' },
-                  { value: 'conversation', label: `Conversation ${p.reviews.length || ''}`.trim() },
                 ]}
                 onChange={(v) => select({ tab: v === 'changes' ? undefined : v })}
                 className="h-8"
               />
-              {tab !== 'conversation' && <Comparing proposal={p} revision={revision} />}
+              <Comparing proposal={p} revision={revision} />
             </div>
             {tab === 'changes' && <Changes orgID={org.id} proposal={p} revision={revision} />}
             {tab === 'file' && <File orgID={org.id} proposal={p} revision={revision} />}
-            {tab === 'conversation' && (
-              <Conversation orgID={org.id} proposal={p} nameOf={nameOf} canReview={access.can('can.review') && !mine} />
-            )}
           </div>
 
           <div className="space-y-4 xl:col-span-4">
@@ -167,6 +163,7 @@ function ProposalPage() {
               editor={editor}
               onUpdateFile={() => setUpdating(true)}
             />
+            <Conversation orgID={org.id} proposal={p} nameOf={nameOf} canReview={access.can('can.review') && !mine} />
             <Reviewers proposal={p} nameOf={nameOf} />
             <Revisions
               proposal={p}
@@ -295,21 +292,21 @@ function Conversation({
   events.sort((a, b) => a.at.localeCompare(b.at))
 
   return (
-    <div className="space-y-4">
-      <Panel title="Description">
+    <Panel title="Conversation" meta={p.reviews.length ? `${p.reviews.length}` : undefined}>
+      <div className="space-y-4">
         <p className={cn('text-sm whitespace-pre-line', !p.description && 'text-muted-foreground')}>
           {p.description || 'No description.'}
         </p>
-      </Panel>
-      <ol className="relative space-y-3 border-l pl-5">
-        {events.map((e, i) => (
-          <li key={i} className="relative">
-            <TimelineEvent event={e} nameOf={nameOf} />
-          </li>
-        ))}
-      </ol>
-      {p.status === 'open' && <ReviewForm orgID={orgID} proposal={p} canDecide={canReview} />}
-    </div>
+        <ol className="relative ml-1.5 space-y-3 border-l pl-5">
+          {events.map((e, i) => (
+            <li key={i} className="relative">
+              <TimelineEvent event={e} nameOf={nameOf} />
+            </li>
+          ))}
+        </ol>
+        {p.status === 'open' && <ReviewForm orgID={orgID} proposal={p} canDecide={canReview} />}
+      </div>
+    </Panel>
   )
 }
 
@@ -341,12 +338,14 @@ function TimelineEvent({ event: e, nameOf }: { event: Event; nameOf: (id: string
             <Icon className={cn(dot, meta.tone)} />
             <span className="font-medium">{nameOf(e.who)}</span> {meta.verb}
             {e.review.state !== 'commented' && (
-              <span className="text-muted-foreground"> on revision {e.revision}</span>
+              <span className="text-muted-foreground"> on revision {e.revision} ·</span>
             )}{' '}
             {when}
           </p>
           {e.review.body && (
-            <div className="rounded-lg border bg-panel px-3 py-2 text-sm whitespace-pre-line">{e.review.body}</div>
+            <div className="rounded-lg border bg-panel-raised px-3 py-2 text-sm whitespace-pre-line">
+              {e.review.body}
+            </div>
           )}
         </div>
       )
@@ -384,7 +383,7 @@ function ReviewForm({
   return (
     <form
       id="review"
-      className="space-y-3 rounded-xl border bg-panel p-4"
+      className="space-y-3 border-t pt-4"
       onSubmit={(event) => {
         event.preventDefault()
         submit('commented')
@@ -416,7 +415,7 @@ function ReviewForm({
             </Button>
             <Button type="button" size="sm" disabled={review.isPending} onClick={() => submit('approved')}>
               <CircleCheck />
-              Approve revision {p.current_revision.number}
+              Approve
             </Button>
           </>
         )}
@@ -446,6 +445,7 @@ function MergePanel({
 }) {
   const merge = useMergeCANProposal(orgID)
   const setOpen = useSetCANProposalOpen(orgID)
+  const [confirmMerge, setConfirmMerge] = useState(false)
   const [confirmBypass, setConfirmBypass] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
   const c = p.checks
@@ -553,11 +553,7 @@ function MergePanel({
 
         <div className="flex flex-wrap gap-2">
           {canMerge && (
-            <Button
-              size="sm"
-              disabled={!c.mergeable || merge.isPending}
-              onClick={() => void doMerge(false).catch(() => {})}
-            >
+            <Button size="sm" disabled={!c.mergeable || merge.isPending} onClick={() => setConfirmMerge(true)}>
               <GitMerge />
               Merge as v{next}
             </Button>
@@ -573,17 +569,27 @@ function MergePanel({
               Update file
             </Button>
           )}
+          {editor && (
+            <Button size="sm" variant="destructive" onClick={() => setConfirmClose(true)}>
+              <CircleX />
+              Close
+            </Button>
+          )}
         </div>
         {!canMerge && (
           <p className="text-xs text-muted-foreground">Someone who can manage CAN Databases merges proposals.</p>
         )}
-        {editor && (
-          <button type="button" onClick={() => setConfirmClose(true)} className="text-xs text-hud hover:underline">
-            Close without merging
-          </button>
-        )}
       </div>
 
+      <ConfirmDialog
+        open={confirmMerge}
+        onOpenChange={setConfirmMerge}
+        title={`Merge #${p.number} as v${next}?`}
+        description={`Revision ${p.current_revision.number} becomes v${next}, the latest version of ${p.database.name}.`}
+        action={`Merge as v${next}`}
+        variant="default"
+        onConfirm={() => doMerge(false)}
+      />
       <ConfirmDialog
         open={confirmBypass}
         onOpenChange={setConfirmBypass}

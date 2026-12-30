@@ -19,6 +19,7 @@ type ConfirmDialogProps = {
   description: ReactNode
   action: string
   onConfirm: () => Promise<unknown>
+  variant?: 'destructive' | 'default'
   // When set, the action stays disabled until this text is typed.
   confirmText?: string
 }
@@ -31,6 +32,7 @@ export function ConfirmDialog({
   action,
   onConfirm,
   confirmText,
+  variant = 'destructive',
 }: ConfirmDialogProps) {
   const shown = useWhileOpen(open, { title, description, action, confirmText })
   const [typed, setTyped] = useState('')
@@ -66,7 +68,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button
-            variant="destructive"
+            variant={variant}
             disabled={pending || (confirmText !== undefined && typed !== confirmText)}
             onClick={async () => {
               setPending(true)
