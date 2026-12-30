@@ -6,6 +6,8 @@ import { Field, FormError } from '@/components/app/form'
 import { ImageUploadButton } from '@/components/app/image-crop-dialog'
 import { OrgMark } from '@/components/app/person-avatar'
 import { SlugHint } from '@/components/app/slug-hint'
+import { ReviewRulesDialog } from '@/components/can/review-rules-dialog'
+import { SettingRow } from '@/components/app/setting-row'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { InviteCodesPanel } from '@/components/settings/invite-codes-panel'
@@ -16,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { slugify } from '@/lib/format'
+import { canReviewRulesQuery, describeRules } from '@/lib/can'
 import { uploadsQuery, useDeleteOrg, useSetOrgLogo, useUpdateOrg, type Organization, type Units } from '@/lib/core'
 import { unitLabels } from '@/lib/units'
 
@@ -28,6 +31,7 @@ const sections = [
   { id: 'members', label: 'Members' },
   { id: 'invite-codes', label: 'Invite codes' },
   { id: 'roles', label: 'Roles' },
+  { id: 'can-databases', label: 'CAN Databases' },
   { id: 'danger', label: 'Danger zone' },
 ]
 
@@ -63,6 +67,7 @@ function Settings() {
           <MembersPanel org={org} />
           <InviteCodesPanel org={org} />
           <RolesPanel org={org} />
+          <CANReviewPanel org={org} />
           <DangerZone org={org} />
         </div>
       </div>
@@ -182,6 +187,34 @@ function OrgLogo({ org, editable }: { org: Organization; editable: boolean }) {
         </div>
       )}
     </div>
+  )
+}
+
+function CANReviewPanel({ org }: { org: Organization }) {
+  const access = useAccess(org.id)
+  const rules = useQuery(canReviewRulesQuery(org.id))
+  const [editing, setEditing] = useState(false)
+  const r = rules.data
+  const details = r
+    ? [
+        r.dismiss_stale_approvals ? 'updates dismiss approvals' : 'approvals survive updates',
+        r.require_up_to_date ? 'must be up to date' : 'may be out of date',
+      ].join(', ')
+    : ''
+
+  return (
+    <Panel id="can-databases" title="CAN Databases" className="scroll-mt-20" bodyClassName="px-0 pb-0">
+      <div className="border-t">
+        <SettingRow title="Default review rules" description={r ? `${describeRules(r)}; ${details}.` : 'Loading…'}>
+          {access.can('can.bypass') && (
+            <Button variant="outline" size="sm" disabled={!r} onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          )}
+        </SettingRow>
+      </div>
+      {r && <ReviewRulesDialog orgID={org.id} rules={r} open={editing} onOpenChange={setEditing} />}
+    </Panel>
   )
 }
 

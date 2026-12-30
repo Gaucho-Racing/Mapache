@@ -30,6 +30,9 @@ const (
 	CANDatabase       Prefix = "cdb"
 	CANVersion        Prefix = "cdv"
 	CANAssignment     Prefix = "vcd"
+	CANProposal       Prefix = "cpr"
+	CANRevision       Prefix = "cpv"
+	CANReview         Prefix = "crw"
 )
 
 func New(p Prefix) string {

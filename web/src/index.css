@@ -50,6 +50,8 @@
   --color-status-warning: var(--status-warning);
   --color-status-serious: var(--status-serious);
   --color-status-critical: var(--status-critical);
+  --color-diff-added: var(--status-good);
+  --color-diff-removed: var(--status-critical);
   --color-timing-best: var(--timing-best);
   --color-timing-personal: var(--timing-personal);
   --color-timing-slower: var(--timing-slower);

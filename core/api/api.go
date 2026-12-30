@@ -102,10 +102,24 @@ func InitializeRoutes(router *gin.Engine) {
 	core.GET("/orgs/:org/can-databases/:database", GetCANDatabase)
 	core.PATCH("/orgs/:org/can-databases/:database", UpdateCANDatabase)
 	core.DELETE("/orgs/:org/can-databases/:database", DeleteCANDatabase)
-	core.POST("/orgs/:org/can-databases/:database/versions", CreateCANVersion)
 	core.GET("/orgs/:org/can-databases/:database/versions/:version", GetCANVersion)
 	core.GET("/orgs/:org/can-databases/:database/versions/:version/file", GetCANVersionFile)
 	core.DELETE("/orgs/:org/can-databases/:database/versions/:version", DeleteCANVersion)
+	core.GET("/orgs/:org/can-review-rules", GetOrgCANReviewRules)
+	core.PUT("/orgs/:org/can-review-rules", SetOrgCANReviewRules)
+	core.PUT("/orgs/:org/can-databases/:database/review-rules", SetCANDatabaseReviewRules)
+	core.DELETE("/orgs/:org/can-databases/:database/review-rules", ClearCANDatabaseReviewRules)
+	core.GET("/orgs/:org/can-databases/:database/proposals", ListCANProposals)
+	core.POST("/orgs/:org/can-databases/:database/proposals", CreateCANProposal)
+	core.GET("/orgs/:org/can-databases/:database/proposals/:proposal", GetCANProposal)
+	core.PATCH("/orgs/:org/can-databases/:database/proposals/:proposal", UpdateCANProposal)
+	core.POST("/orgs/:org/can-databases/:database/proposals/:proposal/revisions", AddCANRevision)
+	core.GET("/orgs/:org/can-databases/:database/proposals/:proposal/revisions/:revision", GetCANRevision)
+	core.GET("/orgs/:org/can-databases/:database/proposals/:proposal/revisions/:revision/file", GetCANRevisionFile)
+	core.POST("/orgs/:org/can-databases/:database/proposals/:proposal/reviews", ReviewCANProposal)
+	core.POST("/orgs/:org/can-databases/:database/proposals/:proposal/merge", MergeCANProposal)
+	core.POST("/orgs/:org/can-databases/:database/proposals/:proposal/close", CloseCANProposal)
+	core.POST("/orgs/:org/can-databases/:database/proposals/:proposal/reopen", ReopenCANProposal)
 
 	core.GET("/orgs/:org/devices", ListDevices)
 	core.POST("/orgs/:org/devices", CreateDevice)
@@ -157,6 +171,7 @@ func respond(c *gin.Context, status int, data any, err error) {
 	var invalid *service.ValidationError
 	var exists *service.DeviceExistsError
 	var badDBC *service.DBCError
+	var blocked *service.ReviewBlockedError
 	switch {
 	case err == nil:
 		if data == nil {
@@ -168,18 +183,24 @@ func respond(c *gin.Context, status int, data any, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": invalid.Message})
 	case errors.As(err, &badDBC):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": badDBC.Message, "problems": badDBC.Problems})
+	case errors.As(err, &blocked):
+		c.JSON(http.StatusConflict, gin.H{"message": blocked.Error(), "blockers": blocked.Blockers})
 	case errors.As(err, &exists):
 		c.JSON(http.StatusConflict, gin.H{"message": exists.Error(), "device": exists.Device})
 	case errors.Is(err, service.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
-	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrUsersOnly), errors.Is(err, service.ErrSystemRole):
+	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrUsersOnly), errors.Is(err, service.ErrSystemRole),
+		errors.Is(err, service.ErrOwnProposal):
 		c.JSON(http.StatusForbidden, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrSlugTaken), errors.Is(err, service.ErrRoleTaken), errors.Is(err, service.ErrAlreadyIn),
 		errors.Is(err, service.ErrInviteExists), errors.Is(err, service.ErrLastOwner), errors.Is(err, service.ErrArchived), errors.Is(err, service.ErrDeviceTaken),
 		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrNoProfile),
 		errors.Is(err, service.ErrCANNameTaken), errors.Is(err, service.ErrVersionInUse), errors.Is(err, service.ErrDatabaseInUse),
-		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime):
+		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime), errors.Is(err, service.ErrSameRevision),
+		errors.Is(err, service.ErrProposalNotOpen), errors.Is(err, service.ErrProposalNotClosed):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
+	case errors.Is(err, service.ErrDBCTooLarge):
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrKafkaUnavailable):
 		slog.Error("kafka topics", "path", c.FullPath(), "error", err)
 		c.Header("Retry-After", "5")

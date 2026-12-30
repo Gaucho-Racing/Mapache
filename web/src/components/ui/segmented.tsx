@@ -47,13 +47,13 @@ export function Segmented<T extends string>({
       ref={ref}
       role="radiogroup"
       aria-label={label}
-      className={cn('relative flex h-9 rounded-md border p-0.5', className)}
+      className={cn('relative flex h-9 rounded-md border bg-muted p-0.5 dark:bg-transparent', className)}
     >
       {indicator && (
         <span
           aria-hidden
           className={cn(
-            'absolute inset-y-0.5 left-0 rounded-sm bg-muted',
+            'absolute inset-y-0.5 left-0 rounded-sm bg-panel shadow-xs ring-1 ring-border dark:bg-muted dark:shadow-none dark:ring-0',
             animate && 'transition-[transform,width] duration-200 ease-out motion-reduce:transition-none',
           )}
           style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
@@ -70,7 +70,7 @@ export function Segmented<T extends string>({
           className={cn(
             'relative flex-1 rounded-sm px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
             value === o.value && 'font-medium text-foreground',
-            value === o.value && !indicator && 'bg-muted',
+            value === o.value && !indicator && 'bg-panel shadow-xs dark:bg-muted dark:shadow-none',
           )}
         >
           {o.label}
