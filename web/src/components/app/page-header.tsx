@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { Check, ChevronsUpDown, Settings2 } from 'lucide-react'
+import { ChevronsUpDown, Settings2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { ThemeToggle } from '@/components/app/theme-toggle'
 import { VehicleStatus } from '@/components/app/vehicle-status'
 import {
   DropdownMenu,
@@ -40,10 +39,7 @@ export function PageHeader({ title, scope, parent, children }: PageHeaderProps) 
         )}
         <span className="truncate font-medium">{title}</span>
       </nav>
-      <div className="ml-auto flex items-center gap-2">
-        {children}
-        <ThemeToggle />
-      </div>
+      <div className="ml-auto flex items-center gap-2">{children}</div>
     </header>
   )
 }
@@ -62,13 +58,12 @@ function VehicleSwitcher() {
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel className="text-xs text-muted-foreground">Vehicles</DropdownMenuLabel>
         {vehicles.map((v) => (
-          <DropdownMenuItem key={v.id} asChild>
+          <DropdownMenuItem key={v.id} selected={v.id === current.id} asChild>
             <Link to="." params={(prev) => ({ ...prev, vehicle: v.slug })}>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate font-medium">{v.name}</span>
                 <VehicleStatus vehicle={v} />
               </div>
-              {v.id === current.id && <Check className="stroke-3" />}
             </Link>
           </DropdownMenuItem>
         ))}

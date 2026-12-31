@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
@@ -26,15 +26,13 @@ export function FilterMenu<T extends string>({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
         {label && (
-          <DropdownMenuItem onSelect={() => onChange(null)}>
+          <DropdownMenuItem selected={value === null} onSelect={() => onChange(null)}>
             <span className="flex-1">All</span>
-            {value === null && <Check className="stroke-3" />}
           </DropdownMenuItem>
         )}
         {options.map((o) => (
-          <DropdownMenuItem key={o.value} onSelect={() => onChange(o.value)}>
+          <DropdownMenuItem key={o.value} selected={o.value === value} onSelect={() => onChange(o.value)}>
             <span className="flex-1">{o.label}</span>
-            {o.value === value && <Check className="stroke-3" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { ThemeToggle } from '@/components/app/theme-toggle'
 
 export function AuthCard({
   title,
@@ -26,7 +25,6 @@ export function AuthCard({
           <img src="/mapache.png" alt="" className="h-7 w-auto" />
           <span className="font-display text-[28px] leading-none font-bold">Mapache</span>
         </Link>
-        <ThemeToggle />
       </header>
       <main className="flex flex-1 items-start justify-center px-4 pt-[12vh] pb-16">
         <div className="w-full max-w-sm space-y-6">

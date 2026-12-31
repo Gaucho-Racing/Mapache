@@ -421,11 +421,11 @@ type CursorView = { hover: number | null; now: number | null; window: [number, n
 const sameView = (a: CursorView, b: CursorView) =>
   a.hover === b.hover && a.now === b.now && a.window?.[0] === b.window?.[0] && a.window?.[1] === b.window?.[1]
 
-// WithCursor shares the hover cursor between widgets. While following a
-// replay, charts show the follow window around the playhead with what comes
-// after it dimmed, and the map zooms to the stretch driven inside the window.
-// Charts that aren't following ignore the playhead, so a replay doesn't
-// re-render them every frame.
+// WithCursor shares the hover cursor between widgets. During a replay every
+// chart draws the playhead as its cursor until the pointer hovers. While
+// following, charts show the follow window around the playhead with what
+// comes after it dimmed, and the map zooms to the stretch driven inside the
+// window.
 function WithCursor({
   plot,
   map,
@@ -438,7 +438,7 @@ function WithCursor({
   const store = useCursorStore()
   const view = useCursorSelector((s): CursorView => {
     const window = followWindow(s)
-    const now = map || window ? s.playhead : null
+    const now = s.playhead
     return { hover: cursorTime(s), now, window: window && map ? [window[0], s.playhead!] : window }
   }, sameView)
   const onCursor = useCallback((ms: number | null) => store?.set({ hover: ms }), [store])

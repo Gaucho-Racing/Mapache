@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from 'cn'
-import { CheckIcon, ChevronDownIcon } from 'lucide-react'
+import { selectedRow } from '@/lib/utils'
+import { ChevronDownIcon } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { Input } from '@/components/ui/input'
 
@@ -123,11 +124,11 @@ function Combobox({ value, onValueChange, options, optionClassName, className, d
                 onClick={() => choose(option)}
                 className={cn(
                   'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm select-none data-[active]:bg-accent data-[active]:text-accent-foreground',
+                  option === value && selectedRow,
                   optionClassName,
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">{option}</span>
-                {option === value && <CheckIcon className="size-4 shrink-0 text-hud" />}
               </div>
             ))}
           </div>

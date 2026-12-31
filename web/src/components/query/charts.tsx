@@ -82,6 +82,7 @@ export function Charts({
             xDomain={window ?? undefined}
             cursorX={synced ? cursor : undefined}
             future={window && now != null ? now : undefined}
+            playhead={now}
           />
         )
       })}

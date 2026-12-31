@@ -53,7 +53,7 @@ import {
 } from '@/lib/dashboards'
 import { sessionsQuery, sessionTitle } from '@/lib/sessions'
 import { vehicleSignalsQuery } from '@/lib/signals'
-import { decode, encode, timezones, type Timeframe } from '@/lib/timeframe'
+import { decode, encode, pin, timezones, type Timeframe } from '@/lib/timeframe'
 import { gridColumns, gridGap, newWidgetId, normalizeWidget, rowHeight, type Widget } from '@/lib/widgets'
 import { createCursor, CursorContext } from '@/hooks/use-cursor'
 import { useAccess, useOrg } from '@/hooks/use-org'
@@ -199,24 +199,22 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
     ? null
     : sessions[0]
       ? { kind: 'absolute', from: sessions[0].from, to: sessions[0].to }
-      : { kind: 'relative', ms: 15 * 60_000, live: true }
+      : { kind: 'relative', ms: 15 * 60_000 }
   const tf = decode(search.t) ?? fallback
   const tfKey = tf ? encode(tf) : null
 
-  const [cursor] = useState(createCursor)
-  const freezing = useRef(false)
-  useEffect(() => {
-    if (freezing.current) {
-      freezing.current = false
-      return
-    }
-    cursor.set({ hover: null, playhead: null, playing: false })
-  }, [cursor, tfKey])
+  const [pinnedAt, setPinnedAt] = useState(Date.now)
+  const view = useMemo(() => (tf ? pin(tf, pinnedAt) : null), [tf, pinnedAt])
 
-  const setTf = (next: Timeframe) => navigate({ search: (prev) => ({ ...prev, t: encode(next) }), replace: true })
-  const freeze = (next: Timeframe) => {
-    freezing.current = true
-    setTf(next)
+  const [cursor] = useState(createCursor)
+  useEffect(() => {
+    cursor.set({ hover: null, playhead: null, playing: false })
+  }, [cursor, tfKey, pinnedAt])
+
+  const setTf = (next: Timeframe) => {
+    const key = encode(next)
+    setPinnedAt(Date.now())
+    if (key !== tfKey) void navigate({ search: (prev) => ({ ...prev, t: key }), replace: true })
   }
   const setTz = (next: string) =>
     navigate({ search: (prev) => ({ ...prev, tz: next === 'local' ? undefined : next }), replace: true })
@@ -395,7 +393,15 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
         </div>
       )}
 
-      {tf && <Timeline orgId={org.id} vehicleId={vehicle.id} tf={tf} tz={tz} onFreeze={freeze} />}
+      {view && (
+        <Timeline
+          orgId={org.id}
+          vehicleId={vehicle.id}
+          tf={view}
+          tz={tz}
+          onSelect={(from, to) => setTf({ kind: 'absolute', from, to })}
+        />
+      )}
 
       <div className="p-4 md:p-6">
         {widgets.length === 0 ? (
@@ -409,7 +415,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
               </Button>
             )}
           </div>
-        ) : !tf ? null : (
+        ) : !view ? null : (
           <div ref={grid} className="relative grid auto-rows-[56px] grid-cols-1 gap-4 md:grid-cols-8">
             {overlayRows > 0 && (
               <div aria-hidden className="absolute inset-x-0 top-0 hidden auto-rows-[56px] grid-cols-8 gap-4 md:grid">
@@ -424,7 +430,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
                 orgId={org.id}
                 vehicleId={vehicle.id}
                 widget={w}
-                tf={tf}
+                tf={view}
                 tz={tz}
                 readOnly={readOnly}
                 dragging={drag?.id === w.id}
@@ -455,12 +461,12 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
         </div>
       )}
 
-      {tf && (
+      {view && (
         <WidgetEditor
           orgId={org.id}
           vehicleId={vehicle.id}
           widget={editing}
-          tf={tf}
+          tf={view}
           tz={tz}
           signals={signalNames}
           devices={deviceOptions}

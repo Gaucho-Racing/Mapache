@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronDown, Pause, Play } from 'lucide-react'
-import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { linear, tickFormat, timeTicks, useWidth } from '@/components/charts/scale'
 import { FollowPicker } from '@/components/dashboard/follow-picker'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { followWindow, useCursorState, type CursorStore } from '@/hooks/use-curs
 import { request } from '@/lib/api'
 import { formatCompact } from '@/lib/format'
 import { vehicleQueryPath, type SQLResult } from '@/lib/query'
-import { encode, resolve, zoneOf, type Timeframe } from '@/lib/timeframe'
+import { encode, isLive, resolve, zoneOf, type Timeframe } from '@/lib/timeframe'
 import { cn } from '@/lib/utils'
 
 const buckets = [
@@ -47,7 +47,7 @@ function useCounts(orgId: string, vehicleId: string, tf: Timeframe) {
       }
       return { from, to, bucket, x, n, total }
     },
-    refetchInterval: tf.kind === 'relative' && tf.live ? 10_000 : false,
+    refetchInterval: isLive(tf) ? 10_000 : false,
     placeholderData: keepPreviousData,
     retry: false,
   })
@@ -58,14 +58,15 @@ export function Timeline({
   vehicleId,
   tf,
   tz,
-  onFreeze,
+  onSelect,
 }: {
   orgId: string
   vehicleId: string
   tf: Timeframe
   tz: string
-  onFreeze: (tf: Timeframe) => void
+  onSelect: (from: number, to: number) => void
 }) {
+  const live = isLive(tf)
   const counts = useCounts(orgId, vehicleId, tf)
   const [state, store] = useCursorState()
   const data = counts.data
@@ -98,7 +99,6 @@ export function Timeline({
       store.set({ playing: false })
       return
     }
-    if (tf.kind === 'relative') onFreeze({ kind: 'absolute', from: data.from, to: data.to })
     const start = state.playhead === null || state.playhead >= data.to ? data.from : state.playhead
     store.set({ playhead: start, playing: true, hover: null })
   }
@@ -116,34 +116,46 @@ export function Timeline({
 
   return (
     <div className="sticky top-14 z-10 flex items-center gap-3 border-b bg-background/80 px-4 py-2 backdrop-blur md:px-6">
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-8 shrink-0"
-        aria-label={state.playing ? 'Pause replay' : 'Replay'}
-        disabled={!data || !store}
-        onClick={toggle}
+      <div
+        inert={live}
+        aria-hidden={live}
+        className={cn(
+          'grid shrink-0 transition-[grid-template-columns,opacity,margin] duration-300 ease-out motion-reduce:transition-none',
+          live ? '-mr-3 grid-cols-[0fr] opacity-0' : 'grid-cols-[1fr] opacity-100',
+        )}
       >
-        {state.playing ? <Pause /> : <Play />}
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-mono text-xs tabular-nums outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
-          {state.speed}×
-          <ChevronDown className="size-3.5 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-36">
-          {speeds.map((s) => (
-            <DropdownMenuItem
-              key={s}
-              onSelect={() => store?.set({ speed: s })}
-              className={cn('font-mono tabular-nums', s === state.speed && 'bg-muted font-medium')}
-            >
-              {s}× speed
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <FollowPicker value={state.follow} onChange={(follow) => store?.set({ follow })} />
+        <div className="flex items-center gap-3 overflow-hidden">
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8 shrink-0"
+            aria-label={state.playing ? 'Pause replay' : 'Replay'}
+            disabled={!data || !store}
+            onClick={toggle}
+          >
+            {state.playing ? <Pause /> : <Play />}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-mono text-xs tabular-nums outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
+              {state.speed}×
+              <ChevronDown className="size-3.5 text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-36">
+              {speeds.map((s) => (
+                <DropdownMenuItem
+                  key={s}
+                  onSelect={() => store?.set({ speed: s })}
+                  selected={s === state.speed}
+                  className="font-mono tabular-nums"
+                >
+                  {s}× speed
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <FollowPicker value={state.follow} onChange={(follow) => store?.set({ follow })} />
+        </div>
+      </div>
       <span className="w-28 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
         {time !== null ? clock.format(time) : data ? `${formatCompact(data.total)} signals` : ''}
       </span>
@@ -157,6 +169,8 @@ export function Timeline({
             playing={state.playing}
             window={followWindow(state)}
             tz={tz}
+            live={live}
+            onSelect={onSelect}
           />
         ) : (
           <div style={{ height: BARS + AXIS }} />
@@ -174,6 +188,8 @@ function Bars({
   playing,
   window,
   tz,
+  live,
+  onSelect,
 }: {
   data: Counts
   store: CursorStore
@@ -182,9 +198,13 @@ function Bars({
   playing: boolean
   window: [number, number] | null
   tz: string
+  live: boolean
+  onSelect: (from: number, to: number) => void
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [inside, setInside] = useState(false)
+  const [selection, setSelection] = useState<[number, number] | null>(null)
+  const press = useRef<{ x: number; at: number; mode: 'pending' | 'select' | 'scrub' } | null>(null)
   const sx = linear([data.from, data.to], [0, width])
   const format = tickFormat(data.from, data.to, zoneOf(tz))
   const ticks = timeTicks(data.from, data.to, Math.max(2, Math.floor(width / 120))).filter(
@@ -259,6 +279,16 @@ function Bars({
               {format(t)}
             </text>
           ))}
+          {selection && (
+            <rect
+              x={sx(Math.min(...selection))}
+              y={0}
+              width={Math.abs(sx(selection[1]) - sx(selection[0]))}
+              height={BARS}
+              rx={3}
+              className="fill-hud/20 stroke-hud"
+            />
+          )}
           {playhead !== null && (
             <path
               d={`M${sx(playhead) - 4},0 L${sx(playhead) + 4},0 L${sx(playhead)},5 Z`}
@@ -275,25 +305,56 @@ function Bars({
             width={width}
             height={BARS + AXIS}
             fill="transparent"
-            className="cursor-pointer touch-none"
+            className={cn('touch-none', live ? 'cursor-crosshair' : 'cursor-pointer')}
             onPointerEnter={() => setInside(true)}
             onPointerMove={(e) => {
               const t = timeAt(e)
-              if (e.buttons === 1) store.set({ playhead: t, hover: null })
-              else store.set({ hover: t })
+              const p = press.current
+              if (!p) {
+                store.set({ hover: t })
+                return
+              }
+              if (p.mode === 'pending' && Math.abs(e.clientX - p.x) >= 4) p.mode = 'select'
+              if (p.mode === 'select') setSelection([p.at, t])
+              else if (p.mode === 'scrub') store.set({ playhead: t, hover: null })
             }}
             onPointerDown={(e) => {
+              if (e.button !== 0) return
               e.currentTarget.setPointerCapture(e.pointerId)
-              store.set({ playhead: timeAt(e), hover: null })
+              const at = timeAt(e)
+              const onPlayhead =
+                !live &&
+                playhead !== null &&
+                Math.abs(sx(playhead) - (e.clientX - e.currentTarget.getBoundingClientRect().left)) <= 6
+              press.current = { x: e.clientX, at, mode: onPlayhead ? 'scrub' : 'pending' }
+              store.set({ hover: null })
+            }}
+            onPointerUp={(e) => {
+              const p = press.current
+              press.current = null
+              setSelection(null)
+              if (!p) return
+              if (p.mode === 'select') {
+                const end = timeAt(e)
+                const from = Math.max(data.from, Math.min(p.at, end))
+                const to = Math.min(data.to, Math.max(p.at, end))
+                if (to - from >= 1000) onSelect(Math.round(from), Math.round(to))
+              } else if (p.mode === 'pending' && !live) {
+                store.set({ playhead: p.at })
+              }
+            }}
+            onPointerCancel={() => {
+              press.current = null
+              setSelection(null)
             }}
             onPointerLeave={() => {
               setInside(false)
-              store.set({ hover: null })
+              if (!press.current) store.set({ hover: null })
             }}
           />
         </svg>
       )}
-      {inside && !playing && time !== null && hoverIndex >= 0 && hoverIndex < data.n.length && (
+      {inside && !playing && !selection && time !== null && hoverIndex >= 0 && hoverIndex < data.n.length && (
         <div
           className="pointer-events-none absolute top-full z-20 mt-1 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md"
           style={sx(time) > width / 2 ? { right: width - sx(time) } : { left: sx(time) }}

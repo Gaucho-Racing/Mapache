@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Check, ChevronDown, MoreHorizontal, Plus, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, MoreHorizontal, Plus, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { Field, FormError } from '@/components/app/form'
 import { Panel } from '@/components/hud/panel'
@@ -568,9 +568,8 @@ function Picker({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-72 w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
         {options.map((o) => (
-          <DropdownMenuItem key={o.id} onSelect={() => onSelect(o.id)}>
+          <DropdownMenuItem key={o.id} selected={o.id === selected} onSelect={() => onSelect(o.id)}>
             <span className="flex-1 truncate">{o.label}</span>
-            {o.id === selected && <Check className="stroke-3" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
