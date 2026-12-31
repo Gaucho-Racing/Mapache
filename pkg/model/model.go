@@ -47,5 +47,9 @@ func All() []any {
 		&SignalMapping{},
 		&SessionSettings{},
 		&VehicleSession{},
+		&Dashboard{},
+		&DashboardVersion{},
+		&SavedView{},
+		&ShareLink{},
 	}
 }

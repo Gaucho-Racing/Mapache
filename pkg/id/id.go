@@ -34,6 +34,9 @@ const (
 	CANProposal       Prefix = "cpr"
 	CANRevision       Prefix = "cpv"
 	CANReview         Prefix = "crw"
+	Dashboard         Prefix = "dsh"
+	SavedView         Prefix = "svw"
+	ShareLink         Prefix = "shl"
 )
 
 func New(p Prefix) string {
