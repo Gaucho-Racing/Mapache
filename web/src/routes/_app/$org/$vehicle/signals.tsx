@@ -231,7 +231,11 @@ function SignalDetail({ signal, source }: { signal: SignalInfo; source: CANSourc
       channel={source && source.signal.name !== signal.name ? source.signal.name : undefined}
       actions={
         <Button asChild variant="ghost" size="xs">
-          <Link to="/$org/$vehicle/queries" params={{ org: org.slug, vehicle: vehicle.slug }}>
+          <Link
+            to="/$org/$vehicle/queries"
+            params={{ org: org.slug, vehicle: vehicle.slug }}
+            search={{ queries: [{ name: 'a', expr: `avg:${signal.name}` }] }}
+          >
             <SquareTerminal />
             Query
           </Link>
