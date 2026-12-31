@@ -21,6 +21,7 @@ type dashboard struct {
 	DocSchema  int             `json:"doc_schema"`
 	Message    string          `json:"message"`
 	Doc        json.RawMessage `json:"doc"`
+	Editors    []string        `json:"editors"`
 	CanEdit    bool            `json:"can_edit"`
 }
 
@@ -172,6 +173,62 @@ func TestRestrictedDashboards(t *testing.T) {
 
 	restrict(admin, false).expect(t, http.StatusOK)
 	saveVersion(t, o, member, d.ID, 3, layout("Open again")).expect(t, http.StatusOK)
+}
+
+func TestDashboardEditors(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	roles := rolesOf(t, o, owner)
+	creator := join(t, o, owner, roles["Member"].ID)
+	editor := join(t, o, owner, roles["Member"].ID)
+	member := join(t, o, owner, roles["Member"].ID)
+	outsider := newUser(t)
+
+	d := createDashboard(t, o, creator, "Pit wall")
+	path := dashboardsPath(o) + "/" + d.ID
+	share := func(u user, body map[string]any) response {
+		return call(t, http.MethodPatch, path, body, u.Token)
+	}
+
+	share(member, map[string]any{"editors": []string{member.ID}}).expect(t, http.StatusForbidden)
+	share(creator, map[string]any{"editors": []string{outsider.ID}}).expect(t, http.StatusBadRequest)
+
+	var shared dashboard
+	share(creator, map[string]any{"restricted": true, "editors": []string{editor.ID, editor.ID}}).
+		expect(t, http.StatusOK).decode(t, &shared)
+	if !shared.Restricted || !slices.Equal(shared.Editors, []string{editor.ID}) {
+		t.Errorf("after sharing = %+v, want restricted with one editor", shared)
+	}
+
+	var seen dashboard
+	call(t, http.MethodGet, path, nil, editor.Token).expect(t, http.StatusOK).decode(t, &seen)
+	if !seen.CanEdit {
+		t.Error("editor cannot edit the restricted dashboard")
+	}
+	saveVersion(t, o, editor, d.ID, 1, layout("Editor edit")).expect(t, http.StatusOK)
+	saveVersion(t, o, member, d.ID, 2, layout("Nope")).expect(t, http.StatusForbidden)
+	share(editor, map[string]any{"editors": []string{editor.ID, member.ID}}).expect(t, http.StatusForbidden)
+	share(editor, map[string]any{"restricted": false}).expect(t, http.StatusForbidden)
+
+	var list []dashboard
+	call(t, http.MethodGet, dashboardsPath(o), nil, member.Token).expect(t, http.StatusOK).decode(t, &list)
+	if len(list) != 1 || !slices.Equal(list[0].Editors, []string{editor.ID}) || list[0].CanEdit {
+		t.Errorf("member's list = %+v, want one read-only dashboard listing the editor", list)
+	}
+
+	call(t, http.MethodDelete, "/api/core/orgs/"+o.ID+"/members/"+editor.ID, nil, owner.Token).expect(t, http.StatusNoContent)
+	call(t, http.MethodGet, path, nil, creator.Token).expect(t, http.StatusOK).decode(t, &seen)
+	if len(seen.Editors) != 0 {
+		t.Errorf("editors after the editor left = %v, want none", seen.Editors)
+	}
+
+	share(creator, map[string]any{"editors": []string{member.ID}}).expect(t, http.StatusOK)
+	saveVersion(t, o, member, d.ID, 2, layout("Member edit")).expect(t, http.StatusOK)
+	share(creator, map[string]any{"editors": []string{}}).expect(t, http.StatusOK).decode(t, &seen)
+	if len(seen.Editors) != 0 {
+		t.Errorf("editors after clearing = %v, want none", seen.Editors)
+	}
+	saveVersion(t, o, member, d.ID, 3, layout("Nope")).expect(t, http.StatusForbidden)
 }
 
 func TestArchivedDashboardsRejectChanges(t *testing.T) {

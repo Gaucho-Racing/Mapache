@@ -8,14 +8,19 @@ import {
   History,
   LayoutDashboard,
   Lock,
-  LockOpen,
   Pencil,
   Plus,
+  UserPen,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
-import { HistoryDialog, NewDashboardDialog, RenameDashboardDialog } from '@/components/dashboard/dashboard-dialogs'
+import {
+  EditingAccessDialog,
+  HistoryDialog,
+  NewDashboardDialog,
+  RenameDashboardDialog,
+} from '@/components/dashboard/dashboard-dialogs'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Timeline } from '@/components/dashboard/timeline'
 import { TimePicker, type SessionRange } from '@/components/dashboard/time-picker'
@@ -32,7 +37,7 @@ import {
 import { ApiError } from '@/lib/api'
 import { devicesQuery, displayName, meQuery, membersQuery } from '@/lib/core'
 import {
-  canRestrict,
+  canManageEditing,
   dashboardKeys,
   dashboardQuery,
   lastDashboard,
@@ -42,7 +47,6 @@ import {
   storeDraft,
   useSaveDashboard,
   useSetDashboardArchived,
-  useUpdateDashboard,
   widgetsOf,
   type Dashboard as DashboardModel,
 } from '@/lib/dashboards'
@@ -139,19 +143,18 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
   const me = useQuery(meQuery).data?.entity_id
   const archived = dashboard.archived_at !== null
   const readOnly = archived || !dashboard.can_edit
-  const restrictable = canRestrict(dashboard, me, access.can('dashboards.manage'))
+  const manageable = canManageEditing(dashboard, me, access.can('dashboards.manage'))
   const members = useQuery(membersQuery(org.id))
   const creator = members.data?.find((m) => m.entity_id === dashboard.created_by)
 
   const draft = useDraft(dashboard)
   const { widgets, setWidgets, dirty } = draft
   const [editing, setEditing] = useState<Widget | null>(null)
-  const [dialog, setDialog] = useState<'rename' | 'history' | 'duplicate' | 'archive' | null>(null)
+  const [dialog, setDialog] = useState<'rename' | 'history' | 'duplicate' | 'archive' | 'access' | null>(null)
   const save = useSaveDashboard(org.id)
   const client = useQueryClient()
   const setArchived = useSetDashboardArchived(org.id)
-  const update = useUpdateDashboard(org.id)
-  const problem = save.error ?? setArchived.error ?? update.error
+  const problem = save.error ?? setArchived.error
 
   const open = (id: string) =>
     navigate({
@@ -326,10 +329,10 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
               <History />
               Version history
             </DropdownMenuItem>
-            {restrictable && !archived && (
-              <DropdownMenuItem onSelect={() => update.mutate({ id: dashboard.id, restricted: !dashboard.restricted })}>
-                {dashboard.restricted ? <LockOpen /> : <Lock />}
-                {dashboard.restricted ? 'Let anyone edit' : 'Restrict editing'}
+            {manageable && !archived && (
+              <DropdownMenuItem onSelect={() => setDialog('access')}>
+                <UserPen />
+                Editing access
               </DropdownMenuItem>
             )}
             {dashboard.can_edit && (
@@ -366,7 +369,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
           ) : (
             <span className="flex items-center gap-2 text-muted-foreground">
               <Lock className="size-3.5" />
-              {`Only ${creator ? displayName(creator) : 'its creator'} and people who manage dashboards can edit this. Duplicate it to make your own.`}
+              {`Only ${creator ? displayName(creator) : 'its creator'} and the people they chose can edit this. Duplicate it to make your own.`}
             </span>
           )}
           {archived && dashboard.can_edit && (
@@ -461,6 +464,10 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
       )}
       <RenameDashboardDialog
         dashboard={dialog === 'rename' ? dashboard : null}
+        onOpenChange={(o) => !o && setDialog(null)}
+      />
+      <EditingAccessDialog
+        dashboard={dialog === 'access' ? dashboard : null}
         onOpenChange={(o) => !o && setDialog(null)}
       />
       <NewDashboardDialog

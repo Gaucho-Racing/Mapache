@@ -9,15 +9,19 @@ import {
   LayoutGrid,
   List,
   Lock,
-  LockOpen,
   Pencil,
   Plus,
+  UserPen,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { SearchInput } from '@/components/app/filters'
 import { FormError } from '@/components/app/form'
 import { PageHeader } from '@/components/app/page-header'
-import { NewDashboardDialog, RenameDashboardDialog } from '@/components/dashboard/dashboard-dialogs'
+import {
+  EditingAccessDialog,
+  NewDashboardDialog,
+  RenameDashboardDialog,
+} from '@/components/dashboard/dashboard-dialogs'
 import { LayoutPreview } from '@/components/dashboard/layout-preview'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -34,12 +38,11 @@ import { useAccess, useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { displayName, meQuery, membersQuery } from '@/lib/core'
 import {
-  canRestrict,
+  canManageEditing,
   dashboardsQuery,
   lastDashboard,
   loadDraft,
   useSetDashboardArchived,
-  useUpdateDashboard,
   widgetsOf,
   type Dashboard,
 } from '@/lib/dashboards'
@@ -65,11 +68,11 @@ function Dashboards() {
   const dashboards = useQuery(dashboardsQuery(org.id))
   const members = useQuery(membersQuery(org.id))
   const archive = useSetDashboardArchived(org.id)
-  const update = useUpdateDashboard(org.id)
   const [creating, setCreating] = useState(false)
   const [copying, setCopying] = useState<Dashboard | null>(null)
   const [renaming, setRenaming] = useState<Dashboard | null>(null)
   const [archiving, setArchiving] = useState<Dashboard | null>(null)
+  const [sharing, setSharing] = useState<Dashboard | null>(null)
   const [show, setShow] = useState<Show>('active')
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>(storedView)
@@ -94,10 +97,10 @@ function Dashboards() {
     dashboard: d,
     last: d.id === last,
     editedBy: nameOf(d.updated_by),
-    restrictable: canRestrict(d, me, access.can('dashboards.manage')),
+    manageable: canManageEditing(d, me, access.can('dashboards.manage')),
     onRename: () => setRenaming(d),
     onDuplicate: () => setCopying(d),
-    onRestrict: () => update.mutate({ id: d.id, restricted: !d.restricted }),
+    onEditing: () => setSharing(d),
     onArchive: () => setArchiving(d),
     onUnarchive: () => archive.mutate({ id: d.id, archived: false }),
   })
@@ -164,7 +167,7 @@ function Dashboards() {
               ]}
             />
           </div>
-          <FormError error={archive.error ?? update.error} />
+          <FormError error={archive.error} />
 
           {view === 'list' ? (
             shown.length > 0 && (
@@ -229,6 +232,7 @@ function Dashboards() {
         }}
       />
       <RenameDashboardDialog dashboard={renaming} onOpenChange={(o) => !o && setRenaming(null)} />
+      <EditingAccessDialog dashboard={sharing} onOpenChange={(o) => !o && setSharing(null)} />
       <ConfirmDialog
         open={archiving !== null}
         onOpenChange={(o) => !o && setArchiving(null)}
@@ -245,10 +249,10 @@ type ItemProps = {
   dashboard: Dashboard
   last: boolean
   editedBy: string | null
-  restrictable: boolean
+  manageable: boolean
   onRename: () => void
   onDuplicate: () => void
-  onRestrict: () => void
+  onEditing: () => void
   onArchive: () => void
   onUnarchive: () => void
 }
@@ -357,7 +361,7 @@ function DashboardRow({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
         {d.restricted ? (
           <span className="flex items-center gap-1.5">
             <Lock className="size-3.5" />
-            Restricted
+            {restrictedLabel(d)}
           </span>
         ) : (
           'Anyone'
@@ -374,12 +378,17 @@ function DashboardRow({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
   )
 }
 
+function restrictedLabel(d: Dashboard) {
+  const people = d.editors.length + (d.created_by && !d.editors.includes(d.created_by) ? 1 : 0)
+  return d.editors.length === 0 ? 'Restricted' : `Restricted · ${people} ${people === 1 ? 'person' : 'people'}`
+}
+
 function DashboardMenu({
   dashboard: d,
-  restrictable,
+  manageable,
   onRename,
   onDuplicate,
-  onRestrict,
+  onEditing,
   onArchive,
   onUnarchive,
   className,
@@ -403,10 +412,10 @@ function DashboardMenu({
           <Copy />
           Duplicate
         </DropdownMenuItem>
-        {restrictable && !archived && (
-          <DropdownMenuItem onSelect={onRestrict}>
-            {d.restricted ? <LockOpen /> : <Lock />}
-            {d.restricted ? 'Let anyone edit' : 'Restrict editing'}
+        {manageable && !archived && (
+          <DropdownMenuItem onSelect={onEditing}>
+            <UserPen />
+            Editing access
           </DropdownMenuItem>
         )}
         {d.can_edit && (

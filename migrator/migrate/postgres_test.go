@@ -436,6 +436,12 @@ func TestDashboardConstraints(t *testing.T) {
 	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'gaucho-racing', 'Gaucho Racing')`, orgID)
 	mustExec(t, db, `INSERT INTO core.dashboards (id, org_id, title, created_by) VALUES ($1, $2, 'Driver review', $3)`, dashID, orgID, userID)
 	mustExec(t, db, `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 1, '{}', 1)`, dashID)
+	editorID := id.New(id.Entity)
+	otherOrgID := id.New(id.Organization)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'editor@example.com')`, editorID)
+	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'apex-gp', 'Apex GP')`, otherOrgID)
+	mustExec(t, db, `INSERT INTO core.memberships (org_id, entity_id, entity_type) VALUES ($1, $2, 'user'), ($3, $2, 'user')`, orgID, editorID, otherOrgID)
+	mustExec(t, db, `INSERT INTO core.dashboard_editors (dashboard_id, org_id, entity_id) VALUES ($1, $2, $3)`, dashID, orgID, editorID)
 
 	rejected := []struct {
 		name  string
@@ -448,11 +454,22 @@ func TestDashboardConstraints(t *testing.T) {
 		{"a version number is used once per dashboard", `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 1, '{}', 1)`, []any{dashID}},
 		{"versions start at 1", `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 0, '{}', 1)`, []any{dashID}},
 		{"a dashboard document is an object", `INSERT INTO core.dashboard_versions (dashboard_id, version, doc, doc_schema) VALUES ($1, 2, '[]', 1)`, []any{dashID}},
+		{"editors are members of the organization", `INSERT INTO core.dashboard_editors (dashboard_id, org_id, entity_id) VALUES ($1, $2, $3)`, []any{dashID, orgID, userID}},
+		{"editors belong to the dashboard's organization", `INSERT INTO core.dashboard_editors (dashboard_id, org_id, entity_id) VALUES ($1, $2, $3)`, []any{dashID, otherOrgID, editorID}},
 	}
 	for _, tc := range rejected {
 		if _, err := db.ExecContext(ctx, tc.query, tc.args...); err == nil {
 			t.Errorf("%s: statement succeeded, want constraint violation", tc.name)
 		}
+	}
+
+	mustExec(t, db, `DELETE FROM core.memberships WHERE org_id = $1 AND entity_id = $2`, orgID, editorID)
+	var editors int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM core.dashboard_editors WHERE dashboard_id = $1`, dashID).Scan(&editors); err != nil {
+		t.Fatal(err)
+	}
+	if editors != 0 {
+		t.Errorf("leaving the organization left %d editor row(s), want cascade", editors)
 	}
 
 	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, userID)

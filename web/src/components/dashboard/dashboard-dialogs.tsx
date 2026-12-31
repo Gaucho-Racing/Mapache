@@ -1,5 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { X } from 'lucide-react'
+import { Popover as PopoverPrimitive } from 'radix-ui'
+import { useMemo, useState, type KeyboardEvent } from 'react'
+import { PersonAvatar } from '@/components/app/person-avatar'
 import { Field, FormError } from '@/components/app/form'
 import { RadioOption } from '@/components/app/radio-option'
 import { Button } from '@/components/ui/button'
@@ -7,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { useOrg } from '@/hooks/use-org'
 import { useWhileOpen } from '@/hooks/use-while-open'
-import { displayName, membersQuery } from '@/lib/core'
+import { displayName, membersQuery, type Member } from '@/lib/core'
 import {
   dashboardVersionQuery,
   dashboardVersionsQuery,
@@ -17,6 +20,7 @@ import {
   type Dashboard,
 } from '@/lib/dashboards'
 import { formatAgo } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { exampleWidgets, type Widget } from '@/lib/widgets'
 
 type Start = 'blank' | 'example' | 'copy'
@@ -226,5 +230,223 @@ export function HistoryDialog({
         </ul>
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function EditingAccessDialog({
+  dashboard,
+  onOpenChange,
+}: {
+  dashboard: Dashboard | null
+  onOpenChange: (open: boolean) => void
+}) {
+  const shown = useWhileOpen(dashboard !== null, dashboard)
+  return (
+    <Dialog open={dashboard !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Editing access</DialogTitle>
+          <DialogDescription>Everyone in the organization can open it. Choose who can change it.</DialogDescription>
+        </DialogHeader>
+        {shown && <EditingAccessForm key={shown.id} dashboard={shown} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone: () => void }) {
+  const org = useOrg()
+  const members = useQuery(membersQuery(org.id))
+  const update = useUpdateDashboard(org.id)
+  const [restricted, setRestricted] = useState(dashboard.restricted)
+  const [editors, setEditors] = useState(dashboard.editors)
+
+  const people = useMemo(() => (members.data ?? []).filter((m) => m.entity_type === 'user'), [members.data])
+  const byID = useMemo(() => new Map(people.map((m) => [m.entity_id, m])), [people])
+  const creator = dashboard.created_by ? byID.get(dashboard.created_by) : undefined
+  const listed = editors.flatMap((id) => byID.get(id) ?? [])
+  const candidates = people.filter((m) => m.entity_id !== dashboard.created_by && !editors.includes(m.entity_id))
+  const changed =
+    restricted !== dashboard.restricted ||
+    editors.length !== dashboard.editors.length ||
+    editors.some((id) => !dashboard.editors.includes(id))
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        update.mutate({ id: dashboard.id, restricted, editors }, { onSuccess: onDone })
+      }}
+    >
+      <div role="radiogroup" aria-label="Who can edit" className="overflow-hidden rounded-lg border">
+        <RadioOption selected={!restricted} onSelect={() => setRestricted(false)}>
+          <p className="font-medium">Anyone in the organization</p>
+          <p className="text-muted-foreground">Every member can edit, rename and archive it.</p>
+        </RadioOption>
+        <RadioOption selected={restricted} onSelect={() => setRestricted(true)}>
+          <p className="font-medium">Only specific people</p>
+          <p className="text-muted-foreground">
+            {creator ? displayName(creator) : 'Its creator'}, people who manage dashboards, and the people you add.
+          </p>
+        </RadioOption>
+      </div>
+
+      {restricted && (
+        <div className="space-y-2">
+          <MemberPicker
+            members={candidates}
+            onPick={(m) => setEditors((list) => [...list, m.entity_id])}
+            disabled={members.isPending}
+          />
+          <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
+            {creator && <PersonRow person={creator} note="Creator" />}
+            {listed.map((m) => (
+              <PersonRow
+                key={m.entity_id}
+                person={m}
+                onRemove={() => setEditors((list) => list.filter((id) => id !== m.entity_id))}
+              />
+            ))}
+            {listed.length === 0 && (
+              <li className="px-3 py-2.5 text-sm text-muted-foreground">No one else added yet.</li>
+            )}
+          </ul>
+        </div>
+      )}
+
+      <FormError error={members.error ?? update.error} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={update.isPending || !changed}>
+          Save
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function PersonRow({ person, note, onRemove }: { person: Member; note?: string; onRemove?: () => void }) {
+  return (
+    <li className="flex items-center gap-3 px-3 py-2 text-sm">
+      <PersonAvatar person={person} className="size-7" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{displayName(person)}</p>
+        <p className="truncate text-xs text-muted-foreground">{person.email}</p>
+      </div>
+      {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      {onRemove && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-7"
+          aria-label={`Remove ${displayName(person)}`}
+          onClick={onRemove}
+        >
+          <X />
+        </Button>
+      )}
+    </li>
+  )
+}
+
+function MemberPicker({
+  members,
+  onPick,
+  disabled,
+}: {
+  members: Member[]
+  onPick: (member: Member) => void
+  disabled?: boolean
+}) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const q = query.trim().toLowerCase()
+  const matches = members
+    .filter((m) => !q || displayName(m).toLowerCase().includes(q) || m.email.toLowerCase().includes(q))
+    .slice(0, 8)
+  const shown = open && matches.length > 0
+
+  function pick(m: Member) {
+    onPick(m)
+    setQuery('')
+    setActive(0)
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setOpen(true)
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActive((i) => (i + step + matches.length) % Math.max(matches.length, 1))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (shown && matches[active]) pick(matches[active])
+    } else if (e.key === 'Escape' && shown) {
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+    }
+  }
+
+  return (
+    <PopoverPrimitive.Root open={shown} onOpenChange={setOpen}>
+      <PopoverPrimitive.Anchor asChild>
+        <div>
+          <Input
+            role="combobox"
+            aria-expanded={shown}
+            aria-autocomplete="list"
+            autoComplete="off"
+            placeholder={members.length > 0 || disabled ? 'Add people by name or email' : 'Everyone is already added'}
+            disabled={disabled || members.length === 0}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActive(0)
+              setOpen(true)
+            }}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onBlur={() => setOpen(false)}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+      </PopoverPrimitive.Anchor>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          align="start"
+          sideOffset={4}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          className="z-50 w-(--radix-popover-trigger-width) rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          <div role="listbox" className="max-h-64 overflow-y-auto">
+            {matches.map((m, i) => (
+              <div
+                key={m.entity_id}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseMove={() => setActive(i)}
+                onClick={() => pick(m)}
+                className={cn(
+                  'flex cursor-default items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm select-none',
+                  i === active && 'bg-muted',
+                )}
+              >
+                <PersonAvatar person={m} className="size-6" />
+                <span className="min-w-0 flex-1 truncate">{displayName(m)}</span>
+                <span className="truncate text-xs text-muted-foreground">{m.email}</span>
+              </div>
+            ))}
+          </div>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
   )
 }

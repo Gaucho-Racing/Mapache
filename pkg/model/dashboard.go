@@ -35,3 +35,14 @@ type DashboardVersion struct {
 }
 
 func (DashboardVersion) TableName() string { return "core.dashboard_versions" }
+
+// DashboardEditor lets a member edit a restricted dashboard.
+type DashboardEditor struct {
+	DashboardID string    `json:"dashboard_id" gorm:"primaryKey"`
+	OrgID       string    `json:"org_id"`
+	EntityID    string    `json:"entity_id" gorm:"primaryKey"`
+	AddedBy     *string   `json:"added_by"`
+	AddedAt     time.Time `json:"added_at"`
+}
+
+func (DashboardEditor) TableName() string { return "core.dashboard_editors" }

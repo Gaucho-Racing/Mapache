@@ -49,5 +49,6 @@ func All() []any {
 		&VehicleSession{},
 		&Dashboard{},
 		&DashboardVersion{},
+		&DashboardEditor{},
 	}
 }

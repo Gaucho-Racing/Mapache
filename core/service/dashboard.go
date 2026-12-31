@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gaucho-racing/mapache/core/database"
@@ -13,7 +14,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const maxDocBytes = 256 << 10
+const (
+	maxDocBytes = 256 << 10
+	maxEditors  = 100
+)
 
 var (
 	ErrDashboardArchived = errors.New("this dashboard is archived; unarchive it to make changes")
@@ -28,6 +32,7 @@ type DashboardView struct {
 	DocSchema int             `json:"doc_schema"`
 	Message   string          `json:"message"`
 	Doc       json.RawMessage `json:"doc"`
+	Editors   []string        `json:"editors" gorm:"-"`
 	CanEdit   bool            `json:"can_edit" gorm:"-"`
 }
 
@@ -54,8 +59,9 @@ type VersionInput struct {
 }
 
 type DashboardUpdate struct {
-	Title      *string `json:"title"`
-	Restricted *bool   `json:"restricted"`
+	Title      *string   `json:"title"`
+	Restricted *bool     `json:"restricted"`
+	Editors    *[]string `json:"editors"`
 }
 
 // ListDashboards returns every dashboard in the organization with its
@@ -78,8 +84,17 @@ func ListDashboards(actor Actor, orgID string) ([]DashboardView, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list dashboards: %w", err)
 	}
+	var rows []model.DashboardEditor
+	if err := database.DB.Where("org_id = ?", orgID).Order("added_at, entity_id").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("list dashboard editors: %w", err)
+	}
+	editors := map[string][]string{}
+	for _, r := range rows {
+		editors[r.DashboardID] = append(editors[r.DashboardID], r.EntityID)
+	}
 	for i := range dashboards {
-		dashboards[i].CanEdit = canEdit(&dashboards[i].Dashboard, actor, access)
+		dashboards[i].Editors = orEmpty(editors[dashboards[i].ID])
+		dashboards[i].CanEdit = canEdit(&dashboards[i].Dashboard, dashboards[i].Editors, actor, access)
 	}
 	return dashboards, nil
 }
@@ -174,10 +189,18 @@ func SaveDashboardVersion(actor Actor, orgID, dashboardID string, in VersionInpu
 }
 
 // UpdateDashboard renames a dashboard or changes who may edit it. Only its
-// creator and people with dashboards.manage can restrict or unrestrict one.
+// creator and people with dashboards.manage can restrict it or choose its
+// editors.
 func UpdateDashboard(actor Actor, orgID, dashboardID string, in DashboardUpdate) (*DashboardView, error) {
-	if in.Title == nil && in.Restricted == nil {
-		return nil, invalid("title or restricted is required")
+	if in.Title == nil && in.Restricted == nil && in.Editors == nil {
+		return nil, invalid("title, restricted or editors is required")
+	}
+	var editors []string
+	if in.Editors != nil {
+		editors = unique(*in.Editors)
+		if len(editors) > maxEditors {
+			return nil, invalid("a dashboard can have at most %d editors", maxEditors)
+		}
 	}
 	var title string
 	if in.Title != nil {
@@ -195,7 +218,7 @@ func UpdateDashboard(actor Actor, orgID, dashboardID string, in DashboardUpdate)
 		if in.Title != nil {
 			updates["title"] = title
 		}
-		if in.Restricted != nil {
+		if in.Restricted != nil || in.Editors != nil {
 			access, err := loadAccess(tx, orgID, actor.ID)
 			if err != nil {
 				return err
@@ -203,7 +226,14 @@ func UpdateDashboard(actor Actor, orgID, dashboardID string, in DashboardUpdate)
 			if !is(d.CreatedBy, actor.ID) && !access.Has(permission.DashboardsManage) {
 				return ErrForbidden
 			}
+		}
+		if in.Restricted != nil {
 			updates["restricted"] = *in.Restricted
+		}
+		if in.Editors != nil {
+			if err := setEditors(tx, d, editors, actor); err != nil {
+				return err
+			}
 		}
 		return tx.Model(&model.Dashboard{}).Where("id = ?", d.ID).Updates(updates).Error
 	})
@@ -218,6 +248,35 @@ func SetDashboardArchived(actor Actor, orgID, dashboardID string, archived bool)
 		return tx.Exec(`UPDATE core.dashboards SET archived_at = NULL, archived_by = NULL, updated_at = now(), updated_by = ?
 			WHERE id = ? AND archived_at IS NOT NULL`, actor.ID, d.ID).Error
 	})
+}
+
+// setEditors replaces a dashboard's editors, keeping when and by whom the
+// ones that stay were added.
+func setEditors(tx *gorm.DB, d *model.Dashboard, editors []string, actor Actor) error {
+	if len(editors) > 0 {
+		var users int64
+		if err := tx.Raw(`SELECT count(*) FROM core.memberships WHERE org_id = ? AND entity_id IN ? AND entity_type = 'user'`,
+			d.OrgID, editors).Scan(&users).Error; err != nil {
+			return fmt.Errorf("check editors: %w", err)
+		}
+		if int(users) != len(editors) {
+			return invalid("editors must be people in the organization")
+		}
+	}
+	remove := tx.Where("dashboard_id = ?", d.ID)
+	if len(editors) > 0 {
+		remove = remove.Where("entity_id NOT IN ?", editors)
+	}
+	if err := remove.Delete(&model.DashboardEditor{}).Error; err != nil {
+		return fmt.Errorf("remove dashboard editors: %w", err)
+	}
+	for _, entityID := range editors {
+		if err := tx.Exec(`INSERT INTO core.dashboard_editors (dashboard_id, org_id, entity_id, added_by) VALUES (?, ?, ?, ?)
+			ON CONFLICT DO NOTHING`, d.ID, d.OrgID, entityID, actor.ID).Error; err != nil {
+			return fmt.Errorf("add dashboard editor: %w", err)
+		}
+	}
+	return nil
 }
 
 // changeDashboard runs change on a dashboard the caller may edit, holding a
@@ -237,7 +296,11 @@ func changeDashboard(actor Actor, orgID, dashboardID string, change func(*gorm.D
 		if err != nil {
 			return err
 		}
-		if !canEdit(d, actor, access) {
+		editors, err := dashboardEditors(tx, d.ID)
+		if err != nil {
+			return err
+		}
+		if !canEdit(d, editors, actor, access) {
 			return ErrForbidden
 		}
 		return change(tx, d)
@@ -249,9 +312,20 @@ func changeDashboard(actor Actor, orgID, dashboardID string, change func(*gorm.D
 }
 
 // canEdit mirrors the web app: anyone can edit an unrestricted dashboard; a
-// restricted one only its creator and people with dashboards.manage.
-func canEdit(d *model.Dashboard, actor Actor, access *Access) bool {
-	return !d.Restricted || is(d.CreatedBy, actor.ID) || access.Has(permission.DashboardsManage)
+// restricted one only its creator, its editors and people with
+// dashboards.manage.
+func canEdit(d *model.Dashboard, editors []string, actor Actor, access *Access) bool {
+	return !d.Restricted || is(d.CreatedBy, actor.ID) || slices.Contains(editors, actor.ID) ||
+		access.Has(permission.DashboardsManage)
+}
+
+func dashboardEditors(db *gorm.DB, dashboardID string) ([]string, error) {
+	editors := []string{}
+	if err := db.Model(&model.DashboardEditor{}).Where("dashboard_id = ?", dashboardID).
+		Order("added_at, entity_id").Pluck("entity_id", &editors).Error; err != nil {
+		return nil, fmt.Errorf("list dashboard editors: %w", err)
+	}
+	return editors, nil
 }
 
 func orgDashboard(tx *gorm.DB, orgID, dashboardID string, lock bool) (*model.Dashboard, error) {
@@ -310,7 +384,12 @@ func dashboardView(db *gorm.DB, actor Actor, access *Access, dashboardID string,
 		return nil, fmt.Errorf("get dashboard version: %w", err)
 	}
 	view.Version, view.DocSchema, view.Message, view.Doc = v.Version, v.DocSchema, v.Message, v.Doc
-	view.CanEdit = canEdit(&view.Dashboard, actor, access)
+	editors, err := dashboardEditors(db, dashboardID)
+	if err != nil {
+		return nil, err
+	}
+	view.Editors = editors
+	view.CanEdit = canEdit(&view.Dashboard, editors, actor, access)
 	return &view, nil
 }
 
@@ -331,6 +410,25 @@ func cleanVersion(doc json.RawMessage, docSchema int, message string) (model.Das
 		return model.DashboardVersion{}, invalid("message must be at most 500 characters")
 	}
 	return model.DashboardVersion{Doc: doc, DocSchema: docSchema, Message: message}, nil
+}
+
+func unique(ids []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func orEmpty(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
 }
 
 func is(got *string, want string) bool {
