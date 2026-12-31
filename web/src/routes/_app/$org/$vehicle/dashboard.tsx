@@ -1,365 +1,189 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Check, ChevronDown } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Ellipsis, LayoutDashboard, Plus, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
-import { Heatmap } from '@/components/charts/heatmap'
-import { LineChart } from '@/components/charts/line-chart'
-import { formatClock } from '@/components/charts/scale'
-import {
-  SESSION_ELAPSED_SECONDS,
-  brake,
-  cellSegments,
-  cellTemps,
-  cellsPerSegment,
-  faults,
-  gTrace,
-  lapTable,
-  lastSeconds,
-  live,
-  maxCellTemp,
-  power,
-  sectors,
-  sessions,
-  speed,
-  throttle,
-  time,
-} from '@/components/dashboard/mock-data'
-import { SessionStatus, StatusIcon, StatusLabel } from '@/components/dashboard/status'
-import { TrackMap } from '@/components/dashboard/track-map'
-import { PedalBar, Readout, SegmentMeter, ShiftLights, TractionCircle } from '@/components/hud/instruments'
-import { Panel } from '@/components/hud/panel'
-import { Stat, StatGrid } from '@/components/hud/stat'
-import { TimingBar, TimingValue } from '@/components/hud/timing'
+import { TimePicker, type SessionRange } from '@/components/dashboard/time-picker'
+import { WidgetCard } from '@/components/dashboard/widget'
+import { WidgetEditor } from '@/components/dashboard/widget-editor'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
+import { devicesQuery } from '@/lib/core'
+import { sessionsQuery, sessionTitle } from '@/lib/sessions'
+import { vehicleSignalsQuery } from '@/lib/signals'
+import { decode, encode, timezones, type Timeframe } from '@/lib/timeframe'
+import { exampleWidgets, newWidgetId, type Widget } from '@/lib/widgets'
+import { useOrg } from '@/hooks/use-org'
+import { useCurrentVehicle } from '@/hooks/use-vehicle'
+
+type Search = { t?: string; tz?: string }
 
 export const Route = createFileRoute('/_app/$org/$vehicle/dashboard')({
-  component: Dashboard,
+  validateSearch: (s: Record<string, unknown>): Search => ({
+    t: typeof s.t === 'string' && decode(s.t) ? s.t : undefined,
+    tz: typeof s.tz === 'string' && timezones.some((z) => z.value === s.tz) ? s.tz : undefined,
+  }),
+  component: DashboardPage,
 })
 
-const ranges = [
-  { label: 'Last 2 minutes', seconds: 120 },
-  { label: 'Last 10 minutes', seconds: 600 },
-  { label: 'Whole session', seconds: SESSION_ELAPSED_SECONDS },
-]
+function DashboardPage() {
+  const vehicle = useCurrentVehicle()
+  return <Dashboard key={vehicle.id} />
+}
+
+const storageKey = (vehicleId: string) => `mapache.dashboard.${vehicleId}`
+
+function loadWidgets(vehicleId: string): Widget[] {
+  try {
+    const saved = localStorage.getItem(storageKey(vehicleId))
+    if (saved) {
+      const parsed: unknown = JSON.parse(saved)
+      if (Array.isArray(parsed)) return parsed as Widget[]
+    }
+  } catch {
+    // A corrupt layout falls back to the examples.
+  }
+  return exampleWidgets
+}
+
+const blankWidget = (): Widget => ({
+  id: newWidgetId(),
+  title: '',
+  kind: 'timeseries',
+  width: 6,
+  height: 'md',
+  queries: [{ name: 'a', expr: '' }],
+})
 
 function Dashboard() {
-  const [range, setRange] = useState(ranges[0])
-  const [hover, setHover] = useState<number | null>(null)
-  const x = lastSeconds(time, range.seconds)
-  const currentSpeed = speed[speed.length - 1]
+  const org = useOrg()
+  const vehicle = useCurrentVehicle()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const tz = search.tz ?? 'local'
+
+  const [widgets, setWidgets] = useState<Widget[]>(() => loadWidgets(vehicle.id))
+  const [editing, setEditing] = useState<Widget | null>(null)
+
+  useEffect(() => {
+    localStorage.setItem(storageKey(vehicle.id), JSON.stringify(widgets))
+  }, [vehicle.id, widgets])
+
+  const sessionPages = useInfiniteQuery(sessionsQuery(org.id, vehicle.id))
+  const sessions: SessionRange[] = useMemo(
+    () =>
+      (sessionPages.data?.pages.flat() ?? []).map((s) => ({
+        id: s.id,
+        name: sessionTitle(s),
+        from: Date.parse(s.started_at),
+        to: Date.parse(s.ended_at),
+      })),
+    [sessionPages.data],
+  )
+
+  const signals = useQuery(vehicleSignalsQuery(org.id, vehicle.id))
+  const signalNames = useMemo(() => (signals.data ?? []).map((s) => s.name).sort(), [signals.data])
+  const devices = useQuery(devicesQuery(org.id))
+  const deviceOptions = useMemo(() => (devices.data ?? []).map((d) => ({ id: d.id, name: d.name })), [devices.data])
+
+  const fallback: Timeframe | null = sessionPages.isPending
+    ? null
+    : sessions[0]
+      ? { kind: 'absolute', from: sessions[0].from, to: sessions[0].to }
+      : { kind: 'relative', ms: 15 * 60_000, live: true }
+  const tf = decode(search.t) ?? fallback
+
+  const setTf = (next: Timeframe) => navigate({ search: (prev) => ({ ...prev, t: encode(next) }), replace: true })
+  const setTz = (next: string) =>
+    navigate({ search: (prev) => ({ ...prev, tz: next === 'local' ? undefined : next }), replace: true })
+
+  const save = (w: Widget) => {
+    setWidgets((ws) => (ws.some((x) => x.id === w.id) ? ws.map((x) => (x.id === w.id ? w : x)) : [...ws, w]))
+    setEditing(null)
+  }
+  const move = (i: number, direction: -1 | 1) =>
+    setWidgets((ws) => {
+      const next = [...ws]
+      const j = i + direction
+      if (j < 0 || j >= next.length) return ws
+      ;[next[i], next[j]] = [next[j], next[i]]
+      return next
+    })
 
   return (
     <>
-      <TimingStrip />
+      <PageHeader title="Dashboard" scope="vehicle">
+        {tf && <TimePicker value={tf} tz={tz} sessions={sessions} onChange={setTf} onTzChange={setTz} />}
+        <Button size="sm" className="h-8" onClick={() => setEditing(blankWidget())}>
+          <Plus />
+          Add widget
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-8" aria-label="Dashboard options">
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onSelect={() => setWidgets(exampleWidgets)}>
+              <RotateCcw />
+              Reset to examples
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </PageHeader>
 
-      <div className="space-y-4 p-4 md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                {range.label}
-                <ChevronDown className="text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
-              {ranges.map((r) => (
-                <DropdownMenuItem key={r.label} onSelect={() => setRange(r)}>
-                  <span className="flex-1">{r.label}</span>
-                  {r === range && <Check className="stroke-3" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button variant="outline" size="sm">
-            {live.session}
-            <ChevronDown className="text-muted-foreground" />
-          </Button>
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel title="Driver cluster" channel="VDM · 50 Hz" className="xl:col-span-5">
-            <div className="flex h-full flex-col gap-5">
-              <ShiftLights rpm={live.rpm} max={live.maxRpm} />
-              <div className="flex flex-1 gap-5">
-                <div className="flex flex-1 flex-col justify-between gap-5">
-                  <div className="flex items-end justify-between gap-4">
-                    <Readout label="Speed" value={currentSpeed.toFixed(1)} unit="mph" size="xl" />
-                    <div className="flex size-20 shrink-0 flex-col items-center justify-center rounded-lg border bg-panel-raised">
-                      <span className="font-display text-5xl leading-none font-bold">{live.gear}</span>
-                      <span className="mt-1 text-[11px] text-muted-foreground">Gear</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="size-28 shrink-0">
-                      <TractionCircle points={gTrace} />
-                    </div>
-                    <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3">
-                      <Readout label="Lat g" value={gTrace[gTrace.length - 1].lat.toFixed(2)} size="sm" />
-                      <Readout label="Long g" value={gTrace[gTrace.length - 1].long.toFixed(2)} size="sm" />
-                      <Readout label="Steer" value="14" unit="deg" size="sm" />
-                      <Readout label="Yaw" value="18.2" unit="deg/s" size="sm" />
-                    </div>
-                  </div>
-                  <StatGrid className="grid-cols-3">
-                    <Stat label="Motor" value={live.rpm.toLocaleString()} unit="rpm" />
-                    <Stat label="Motor temp" value={live.motorTemp.toFixed(1)} unit="°C" />
-                    <Stat label="Inverter" value={live.inverterTemp.toFixed(1)} unit="°C" />
-                  </StatGrid>
-                </div>
-                <div className="flex gap-3">
-                  <PedalBar label="Thr" value={throttle[throttle.length - 1]} color="var(--series-1)" />
-                  <PedalBar label="Brk" value={brake[brake.length - 1]} color="var(--series-2)" />
-                </div>
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title="Track" channel="GPS · 10 Hz" meta={`Lap ${live.lap}`} className="xl:col-span-4">
-            <div className="flex h-full flex-col gap-3">
-              <div className="min-h-44 flex-1">
-                <TrackMap progress={0.52} sectors={sectors.map((s) => s.timing)} />
-              </div>
-              <StatGrid className="grid-cols-3">
-                {sectors.map((s) => (
-                  <div key={s.label} className="space-y-1.5 bg-panel px-3 py-2">
-                    <div className="text-xs text-muted-foreground">{s.label}</div>
-                    <TimingValue value={s.time} timing={s.timing} className="font-display text-lg font-semibold" />
-                    <TimingBar timing={s.timing} />
-                  </div>
-                ))}
-              </StatGrid>
-            </div>
-          </Panel>
-
-          <Panel title="Energy" channel="BCU · 10 Hz" className="xl:col-span-3">
-            <div className="flex h-full flex-col justify-between gap-5">
-              <div className="space-y-3">
-                <Readout label="State of charge" value={String(live.soc)} unit="%" />
-                <SegmentMeter value={live.soc} />
-                <div className="flex justify-between font-mono text-[10px] text-subtle-foreground">
-                  <span>0</span>
-                  <span>−12% this session</span>
-                  <span>100</span>
-                </div>
-              </div>
-              <StatGrid className="grid-cols-2">
-                <Stat label="Pack" value={live.packVoltage.toFixed(1)} unit="V" />
-                <Stat label="Current" value={live.packCurrent.toFixed(1)} unit="A" />
-                <Stat label="Drive" value={power.drive.toFixed(1)} unit="kW" />
-                <Stat label="Regen" value={power.regen.toFixed(1)} unit="kW" />
-                <Stat label="Peak" value={power.peak.toFixed(1)} unit="kW" />
-                <Stat label="Per lap" value={power.perLap.toFixed(2)} unit="kWh" />
-                <Stat label="Max cell" value={maxCellTemp.toFixed(1)} unit="°C" />
-                <Stat label="Est. laps" value="11" />
-              </StatGrid>
-            </div>
-          </Panel>
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel title="Telemetry" channel="Speed · pedals" meta={range.label} className="xl:col-span-8">
-            <div className="space-y-4">
-              <div>
-                <div className="mb-1 text-xs text-muted-foreground">Speed · mph</div>
-                <LineChart
-                  x={x}
-                  series={[
-                    {
-                      key: 'speed',
-                      label: 'Speed',
-                      color: 'var(--series-1)',
-                      values: lastSeconds(speed, range.seconds),
-                    },
-                  ]}
-                  domain={[0, 80]}
-                  unit="mph"
-                  decimals={1}
-                  height={190}
-                  showXAxis={false}
-                  hover={hover}
-                  onHover={setHover}
-                />
-              </div>
-              <div>
-                <div className="mb-1 text-xs text-muted-foreground">Pedal travel · %</div>
-                <LineChart
-                  x={x}
-                  series={[
-                    {
-                      key: 'throttle',
-                      label: 'Throttle',
-                      color: 'var(--series-1)',
-                      values: lastSeconds(throttle, range.seconds),
-                    },
-                    {
-                      key: 'brake',
-                      label: 'Brake',
-                      color: 'var(--series-2)',
-                      values: lastSeconds(brake, range.seconds),
-                    },
-                  ]}
-                  domain={[0, 100]}
-                  unit="%"
-                  height={150}
-                  hover={hover}
-                  onHover={setHover}
-                />
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title="Event log" meta={`${faults.length} events`} className="xl:col-span-4" bodyClassName="px-0 pb-0">
-            <ul className="divide-y border-t">
-              {faults.map((fault) => (
-                <li key={fault.message} className="flex gap-3 px-4 py-3">
-                  <StatusIcon severity={fault.severity} className="mt-0.5" />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <StatusLabel severity={fault.severity} />
-                      <span className="font-mono text-[11px] text-muted-foreground">{fault.source}</span>
-                      <span className="ml-auto font-mono text-xs text-subtle-foreground tabular-nums">
-                        T+{fault.at}
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{fault.message}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Panel
-            title="Cell temperatures"
-            channel="BCU · 1 Hz"
-            meta={`${cellSegments * cellsPerSegment} cells · max ${maxCellTemp.toFixed(1)} °C`}
-            className="xl:col-span-7"
-          >
-            <Heatmap
-              values={cellTemps}
-              rows={cellSegments}
-              columns={cellsPerSegment}
-              domain={[32, 42]}
-              rowLabel={(row) => `Seg ${row + 1}`}
-              cellLabel={(row, column) => `Cell ${row + 1}-${String(column + 1).padStart(2, '0')}`}
-              format={(v) => `${v.toFixed(1)} °C`}
-            />
-          </Panel>
-
-          <Panel title="Lap times" meta={`Best ${live.bestLap}`} className="xl:col-span-5" bodyClassName="px-0 pb-0">
-            <table className="w-full font-mono text-sm tabular-nums">
-              <thead>
-                <tr className="border-y bg-muted/40">
-                  {['Lap', 'Time', 'S1', 'S2', 'S3'].map((h) => (
-                    <th key={h} className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {lapTable.map((lap) => (
-                  <tr key={lap.lap} className="hover:bg-muted/50">
-                    <td className="px-4 py-2 text-muted-foreground">{lap.lap}</td>
-                    <td className="px-4 py-2">
-                      <TimingValue value={lap.time} timing={lap.timing} className="font-semibold" />
-                    </td>
-                    {lap.sectors.map(([value, timing], i) => (
-                      <td key={i} className="px-4 py-2">
-                        <TimingValue value={value} timing={timing} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="flex flex-wrap gap-4 border-t px-4 py-3">
-              <Legend className="bg-timing-best">Fastest</Legend>
-              <Legend className="bg-timing-personal">Personal best</Legend>
-              <Legend className="bg-timing-slower">Slower</Legend>
-            </div>
-          </Panel>
-        </div>
-
-        <Panel title="Recent sessions" meta={`${sessions.length} sessions`} bodyClassName="px-0 pb-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y bg-muted/40">
-                  {['Session', 'Driver', 'Laps', 'Duration', 'Best lap', 'Status', 'Date'].map((h, i) => (
-                    <th
-                      key={h}
-                      className={cn(
-                        'px-4 py-2 text-xs font-medium text-muted-foreground',
-                        i >= 2 && i <= 4 ? 'text-right' : 'text-left',
-                      )}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {sessions.map((s) => (
-                  <tr key={s.name} className="hover:bg-muted/50">
-                    <td className="px-4 py-2.5 font-medium whitespace-nowrap">{s.name}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{s.driver}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{s.laps}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{s.duration}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{s.best}</td>
-                    <td className="px-4 py-2.5">
-                      <SessionStatus status={s.status} />
-                    </td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{s.date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="p-4 md:p-6">
+        {widgets.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-20 text-center">
+            <LayoutDashboard className="size-6 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">This dashboard has no widgets.</p>
+            <Button size="sm" onClick={() => setEditing(blankWidget())}>
+              <Plus />
+              Add widget
+            </Button>
           </div>
-        </Panel>
+        ) : !tf ? null : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+            {widgets.map((w, i) => (
+              <WidgetCard
+                key={w.id}
+                orgId={org.id}
+                vehicleId={vehicle.id}
+                widget={w}
+                tf={tf}
+                tz={tz}
+                first={i === 0}
+                last={i === widgets.length - 1}
+                onEdit={() => setEditing(w)}
+                onDuplicate={() =>
+                  setWidgets((ws) => [
+                    ...ws.slice(0, i + 1),
+                    { ...w, id: newWidgetId(), title: `${w.title} copy` },
+                    ...ws.slice(i + 1),
+                  ])
+                }
+                onMove={(d) => move(i, d)}
+                onDelete={() => setWidgets((ws) => ws.filter((x) => x.id !== w.id))}
+              />
+            ))}
+          </div>
+        )}
       </div>
+
+      {tf && (
+        <WidgetEditor
+          orgId={org.id}
+          vehicleId={vehicle.id}
+          widget={editing}
+          tf={tf}
+          tz={tz}
+          signals={signalNames}
+          devices={deviceOptions}
+          onSave={save}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
-  )
-}
-
-function TimingStrip() {
-  return (
-    <PageHeader title="Dashboard" scope="vehicle">
-      <div className="hidden items-stretch divide-x rounded-lg border bg-panel lg:flex">
-        <StripCell label="Lap">{live.lap}</StripCell>
-        <StripCell label="Last">{live.lastLap}</StripCell>
-        <StripCell label="Best">
-          <TimingValue value={live.bestLap} timing="best" />
-        </StripCell>
-        <StripCell label="Delta">
-          <span className={live.delta < 0 ? 'text-timing-personal' : 'text-timing-slower'}>
-            {live.delta < 0 ? '−' : '+'}
-            {Math.abs(live.delta).toFixed(2)}
-          </span>
-        </StripCell>
-        <StripCell label="Elapsed">{formatClock(SESSION_ELAPSED_SECONDS)}</StripCell>
-      </div>
-    </PageHeader>
-  )
-}
-
-function StripCell({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline gap-1.5 px-3 py-1.5">
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-      <span className="font-mono text-sm font-semibold tabular-nums">{children}</span>
-    </div>
-  )
-}
-
-function Legend({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn('h-0.5 w-3', className)} />
-      {children}
-    </span>
   )
 }
