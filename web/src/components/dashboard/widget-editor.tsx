@@ -75,7 +75,7 @@ function Editor({
   const data = useWidgetData(orgId, vehicleId, preview, tf)
   const patch = (p: Partial<Widget>) => setWidget((w) => ({ ...w, ...p }))
   const visible = rows.filter((q) => !q.hidden).map((q) => q.name)
-  const usesData = widget.kind !== 'note'
+  const usesData = widget.kind !== 'note' && widget.kind !== 'video'
 
   return (
     <>
@@ -87,7 +87,7 @@ function Editor({
       <div className="shrink-0 border-b bg-background px-6 py-4">
         <div className="rounded-xl border bg-panel p-4">
           <p className="mb-3 text-sm font-semibold">{widget.title || 'Untitled'}</p>
-          <WidgetBody widget={preview} data={data} tz={tz} height={220} />
+          <WidgetBody widget={preview} data={data} scope={{ orgId, vehicleId, tf }} tz={tz} height={220} />
         </div>
       </div>
 
@@ -295,10 +295,14 @@ function Editor({
               </>
             )}
           </>
-        ) : (
+        ) : widget.kind === 'note' ? (
           <Field label="Text">
             <Textarea rows={6} value={widget.text ?? ''} onChange={(e) => patch({ text: e.target.value })} />
           </Field>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Shows the vehicle's camera: live footage on a live range, and the recording at the cursor otherwise.
+          </p>
         )}
       </div>
 

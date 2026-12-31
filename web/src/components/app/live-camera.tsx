@@ -1,17 +1,18 @@
 import { ConnectionState, RemoteVideoTrack, Room, RoomEvent, Track } from 'livekit-client'
 import { LoaderCircle, RotateCw, VideoOff, WifiOff } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/api'
 import { watchLive } from '@/lib/media'
+import { cn } from '@/lib/utils'
 
 type Phase = 'connecting' | 'waiting' | 'live' | 'reconnecting' | 'failed'
 
 type Feed = { width?: number; height?: number; kbps?: number }
 
-export function LiveCamera({ orgId, vehicleId, className }: { orgId: string; vehicleId: string; className?: string }) {
+function useLiveRoom(orgId: string, vehicleId: string) {
   const video = useRef<HTMLVideoElement>(null)
   const [phase, setPhase] = useState<Phase>('connecting')
   const [error, setError] = useState<string>()
@@ -93,23 +94,60 @@ export function LiveCamera({ orgId, vehicleId, className }: { orgId: string; veh
     setAttempt((n) => n + 1)
   }
 
+  return { video, phase, error, feed, retry }
+}
+
+export function LiveCamera({ orgId, vehicleId, className }: { orgId: string; vehicleId: string; className?: string }) {
+  const room = useLiveRoom(orgId, vehicleId)
   return (
-    <Panel title="Camera" channel={feedChannel(feed)} meta={<PhaseLabel phase={phase} />} className={className}>
-      <div className="relative aspect-video overflow-hidden rounded-lg border bg-black">
-        <video ref={video} autoPlay playsInline muted className="size-full object-contain" />
-        {phase !== 'live' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-panel-raised p-6 text-center">
-            <Placeholder phase={phase} error={error} />
-            {phase === 'failed' && (
-              <Button variant="outline" size="sm" onClick={retry}>
-                <RotateCw />
-                Try again
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
+    <Panel
+      title="Camera"
+      channel={feedChannel(room.feed)}
+      meta={<PhaseLabel phase={room.phase} />}
+      className={className}
+    >
+      <Screen room={room} className="aspect-video rounded-lg border" />
     </Panel>
+  )
+}
+
+// LiveFeed is the camera without its panel, for dashboard widgets.
+export function LiveFeed({ orgId, vehicleId, className }: { orgId: string; vehicleId: string; className?: string }) {
+  const room = useLiveRoom(orgId, vehicleId)
+  return (
+    <Screen room={room} className={className}>
+      <span className="absolute top-2 left-2 rounded-md bg-black/60 px-2 py-1">
+        <PhaseLabel phase={room.phase} onDark />
+      </span>
+    </Screen>
+  )
+}
+
+function Screen({
+  room,
+  className,
+  children,
+}: {
+  room: ReturnType<typeof useLiveRoom>
+  className?: string
+  children?: ReactNode
+}) {
+  return (
+    <div className={cn('relative overflow-hidden bg-black', className)}>
+      <video ref={room.video} autoPlay playsInline muted className="size-full object-contain" />
+      {room.phase !== 'live' && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-panel-raised p-6 text-center">
+          <Placeholder phase={room.phase} error={room.error} />
+          {room.phase === 'failed' && (
+            <Button variant="outline" size="sm" onClick={room.retry}>
+              <RotateCw />
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
+      {room.phase === 'live' && children}
+    </div>
   )
 }
 
@@ -119,11 +157,16 @@ function feedChannel({ width, height, kbps }: Feed) {
   return `${width}×${height}${rate}`
 }
 
-function PhaseLabel({ phase }: { phase: Phase }) {
+function PhaseLabel({ phase, onDark }: { phase: Phase; onDark?: boolean }) {
   switch (phase) {
     case 'live':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+        <span
+          className={cn(
+            'inline-flex items-center gap-1.5 text-xs font-medium',
+            onDark ? 'text-white' : 'text-foreground',
+          )}
+        >
           <LiveDot className="size-1.5" />
           Live
         </span>

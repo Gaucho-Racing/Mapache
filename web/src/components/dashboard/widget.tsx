@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { MapView } from '@/components/dashboard/map-view'
+import { VideoWidget } from '@/components/dashboard/video-widget'
 import { StatusIcon } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
 import { Charts, type Plot } from '@/components/query/charts'
@@ -211,7 +212,9 @@ export function WidgetCard({
           }
         >
           <div ref={body} className="absolute inset-x-4 top-0 bottom-4">
-            {bodyHeight > 0 && <WidgetBody widget={shown} data={data} tz={tz} height={bodyHeight} />}
+            {bodyHeight > 0 && (
+              <WidgetBody widget={shown} data={data} scope={{ orgId, vehicleId, tf }} tz={tz} height={bodyHeight} />
+            )}
           </div>
         </Panel>
       )}
@@ -279,18 +282,26 @@ function CompactBody({ widget, data }: { widget: Widget; data: WidgetData }) {
   )
 }
 
+export type WidgetScope = { orgId: string; vehicleId: string; tf: Timeframe }
+
 export function WidgetBody({
   widget,
   data,
+  scope,
   tz,
   height,
 }: {
   widget: Widget
   data: WidgetData
+  scope: WidgetScope
   tz: string
   height: number
 }) {
   const format = formatterFor(widget)
+
+  if (widget.kind === 'video') {
+    return <VideoWidget orgId={scope.orgId} vehicleId={scope.vehicleId} tf={scope.tf} tz={tz} height={height} />
+  }
 
   if (widget.kind === 'note') {
     return (

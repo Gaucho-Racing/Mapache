@@ -1,6 +1,6 @@
 import type { MetricQuery } from '@/lib/query'
 
-export type WidgetKind = 'timeseries' | 'value' | 'bars' | 'table' | 'map' | 'note'
+export type WidgetKind = 'timeseries' | 'value' | 'bars' | 'table' | 'map' | 'video' | 'note'
 export type MapStyle = 'track' | 'streets' | 'satellite'
 export type Reducer = 'last' | 'avg' | 'min' | 'max' | 'sum'
 export type Severity = 'good' | 'warning' | 'serious' | 'critical'
@@ -33,6 +33,7 @@ export const widgetKinds: { value: WidgetKind; label: string }[] = [
   { value: 'bars', label: 'Bars' },
   { value: 'table', label: 'Table' },
   { value: 'map', label: 'Map' },
+  { value: 'video', label: 'Video' },
   { value: 'note', label: 'Note' },
 ]
 
@@ -271,11 +272,19 @@ export const exampleWidgets: Widget[] = [
     ],
   },
   {
+    id: 'video',
+    title: 'Video',
+    kind: 'video',
+    width: 4,
+    height: 6,
+    queries: [],
+  },
+  {
     id: 'g-forces',
     title: 'G-forces',
-    kind: 'timeseries',
     width: 4,
-    height: 5,
+    height: 6,
+    kind: 'timeseries',
     unit: 'g',
     queries: [
       { name: 'v', expr: speed1s, hidden: true },
@@ -292,15 +301,33 @@ export const exampleWidgets: Widget[] = [
   {
     id: 'elevation',
     title: 'Elevation',
-    kind: 'timeseries',
     width: 4,
     height: 5,
+    kind: 'timeseries',
     unit: 'ft',
     queries: [
       { name: 'a', expr: `avg:phone.gps.altitude * ${feet}` },
       { name: 'b', expr: `p95:phone.gps.altitude_accuracy * ${feet}` },
     ],
     labels: { a: 'Elevation', b: 'Vertical accuracy (p95)' },
+  },
+  {
+    id: 'phone-health',
+    title: 'Phone health',
+    width: 4,
+    height: 5,
+    kind: 'table',
+    columns: ['min', 'avg', 'max', 'last'],
+    decimals: 1,
+    queries: [
+      { name: 'cpu', expr: 'avg:phone.cpu.app' },
+      { name: 'mem', expr: 'avg:phone.memory.app_used / 1000000' },
+      { name: 'storage', expr: 'avg:phone.storage.free / 1000000000' },
+      { name: 'battery', expr: 'avg:phone.battery.level' },
+      { name: 'gps', expr: 'avg:phone.gps.accuracy' },
+    ],
+    labels: { cpu: 'App CPU', mem: 'App memory', storage: 'Free storage', battery: 'Battery', gps: 'GPS accuracy' },
+    units: { cpu: '%', mem: 'MB', storage: 'GB', battery: '%', gps: 'm' },
   },
   {
     id: 'speed-bands',
@@ -382,8 +409,8 @@ export const exampleWidgets: Widget[] = [
   {
     id: 'cpu',
     title: 'Mapache app CPU',
-    width: 4,
-    height: 5,
+    width: 8,
+    height: 3,
     kind: 'timeseries',
     unit: '%',
     interval: '10s',
@@ -392,23 +419,5 @@ export const exampleWidgets: Widget[] = [
       { name: 'b', expr: 'moving_max(avg:phone.cpu.app, 1m)' },
     ],
     labels: { a: 'CPU', b: '1 min peak' },
-  },
-  {
-    id: 'phone-health',
-    title: 'Phone health',
-    width: 4,
-    height: 5,
-    kind: 'table',
-    columns: ['min', 'avg', 'max', 'last'],
-    decimals: 1,
-    queries: [
-      { name: 'cpu', expr: 'avg:phone.cpu.app' },
-      { name: 'mem', expr: 'avg:phone.memory.app_used / 1000000' },
-      { name: 'storage', expr: 'avg:phone.storage.free / 1000000000' },
-      { name: 'battery', expr: 'avg:phone.battery.level' },
-      { name: 'gps', expr: 'avg:phone.gps.accuracy' },
-    ],
-    labels: { cpu: 'App CPU', mem: 'App memory', storage: 'Free storage', battery: 'Battery', gps: 'GPS accuracy' },
-    units: { cpu: '%', mem: 'MB', storage: 'GB', battery: '%', gps: 'm' },
   },
 ]
