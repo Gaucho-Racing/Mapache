@@ -30,6 +30,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	liveFeed := service.NewLive(database.Valkey)
+	service.SetLive(liveFeed)
+	go liveFeed.Run(ctx)
+
 	var consumer *mqtt.Consumer
 	if config.MQTTURL != "" {
 		var err error

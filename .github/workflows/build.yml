@@ -93,6 +93,7 @@ jobs:
           wait_for_workflow "sessions" "sessions.yml"
           wait_for_workflow "transcoder" "transcoder.yml"
           wait_for_workflow "signals" "signals.yml"
+          wait_for_workflow "query" "query.yml"
           wait_for_workflow "admin" "admin.yml"
           wait_for_workflow "web" "web.yml"
           wait_for_workflow "mobile" "mobile.yml"

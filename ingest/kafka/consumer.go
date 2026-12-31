@@ -271,6 +271,7 @@ func (c *Consumer) handle(ctx context.Context, r *kgo.Record) {
 	if part != nil {
 		c.parts = append(c.parts, *part)
 		c.signals += part.Batch.Len()
+		service.PublishLive(*part)
 	}
 	if rep != nil {
 		c.report(keyID, r, rep)
