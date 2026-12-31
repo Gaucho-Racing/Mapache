@@ -147,7 +147,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
   const members = useQuery(membersQuery(org.id))
   const creator = members.data?.find((m) => m.entity_id === dashboard.created_by)
 
-  const draft = useDraft(dashboard)
+  const draft = useDraft(dashboard, readOnly)
   const { widgets, setWidgets, dirty } = draft
   const [editing, setEditing] = useState<Widget | null>(null)
   const [dialog, setDialog] = useState<'rename' | 'history' | 'duplicate' | 'archive' | 'access' | null>(null)
@@ -483,7 +483,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
         dashboard={dashboard}
         open={dialog === 'history'}
         onOpenChange={(o) => !o && setDialog(null)}
-        onRestore={(restored) => setWidgets(restored)}
+        onRestore={readOnly ? undefined : (restored) => setWidgets(restored)}
       />
       <ConfirmDialog
         open={dialog === 'archive'}
@@ -499,8 +499,10 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
 
 // useDraft keeps edits as unsaved changes in this browser until they are
 // saved, so switching vehicles or reloading never loses them. While there are
-// none, it follows the dashboard's latest version.
-function useDraft(dashboard: DashboardModel) {
+// none, it follows the dashboard's latest version. Read-only viewers see the
+// saved version, and a draft from before they lost access is kept for if
+// they get it back.
+function useDraft(dashboard: DashboardModel, readOnly: boolean) {
   const saved = useMemo(() => widgetsOf(dashboard.doc), [dashboard.doc])
   const [state, setState] = useState(() => {
     const stored = loadDraft(dashboard.id)
@@ -514,20 +516,21 @@ function useDraft(dashboard: DashboardModel) {
   const dirty = useMemo(() => !sameWidgets(state.widgets, saved), [state.widgets, saved])
 
   useEffect(() => {
-    storeDraft(dashboard.id, dirty ? state : null)
-  }, [dashboard.id, dirty, state])
+    if (!readOnly) storeDraft(dashboard.id, dirty ? state : null)
+  }, [dashboard.id, dirty, state, readOnly])
 
   const setWidgets = useCallback(
     (update: Widget[] | ((prev: Widget[]) => Widget[])) =>
       setState((s) => ({ ...s, widgets: typeof update === 'function' ? update(s.widgets) : update })),
     [],
   )
+  const editable = !readOnly && dirty
   return {
-    widgets: state.widgets,
+    widgets: readOnly ? saved : state.widgets,
     setWidgets,
-    dirty,
+    dirty: editable,
     base: state.base,
-    behind: dirty && state.base < dashboard.version,
+    behind: editable && state.base < dashboard.version,
     discard: () => setState({ base: dashboard.version, widgets: saved }),
     saved: (version: number) => setState((s) => ({ ...s, base: version })),
   }

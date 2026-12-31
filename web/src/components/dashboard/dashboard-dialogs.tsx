@@ -163,7 +163,7 @@ export function HistoryDialog({
   dashboard: Dashboard
   open: boolean
   onOpenChange: (open: boolean) => void
-  onRestore: (widgets: Widget[], version: number) => void
+  onRestore?: (widgets: Widget[], version: number) => void
 }) {
   const org = useOrg()
   const client = useQueryClient()
@@ -177,6 +177,7 @@ export function HistoryDialog({
   }
 
   async function restore(version: number) {
+    if (!onRestore) return
     setLoading(version)
     setError(null)
     try {
@@ -196,7 +197,9 @@ export function HistoryDialog({
         <DialogHeader>
           <DialogTitle>Version history</DialogTitle>
           <DialogDescription>
-            Restoring a version loads it as unsaved changes. Save to make it the current version.
+            {onRestore
+              ? 'Restoring a version loads it as unsaved changes. Save to make it the current version.'
+              : 'Every saved version of this dashboard.'}
           </DialogDescription>
         </DialogHeader>
         <FormError error={versions.error ?? error} />
@@ -214,7 +217,7 @@ export function HistoryDialog({
               </div>
               {v.version === dashboard.version ? (
                 <span className="text-xs text-muted-foreground">Current</span>
-              ) : (
+              ) : onRestore ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -224,7 +227,7 @@ export function HistoryDialog({
                 >
                   {loading === v.version ? 'Loading…' : 'Restore'}
                 </Button>
-              )}
+              ) : null}
             </li>
           ))}
         </ul>

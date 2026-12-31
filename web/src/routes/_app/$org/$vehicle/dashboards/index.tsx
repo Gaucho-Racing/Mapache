@@ -259,8 +259,8 @@ type ItemProps = {
 
 function DashboardCard({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
   const widgets = useMemo(() => widgetsOf(d.doc), [d.doc])
-  const unsaved = loadDraft(d.id) !== null
   const archived = d.archived_at !== null
+  const unsaved = d.can_edit && !archived && loadDraft(d.id) !== null
 
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-xl border bg-panel shadow-xs transition-colors focus-within:border-border-strong hover:border-border-strong">
@@ -319,8 +319,8 @@ function DashboardCard({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
 
 function DashboardRow({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
   const widgets = useMemo(() => widgetsOf(d.doc), [d.doc])
-  const unsaved = loadDraft(d.id) !== null
   const archived = d.archived_at !== null
+  const unsaved = d.can_edit && !archived && loadDraft(d.id) !== null
 
   return (
     <TableRow className="group relative">

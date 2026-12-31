@@ -182,6 +182,7 @@ func TestDashboardEditors(t *testing.T) {
 	creator := join(t, o, owner, roles["Member"].ID)
 	editor := join(t, o, owner, roles["Member"].ID)
 	member := join(t, o, owner, roles["Member"].ID)
+	admin := join(t, o, owner, roles["Admin"].ID)
 	outsider := newUser(t)
 
 	d := createDashboard(t, o, creator, "Pit wall")
@@ -222,7 +223,7 @@ func TestDashboardEditors(t *testing.T) {
 		t.Errorf("editors after the editor left = %v, want none", seen.Editors)
 	}
 
-	share(creator, map[string]any{"editors": []string{member.ID}}).expect(t, http.StatusOK)
+	share(admin, map[string]any{"editors": []string{member.ID}}).expect(t, http.StatusOK)
 	saveVersion(t, o, member, d.ID, 2, layout("Member edit")).expect(t, http.StatusOK)
 	share(creator, map[string]any{"editors": []string{}}).expect(t, http.StatusOK).decode(t, &seen)
 	if len(seen.Editors) != 0 {
