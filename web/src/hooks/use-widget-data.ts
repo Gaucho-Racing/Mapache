@@ -24,7 +24,7 @@ export type WidgetData = {
 
 const pointsFor = (w: Widget) => (w.kind === 'map' ? 600 : w.kind === 'timeseries' ? 400 : 300)
 
-type Replay = { from: number; to: number; grain: number }
+type Replay = { from: number; to: number; grain: number; after: number }
 
 // replayKey snaps a following replay to a grain so widgets re-query a few
 // times a second rather than every frame. The query runs up to the next grain
@@ -34,7 +34,7 @@ function replayKey(s: CursorState | undefined) {
   if (!s || s.playhead === null || !s.follow) return ''
   const grain = Math.round(Math.max(s.follow.before / 40, s.playing ? s.speed * 250 : 0, 100))
   const to = Math.ceil(s.playhead / grain) * grain
-  return `${to - s.follow.before}:${to}:${grain}`
+  return `${to - s.follow.before}:${to}:${grain}:${s.follow.after}`
 }
 
 const noop = () => () => {}
@@ -63,8 +63,8 @@ function useReplay(): Replay | null {
   )
   return useMemo(() => {
     if (!key) return null
-    const [from, to, grain] = key.split(':').map(Number)
-    return { from, to, grain }
+    const [from, to, grain, after] = key.split(':').map(Number)
+    return { from, to, grain, after }
   }, [key])
 }
 
@@ -100,9 +100,12 @@ export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, 
   const following = useReplay()
   const replay = widget.kind === 'map' ? null : following
   const streaming = isLive(tf) && queries.length > 0 && !replay
-  const range: Timeframe = replay ? { kind: 'absolute', from: replay.from, to: replay.to } : tf
+  // Charts also draw the follow window's span after the playhead; nothing
+  // else evaluates readings past it.
+  const ahead = replay && widget.kind === 'timeseries' ? replay.after : 0
+  const range: Timeframe = replay ? { kind: 'absolute', from: replay.from, to: replay.to + ahead } : tf
   const points = replay
-    ? Math.min(pointsFor(widget), Math.max(2, Math.round((replay.to - replay.from) / 1000)))
+    ? Math.min(pointsFor(widget), Math.max(2, Math.round((replay.to + ahead - replay.from) / 1000)))
     : pointsFor(widget)
   const client = useQueryClient()
 
@@ -117,9 +120,13 @@ export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, 
   useEffect(() => {
     const qs: MetricQuery[] = JSON.parse(signature)
     if (!replay || qs.length === 0) return
-    const next: Timeframe = { kind: 'absolute', from: replay.from + replay.grain, to: replay.to + replay.grain }
+    const next: Timeframe = {
+      kind: 'absolute',
+      from: replay.from + replay.grain,
+      to: replay.to + replay.grain + ahead,
+    }
     void client.prefetchQuery(metricsOptions(orgId, vehicleId, qs, interval, points, next, true))
-  }, [client, orgId, vehicleId, signature, interval, points, replay])
+  }, [client, orgId, vehicleId, signature, interval, points, replay, ahead])
 
   const stream = useLiveQuery(
     orgId,

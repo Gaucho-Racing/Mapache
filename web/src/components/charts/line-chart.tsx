@@ -28,6 +28,9 @@ type LineChartProps = {
   // A time between samples to draw the crosshair at, so a moving cursor
   // glides rather than stepping from point to point.
   cursorX?: number | null
+  // Dims everything drawn after this time, such as the stretch ahead of a
+  // replay's playhead.
+  future?: number
 }
 
 const PAD = { top: 10, right: 12, left: 40 }
@@ -50,6 +53,7 @@ export function LineChart({
   ticks = niceTicks,
   xDomain,
   cursorX,
+  future,
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [localHover, setLocalHover] = useState<number | null>(null)
@@ -207,6 +211,26 @@ export function LineChart({
                     strokeLinecap="round"
                   />
                 )),
+              )}
+              {future !== undefined && future < x1 && (
+                <>
+                  <rect
+                    x={sx(future)}
+                    y={PAD.top}
+                    width={Math.max(0, PAD.left + innerWidth - sx(future))}
+                    height={innerHeight}
+                    className="fill-panel"
+                    opacity={0.65}
+                  />
+                  <line
+                    x1={sx(future)}
+                    x2={sx(future)}
+                    y1={PAD.top}
+                    y2={baseline}
+                    className="stroke-hud/50"
+                    strokeDasharray="3 3"
+                  />
+                </>
               )}
               {crossAt !== null && (
                 <line

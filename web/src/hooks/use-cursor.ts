@@ -50,7 +50,7 @@ export function useCursorState(): [CursorState, CursorStore | null] {
   return [state, store]
 }
 
-export const cursorTime = (s: CursorState) => (s.playing ? s.playhead : (s.hover ?? s.playhead))
+export const cursorTime = (s: CursorState) => s.hover
 
 export function followWindow(s: CursorState): [number, number] | null {
   if (s.playhead === null || s.follow === null) return null

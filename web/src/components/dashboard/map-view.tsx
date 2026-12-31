@@ -93,6 +93,7 @@ export function MapView({
   cursor,
   onCursor,
   window,
+  now,
 }: {
   plot: Plot
   height: number
@@ -103,6 +104,7 @@ export function MapView({
   cursor?: number | null
   onCursor?: (ms: number | null) => void
   window?: [number, number] | null
+  now?: number | null
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [localHover, setLocalHover] = useState<Point | null>(null)
@@ -175,6 +177,7 @@ export function MapView({
       ? null
       : pointAt(points, route.times, cursor, route.gap)
     : localHover
+  const car = route && camera && now != null && now !== cursor ? pointAt(points, route.times, now, route.gap) : null
   const first = points[0]
   const last = points[points.length - 1]
   const layers = route
@@ -245,6 +248,7 @@ export function MapView({
                   strokeWidth={2}
                 />
               )}
+              {car && <circle cx={car.x} cy={car.y} r={5} className="fill-hud stroke-panel" strokeWidth={2} />}
               {hover && <circle cx={hover.x} cy={hover.y} r={5} className="fill-hud stroke-panel" strokeWidth={2} />}
             </svg>
           </>

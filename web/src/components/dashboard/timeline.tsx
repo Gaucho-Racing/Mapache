@@ -5,7 +5,7 @@ import { linear, tickFormat, timeTicks, useWidth } from '@/components/charts/sca
 import { FollowPicker } from '@/components/dashboard/follow-picker'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { cursorTime, followWindow, useCursorState, type CursorStore } from '@/hooks/use-cursor'
+import { followWindow, useCursorState, type CursorStore } from '@/hooks/use-cursor'
 import { request } from '@/lib/api'
 import { formatCompact } from '@/lib/format'
 import { vehicleQueryPath, type SQLResult } from '@/lib/query'
@@ -69,7 +69,7 @@ export function Timeline({
   const counts = useCounts(orgId, vehicleId, tf)
   const [state, store] = useCursorState()
   const data = counts.data
-  const time = cursorTime(state)
+  const time = state.hover ?? state.playhead
   const from = data?.from
   const to = data?.to
 

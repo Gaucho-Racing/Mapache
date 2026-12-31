@@ -380,11 +380,12 @@ type CursorProps = {
   cursor?: number | null
   onCursor?: (ms: number | null) => void
   window?: [number, number] | null
+  now?: number | null
 }
 
-// WithCursor shares the dashboard cursor. While following a replay, charts
-// show the follow window around the playhead and only readings up to it; the
-// map zooms to the stretch already driven inside the window.
+// WithCursor shares the hover cursor between widgets. While following a
+// replay, charts show the follow window around the playhead with what comes
+// after it dimmed, and the map zooms to the stretch driven inside the window.
 function WithCursor({
   plot,
   map,
@@ -397,10 +398,14 @@ function WithCursor({
   const [state, store] = useCursorState()
   if (!store) return children(plot, {})
   const window = followWindow(state)
-  const cursor: CursorProps = { cursor: cursorTime(state), onCursor: (ms) => store.set({ hover: ms }) }
+  const cursor: CursorProps = {
+    cursor: cursorTime(state),
+    onCursor: (ms) => store.set({ hover: ms }),
+    now: state.playhead,
+  }
   if (!window || state.playhead === null) return children(plot, cursor)
   if (map) return children(plot, { ...cursor, window: [window[0], state.playhead] })
-  return children(asOf(plot, state.playhead, window[0]), { ...cursor, window })
+  return children(plot, { ...cursor, window })
 }
 
 // WithReplay treats the playhead as the present: summaries only see readings

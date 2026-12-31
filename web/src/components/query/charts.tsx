@@ -16,6 +16,7 @@ export function Charts({
   cursor,
   onCursor,
   window,
+  now,
 }: {
   plot: Plot
   timeZone?: string
@@ -25,6 +26,7 @@ export function Charts({
   cursor?: number | null
   onCursor?: (ms: number | null) => void
   window?: [number, number] | null
+  now?: number | null
 }) {
   const [localHover, setLocalHover] = useState<number | null>(null)
   const [lo, hi] = window ? sliceOf(plot.x, window) : [0, plot.x.length]
@@ -73,6 +75,7 @@ export function Charts({
             onHover={setHover}
             xDomain={window ?? undefined}
             cursorX={synced ? cursor : undefined}
+            future={window && now != null ? now : undefined}
           />
         )
       })}
