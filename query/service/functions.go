@@ -12,8 +12,8 @@ import (
 // Param kinds: s a series (any expression), n a constant number, w a window
 // as a bucket count or a duration, m a mode word, v any number of series.
 type function struct {
-	params    string
-	optional  int
+	Params    string `json:"params"`
+	Optional  int    `json:"optional"`
 	Signature string `json:"signature"`
 	Doc       string `json:"doc"`
 	eval      func(g grid, a []arg) []float64
@@ -39,17 +39,17 @@ func (g grid) buckets(a arg) int {
 }
 
 func (f function) check(args []Node) error {
-	if strings.HasSuffix(f.params, "v") {
-		if len(args) < len(f.params)-1 {
-			return fmt.Errorf("takes at least %d arguments", len(f.params)-1)
+	if strings.HasSuffix(f.Params, "v") {
+		if len(args) < len(f.Params)-1 {
+			return fmt.Errorf("takes at least %d arguments", len(f.Params)-1)
 		}
 		return nil
 	}
-	if len(args) < len(f.params)-f.optional || len(args) > len(f.params) {
+	if len(args) < len(f.Params)-f.Optional || len(args) > len(f.Params) {
 		return fmt.Errorf("expected %s", f.Signature)
 	}
 	for i, a := range args {
-		switch f.params[i] {
+		switch f.Params[i] {
 		case 'n':
 			if _, ok := a.(Number); !ok {
 				return fmt.Errorf("argument %d must be a number; expected %s", i+1, f.Signature)
@@ -92,15 +92,15 @@ func unaryMath(f func(float64) float64) func(grid, []arg) []float64 {
 }
 
 var functions = map[string]function{
-	"abs":   {params: "s", Signature: "abs(x)", Doc: "Absolute value.", eval: unaryMath(math.Abs)},
-	"ceil":  {params: "s", Signature: "ceil(x)", Doc: "Round up.", eval: unaryMath(math.Ceil)},
-	"floor": {params: "s", Signature: "floor(x)", Doc: "Round down.", eval: unaryMath(math.Floor)},
-	"sqrt":  {params: "s", Signature: "sqrt(x)", Doc: "Square root.", eval: unaryMath(math.Sqrt)},
-	"exp":   {params: "s", Signature: "exp(x)", Doc: "e to the power of x.", eval: unaryMath(math.Exp)},
-	"ln":    {params: "s", Signature: "ln(x)", Doc: "Natural logarithm.", eval: unaryMath(math.Log)},
-	"log10": {params: "s", Signature: "log10(x)", Doc: "Base 10 logarithm.", eval: unaryMath(math.Log10)},
-	"log2":  {params: "s", Signature: "log2(x)", Doc: "Base 2 logarithm.", eval: unaryMath(math.Log2)},
-	"round": {params: "sn", optional: 1, Signature: "round(x, digits?)", Doc: "Round to a number of decimal places.",
+	"abs":   {Params: "s", Signature: "abs(x)", Doc: "Absolute value.", eval: unaryMath(math.Abs)},
+	"ceil":  {Params: "s", Signature: "ceil(x)", Doc: "Round up.", eval: unaryMath(math.Ceil)},
+	"floor": {Params: "s", Signature: "floor(x)", Doc: "Round down.", eval: unaryMath(math.Floor)},
+	"sqrt":  {Params: "s", Signature: "sqrt(x)", Doc: "Square root.", eval: unaryMath(math.Sqrt)},
+	"exp":   {Params: "s", Signature: "exp(x)", Doc: "e to the power of x.", eval: unaryMath(math.Exp)},
+	"ln":    {Params: "s", Signature: "ln(x)", Doc: "Natural logarithm.", eval: unaryMath(math.Log)},
+	"log10": {Params: "s", Signature: "log10(x)", Doc: "Base 10 logarithm.", eval: unaryMath(math.Log10)},
+	"log2":  {Params: "s", Signature: "log2(x)", Doc: "Base 2 logarithm.", eval: unaryMath(math.Log2)},
+	"round": {Params: "sn", Optional: 1, Signature: "round(x, digits?)", Doc: "Round to a number of decimal places.",
 		eval: func(g grid, a []arg) []float64 {
 			scale := 1.0
 			if len(a) > 1 {
@@ -108,9 +108,9 @@ var functions = map[string]function{
 			}
 			return unaryMath(func(v float64) float64 { return math.Round(v*scale) / scale })(g, a)
 		}},
-	"pow": {params: "ss", Signature: "pow(x, y)", Doc: "x to the power of y.",
+	"pow": {Params: "ss", Signature: "pow(x, y)", Doc: "x to the power of y.",
 		eval: func(g grid, a []arg) []float64 { return zip(g, a[0].s, a[1].s, math.Pow) }},
-	"clamp": {params: "sss", Signature: "clamp(x, lo, hi)", Doc: "Limit x to the range [lo, hi].",
+	"clamp": {Params: "sss", Signature: "clamp(x, lo, hi)", Doc: "Limit x to the range [lo, hi].",
 		eval: func(g grid, a []arg) []float64 {
 			out := make([]float64, g.n)
 			for i := range out {
@@ -118,15 +118,15 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"clamp_min": {params: "ss", Signature: "clamp_min(x, lo)", Doc: "Raise values below lo to lo.",
+	"clamp_min": {Params: "ss", Signature: "clamp_min(x, lo)", Doc: "Raise values below lo to lo.",
 		eval: func(g grid, a []arg) []float64 { return zip(g, a[0].s, a[1].s, math.Max) }},
-	"clamp_max": {params: "ss", Signature: "clamp_max(x, hi)", Doc: "Lower values above hi to hi.",
+	"clamp_max": {Params: "ss", Signature: "clamp_max(x, hi)", Doc: "Lower values above hi to hi.",
 		eval: func(g grid, a []arg) []float64 { return zip(g, a[0].s, a[1].s, math.Min) }},
-	"min": {params: "sv", Signature: "min(a, b, ...)", Doc: "Smallest of several series, bucket by bucket.",
+	"min": {Params: "sv", Signature: "min(a, b, ...)", Doc: "Smallest of several series, bucket by bucket.",
 		eval: func(g grid, a []arg) []float64 { return fold(g, a, math.Min) }},
-	"max": {params: "sv", Signature: "max(a, b, ...)", Doc: "Largest of several series, bucket by bucket.",
+	"max": {Params: "sv", Signature: "max(a, b, ...)", Doc: "Largest of several series, bucket by bucket.",
 		eval: func(g grid, a []arg) []float64 { return fold(g, a, math.Max) }},
-	"if": {params: "sss", Signature: "if(cond, then, else)", Doc: "then where cond is non-zero, else elsewhere.",
+	"if": {Params: "sss", Signature: "if(cond, then, else)", Doc: "then where cond is non-zero, else elsewhere.",
 		eval: func(g grid, a []arg) []float64 {
 			out := make([]float64, g.n)
 			for i := range out {
@@ -141,7 +141,7 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"default": {params: "ss", Signature: "default(x, value)", Doc: "Replace empty buckets with value.",
+	"default": {Params: "ss", Signature: "default(x, value)", Doc: "Replace empty buckets with value.",
 		eval: func(g grid, a []arg) []float64 {
 			out := slices.Clone(a[0].s)
 			for i, v := range out {
@@ -151,11 +151,11 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"fill": {params: "sm", Signature: "fill(x, null|zero|last|linear)", Doc: "Fill empty buckets.",
+	"fill": {Params: "sm", Signature: "fill(x, null|zero|last|linear)", Doc: "Fill empty buckets.",
 		eval: func(g grid, a []arg) []float64 { return fill(slices.Clone(a[0].s), a[1].str) }},
-	"derivative": {params: "s", Signature: "derivative(x)", Doc: "Change per second between buckets.",
+	"derivative": {Params: "s", Signature: "derivative(x)", Doc: "Change per second between buckets.",
 		eval: func(g grid, a []arg) []float64 { return derivative(g, a[0].s) }},
-	"rate": {params: "s", Signature: "rate(x)", Doc: "Change per second of a counter; resets count from zero.",
+	"rate": {Params: "s", Signature: "rate(x)", Doc: "Change per second of a counter; resets count from zero.",
 		eval: func(g grid, a []arg) []float64 {
 			out := derivative(g, a[0].s)
 			for i, v := range out {
@@ -165,7 +165,7 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"diff": {params: "s", Signature: "diff(x)", Doc: "Change from the previous non-empty bucket.",
+	"diff": {Params: "s", Signature: "diff(x)", Doc: "Change from the previous non-empty bucket.",
 		eval: func(g grid, a []arg) []float64 {
 			out := make([]float64, g.n)
 			prev := math.NaN()
@@ -177,7 +177,7 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"integral": {params: "s", Signature: "integral(x)", Doc: "Running total of x times seconds, such as energy from power.",
+	"integral": {Params: "s", Signature: "integral(x)", Doc: "Running total of x times seconds, such as energy from power.",
 		eval: func(g grid, a []arg) []float64 {
 			out := make([]float64, g.n)
 			sum, dt := 0.0, g.step.Seconds()
@@ -189,7 +189,7 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"cumsum": {params: "s", Signature: "cumsum(x)", Doc: "Running total of x.",
+	"cumsum": {Params: "s", Signature: "cumsum(x)", Doc: "Running total of x.",
 		eval: func(g grid, a []arg) []float64 {
 			out := make([]float64, g.n)
 			sum := 0.0
@@ -201,25 +201,25 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"moving_avg": {params: "sw", Signature: "moving_avg(x, window)", Doc: "Average over the trailing window (buckets or a duration).",
+	"moving_avg": {Params: "sw", Signature: "moving_avg(x, window)", Doc: "Average over the trailing window (buckets or a duration).",
 		eval: func(g grid, a []arg) []float64 {
 			return moving(g, a, func(vs []float64) float64 { return sum(vs) / float64(len(vs)) })
 		}},
-	"moving_sum": {params: "sw", Signature: "moving_sum(x, window)", Doc: "Sum over the trailing window.",
+	"moving_sum": {Params: "sw", Signature: "moving_sum(x, window)", Doc: "Sum over the trailing window.",
 		eval: func(g grid, a []arg) []float64 { return moving(g, a, sum) }},
-	"moving_min": {params: "sw", Signature: "moving_min(x, window)", Doc: "Minimum over the trailing window.",
+	"moving_min": {Params: "sw", Signature: "moving_min(x, window)", Doc: "Minimum over the trailing window.",
 		eval: func(g grid, a []arg) []float64 {
 			return moving(g, a, func(vs []float64) float64 { return slices.Min(vs) })
 		}},
-	"moving_max": {params: "sw", Signature: "moving_max(x, window)", Doc: "Maximum over the trailing window.",
+	"moving_max": {Params: "sw", Signature: "moving_max(x, window)", Doc: "Maximum over the trailing window.",
 		eval: func(g grid, a []arg) []float64 {
 			return moving(g, a, func(vs []float64) float64 { return slices.Max(vs) })
 		}},
-	"moving_median": {params: "sw", Signature: "moving_median(x, window)", Doc: "Median over the trailing window, which ignores spikes.",
+	"moving_median": {Params: "sw", Signature: "moving_median(x, window)", Doc: "Median over the trailing window, which ignores spikes.",
 		eval: func(g grid, a []arg) []float64 {
 			return moving(g, a, func(vs []float64) float64 { return quantile(vs, 0.5) })
 		}},
-	"ewma": {params: "sw", Signature: "ewma(x, span)", Doc: "Exponentially weighted moving average over a span of buckets or a duration.",
+	"ewma": {Params: "sw", Signature: "ewma(x, span)", Doc: "Exponentially weighted moving average over a span of buckets or a duration.",
 		eval: func(g grid, a []arg) []float64 {
 			alpha := 2 / (float64(g.buckets(a[1])) + 1)
 			out := make([]float64, g.n)
@@ -236,7 +236,7 @@ var functions = map[string]function{
 			}
 			return out
 		}},
-	"zscore": {params: "sw", Signature: "zscore(x, window)", Doc: "Standard deviations from the trailing window's mean, for anomalies.",
+	"zscore": {Params: "sw", Signature: "zscore(x, window)", Doc: "Standard deviations from the trailing window's mean, for anomalies.",
 		eval: func(g grid, a []arg) []float64 {
 			mean := moving(g, a, func(vs []float64) float64 { return sum(vs) / float64(len(vs)) })
 			sd := moving(g, a, stddev)

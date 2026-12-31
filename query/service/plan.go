@@ -290,8 +290,8 @@ func (e *evaluator) eval(n Node) ([]float64, error) {
 		args := make([]arg, len(v.Args))
 		for i, a := range v.Args {
 			kind := byte('s')
-			if i < len(f.params) {
-				kind = f.params[i]
+			if i < len(f.Params) {
+				kind = f.Params[i]
 			}
 			switch kind {
 			case 'n':
