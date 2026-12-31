@@ -43,12 +43,17 @@ CREATE TABLE core.dashboard_editors (
 
 CREATE INDEX dashboard_editors_org_id_entity_id_idx ON core.dashboard_editors (org_id, entity_id);
 
+-- Every member could edit dashboards before these permissions existed.
+INSERT INTO core.role_permissions (role_id, permission)
+SELECT id, 'dashboards.create' FROM core.roles WHERE NOT system
+ON CONFLICT DO NOTHING;
+
 INSERT INTO core.role_permissions (role_id, permission)
 SELECT role_id, 'dashboards.manage' FROM core.role_permissions WHERE permission = 'org.update'
 ON CONFLICT DO NOTHING;
 
 -- +goose Down
-DELETE FROM core.role_permissions WHERE permission = 'dashboards.manage';
+DELETE FROM core.role_permissions WHERE permission IN ('dashboards.create', 'dashboards.manage');
 DROP TABLE core.dashboard_editors;
 DROP TABLE core.dashboard_versions;
 DROP TABLE core.dashboards;

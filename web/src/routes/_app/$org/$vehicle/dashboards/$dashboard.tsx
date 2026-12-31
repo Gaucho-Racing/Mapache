@@ -37,6 +37,7 @@ import {
 import { ApiError } from '@/lib/api'
 import { devicesQuery, displayName, meQuery, membersQuery } from '@/lib/core'
 import {
+  canCreateDashboards,
   canManageEditing,
   dashboardKeys,
   dashboardQuery,
@@ -143,7 +144,8 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
   const me = useQuery(meQuery).data?.entity_id
   const archived = dashboard.archived_at !== null
   const readOnly = archived || !dashboard.can_edit
-  const manageable = canManageEditing(dashboard, me, access.can('dashboards.manage'))
+  const manageable = canManageEditing(dashboard, me, access.can)
+  const creatable = canCreateDashboards(access.can)
   const members = useQuery(membersQuery(org.id))
   const creator = members.data?.find((m) => m.entity_id === dashboard.created_by)
 
@@ -321,10 +323,12 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
                 Rename
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => setDialog('duplicate')}>
-              <Copy />
-              Duplicate
-            </DropdownMenuItem>
+            {creatable && (
+              <DropdownMenuItem onSelect={() => setDialog('duplicate')}>
+                <Copy />
+                Duplicate
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => setDialog('history')}>
               <History />
               Version history
@@ -369,7 +373,9 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
           ) : (
             <span className="flex items-center gap-2 text-muted-foreground">
               <Lock className="size-3.5" />
-              {`Only ${creator ? displayName(creator) : 'its creator'} and the people they chose can edit this. Duplicate it to make your own.`}
+              {!creatable
+                ? 'You can view dashboards. Ask an admin for permission to create and edit them.'
+                : `Only ${creator ? displayName(creator) : 'its creator'} and the people they chose can edit this. Duplicate it to make your own.`}
             </span>
           )}
           {archived && dashboard.can_edit && (

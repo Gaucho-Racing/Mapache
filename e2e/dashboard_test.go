@@ -193,6 +193,8 @@ func TestDashboardEditors(t *testing.T) {
 
 	share(member, map[string]any{"editors": []string{member.ID}}).expect(t, http.StatusForbidden)
 	share(creator, map[string]any{"editors": []string{outsider.ID}}).expect(t, http.StatusBadRequest)
+	viewer := join(t, o, owner)
+	share(creator, map[string]any{"editors": []string{viewer.ID}}).expect(t, http.StatusBadRequest)
 
 	var shared dashboard
 	share(creator, map[string]any{"restricted": true, "editors": []string{editor.ID, editor.ID}}).
@@ -230,6 +232,55 @@ func TestDashboardEditors(t *testing.T) {
 		t.Errorf("editors after clearing = %v, want none", seen.Editors)
 	}
 	saveVersion(t, o, member, d.ID, 3, layout("Nope")).expect(t, http.StatusForbidden)
+}
+
+func TestDashboardPermissions(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	roles := rolesOf(t, o, owner)
+	if !slices.Contains(roles["Member"].Permissions, "dashboards.create") {
+		t.Errorf("member permissions = %v, want dashboards.create", roles["Member"].Permissions)
+	}
+	var managerRole role
+	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/roles", map[string]any{"name": "Dashboard lead", "permissions": []string{"dashboards.manage"}}, owner.Token).
+		expect(t, http.StatusCreated).decode(t, &managerRole)
+	creator := join(t, o, owner, roles["Member"].ID)
+	manager := join(t, o, owner, managerRole.ID)
+	viewer := join(t, o, owner)
+
+	call(t, http.MethodPost, dashboardsPath(o), map[string]any{"title": "Mine", "doc": layout("x"), "doc_schema": 1}, viewer.Token).
+		expect(t, http.StatusForbidden)
+
+	open := createDashboard(t, o, creator, "Open")
+	var seen dashboard
+	call(t, http.MethodGet, dashboardsPath(o)+"/"+open.ID, nil, viewer.Token).expect(t, http.StatusOK).decode(t, &seen)
+	if seen.CanEdit {
+		t.Error("a member without dashboards.create can edit, want read-only")
+	}
+	saveVersion(t, o, viewer, open.ID, 1, layout("Nope")).expect(t, http.StatusForbidden)
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+open.ID+"/archive", nil, viewer.Token).expect(t, http.StatusForbidden)
+
+	locked := createDashboard(t, o, creator, "Locked")
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+locked.ID, map[string]any{"restricted": true}, creator.Token).expect(t, http.StatusOK)
+	createDashboard(t, o, manager, "Manager's own")
+	saveVersion(t, o, manager, locked.ID, 1, layout("Manager edit")).expect(t, http.StatusOK)
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+locked.ID, map[string]any{"editors": []string{manager.ID}}, manager.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+locked.ID+"/archive", nil, manager.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+locked.ID+"/unarchive", nil, manager.Token).expect(t, http.StatusOK)
+
+	call(t, http.MethodPut, "/api/core/orgs/"+o.ID+"/members/"+creator.ID+"/roles", map[string]any{"role_ids": []string{}}, owner.Token).
+		expect(t, http.StatusOK)
+	saveVersion(t, o, creator, locked.ID, 2, layout("Nope")).expect(t, http.StatusForbidden)
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+locked.ID, map[string]any{"restricted": false}, creator.Token).expect(t, http.StatusForbidden)
+
+	editor := join(t, o, owner, roles["Member"].ID)
+	other := join(t, o, owner, roles["Member"].ID)
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+locked.ID, map[string]any{"editors": []string{editor.ID}}, manager.Token).expect(t, http.StatusOK)
+	call(t, http.MethodPut, "/api/core/orgs/"+o.ID+"/members/"+editor.ID+"/roles", map[string]any{"role_ids": []string{}}, owner.Token).
+		expect(t, http.StatusOK)
+	saveVersion(t, o, editor, locked.ID, 2, layout("Nope")).expect(t, http.StatusForbidden)
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+locked.ID, map[string]any{"editors": []string{editor.ID, other.ID}}, manager.Token).
+		expect(t, http.StatusOK)
 }
 
 func TestArchivedDashboardsRejectChanges(t *testing.T) {

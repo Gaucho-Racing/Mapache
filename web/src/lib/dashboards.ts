@@ -2,9 +2,10 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { request } from '@/lib/api'
 import { gridColumns, normalizeWidget, type Widget } from '@/lib/widgets'
 
-// Every member sees every dashboard. Anyone can edit one unless it is
-// restricted, which leaves it to its creator, its editors and people with
-// dashboards.manage; can_edit is the server's answer for the caller.
+// Every member sees every dashboard. People with dashboards.create can edit
+// one unless it is restricted, which leaves it to its creator and its
+// editors; dashboards.manage edits any. can_edit is the server's answer for
+// the caller.
 export type Dashboard = {
   id: string
   org_id: string
@@ -120,10 +121,13 @@ export function useSetDashboardArchived(orgID: string) {
   )
 }
 
-// canManageEditing mirrors core: only a dashboard's creator and people with
-// dashboards.manage decide who may edit it.
-export const canManageEditing = (d: Dashboard, me: string | undefined, manage: boolean) =>
-  manage || (me !== undefined && d.created_by === me)
+type Can = (permission: string) => boolean
+
+// These mirror core's rules.
+export const canCreateDashboards = (can: Can) => can('dashboards.create') || can('dashboards.manage')
+
+export const canManageEditing = (d: Dashboard, me: string | undefined, can: Can) =>
+  can('dashboards.manage') || (can('dashboards.create') && me !== undefined && d.created_by === me)
 
 const lastKey = (orgID: string) => `mapache.dashboard.last.${orgID}`
 

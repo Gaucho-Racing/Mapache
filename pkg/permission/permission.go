@@ -16,6 +16,7 @@ const (
 	CANManage        Permission = "can.manage"
 	CANReview        Permission = "can.review"
 	CANBypass        Permission = "can.bypass"
+	DashboardsCreate Permission = "dashboards.create"
 	DashboardsManage Permission = "dashboards.manage"
 )
 
@@ -37,7 +38,8 @@ var Catalog = []Definition{
 	{CANManage, "Manage CAN Databases", "Create CAN Databases, propose and merge new versions, and choose which version each vehicle decodes with"},
 	{CANReview, "Review CAN Database changes", "Approve or request changes on proposed CAN Database versions"},
 	{CANBypass, "Bypass CAN review rules", "Merge proposals that have not met their review rules, and change those rules"},
-	{DashboardsManage, "Manage dashboards", "Edit, rename and archive any dashboard, and restrict who can edit them"},
+	{DashboardsCreate, "Create dashboards", "Create, duplicate and edit dashboards, except ones restricted to other people"},
+	{DashboardsManage, "Manage dashboards", "Edit, rename and archive any dashboard, including restricted ones, and choose who can edit them"},
 }
 
 func Valid(key string) bool {

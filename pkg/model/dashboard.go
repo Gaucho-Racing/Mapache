@@ -6,8 +6,9 @@ import (
 )
 
 // Dashboard names no session or vehicle, so one layout opens on any car in
-// its organization. Every member can see it and, unless it is restricted,
-// edit it. Its content lives in insert-only DashboardVersion rows.
+// its organization. Every member can see it; people who can create
+// dashboards can edit it unless it is restricted. Its content lives in
+// insert-only DashboardVersion rows.
 type Dashboard struct {
 	ID         string     `json:"id" gorm:"primaryKey"`
 	OrgID      string     `json:"org_id"`

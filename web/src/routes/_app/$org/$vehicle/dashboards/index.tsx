@@ -38,6 +38,7 @@ import { useAccess, useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { displayName, meQuery, membersQuery } from '@/lib/core'
 import {
+  canCreateDashboards,
   canManageEditing,
   dashboardsQuery,
   lastDashboard,
@@ -64,6 +65,7 @@ function Dashboards() {
   const vehicle = useCurrentVehicle()
   const navigate = useNavigate()
   const access = useAccess(org.id)
+  const creatable = canCreateDashboards(access.can)
   const me = useQuery(meQuery).data?.entity_id
   const dashboards = useQuery(dashboardsQuery(org.id))
   const members = useQuery(membersQuery(org.id))
@@ -97,7 +99,8 @@ function Dashboards() {
     dashboard: d,
     last: d.id === last,
     editedBy: nameOf(d.updated_by),
-    manageable: canManageEditing(d, me, access.can('dashboards.manage')),
+    manageable: canManageEditing(d, me, access.can),
+    creatable,
     onRename: () => setRenaming(d),
     onDuplicate: () => setCopying(d),
     onEditing: () => setSharing(d),
@@ -113,10 +116,12 @@ function Dashboards() {
   return (
     <>
       <PageHeader title="Dashboards" scope="vehicle">
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus />
-          New dashboard
-        </Button>
+        {creatable && (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus />
+            New dashboard
+          </Button>
+        )}
       </PageHeader>
 
       {dashboards.isPending ? null : dashboards.error ? (
@@ -131,10 +136,12 @@ function Dashboards() {
             Lay out charts, maps, video and readouts from your signals. Everyone in {org.name} can use them on any
             vehicle.
           </p>
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus />
-            New dashboard
-          </Button>
+          {creatable && (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus />
+              New dashboard
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-4 p-4 md:p-6">
@@ -195,7 +202,7 @@ function Dashboards() {
               {shown.map((d) => (
                 <DashboardCard key={d.id} {...itemProps(d)} />
               ))}
-              {show === 'active' && !query && (
+              {creatable && show === 'active' && !query && (
                 <button
                   type="button"
                   onClick={() => setCreating(true)}
@@ -252,6 +259,7 @@ type ItemProps = {
   manageable: boolean
   onRename: () => void
   onDuplicate: () => void
+  creatable: boolean
   onEditing: () => void
   onArchive: () => void
   onUnarchive: () => void
@@ -388,12 +396,14 @@ function DashboardMenu({
   manageable,
   onRename,
   onDuplicate,
+  creatable,
   onEditing,
   onArchive,
   onUnarchive,
   className,
 }: Omit<ItemProps, 'last' | 'editedBy'> & { className?: string }) {
   const archived = d.archived_at !== null
+  if (!creatable && !d.can_edit && !manageable) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -408,10 +418,12 @@ function DashboardMenu({
             Rename
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={onDuplicate}>
-          <Copy />
-          Duplicate
-        </DropdownMenuItem>
+        {creatable && (
+          <DropdownMenuItem onSelect={onDuplicate}>
+            <Copy />
+            Duplicate
+          </DropdownMenuItem>
+        )}
         {manageable && !archived && (
           <DropdownMenuItem onSelect={onEditing}>
             <UserPen />

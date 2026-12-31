@@ -132,7 +132,8 @@ func ListDashboardVersions(actor Actor, orgID, dashboardID string) ([]VersionSum
 	return versions, nil
 }
 
-// CreateDashboard adds a dashboard every member can see and edit.
+// CreateDashboard adds a dashboard every member can see and everyone who can
+// create dashboards can edit.
 func CreateDashboard(actor Actor, orgID string, in DashboardInput) (*DashboardView, error) {
 	if err := actor.requireUser(); err != nil {
 		return nil, err
@@ -140,6 +141,9 @@ func CreateDashboard(actor Actor, orgID string, in DashboardInput) (*DashboardVi
 	access, err := loadAccess(database.DB, orgID, actor.ID)
 	if err != nil {
 		return nil, err
+	}
+	if !canCreate(access) {
+		return nil, ErrForbidden
 	}
 	if in.Title == nil {
 		return nil, invalid("title is required")
@@ -223,7 +227,7 @@ func UpdateDashboard(actor Actor, orgID, dashboardID string, in DashboardUpdate)
 			if err != nil {
 				return err
 			}
-			if !is(d.CreatedBy, actor.ID) && !access.Has(permission.DashboardsManage) {
+			if !canManageEditing(d, actor, access) {
 				return ErrForbidden
 			}
 		}
@@ -251,8 +255,14 @@ func SetDashboardArchived(actor Actor, orgID, dashboardID string, archived bool)
 }
 
 // setEditors replaces a dashboard's editors, keeping when and by whom the
-// ones that stay were added.
+// ones that stay were added. Only new editors must be able to create
+// dashboards, so someone who lost that permission doesn't block changes to
+// the rest of the list.
 func setEditors(tx *gorm.DB, d *model.Dashboard, editors []string, actor Actor) error {
+	current, err := dashboardEditors(tx, d.ID)
+	if err != nil {
+		return err
+	}
 	if len(editors) > 0 {
 		var users int64
 		if err := tx.Raw(`SELECT count(*) FROM core.memberships WHERE org_id = ? AND entity_id IN ? AND entity_type = 'user'`,
@@ -261,6 +271,18 @@ func setEditors(tx *gorm.DB, d *model.Dashboard, editors []string, actor Actor) 
 		}
 		if int(users) != len(editors) {
 			return invalid("editors must be people in the organization")
+		}
+		for _, entityID := range editors {
+			if slices.Contains(current, entityID) {
+				continue
+			}
+			access, err := loadAccess(tx, d.OrgID, entityID)
+			if err != nil {
+				return err
+			}
+			if !canCreate(access) {
+				return invalid("editors must have permission to create dashboards")
+			}
 		}
 	}
 	remove := tx.Where("dashboard_id = ?", d.ID)
@@ -311,12 +333,23 @@ func changeDashboard(actor Actor, orgID, dashboardID string, change func(*gorm.D
 	return dashboardView(database.DB, actor, access, dashboardID, 0)
 }
 
-// canEdit mirrors the web app: anyone can edit an unrestricted dashboard; a
-// restricted one only its creator, its editors and people with
-// dashboards.manage.
+// The web app mirrors these. dashboards.manage allows everything on every
+// dashboard; dashboards.create allows creating and editing, but a restricted
+// dashboard only by its creator and its editors.
+func canCreate(access *Access) bool {
+	return access.Has(permission.DashboardsCreate) || access.Has(permission.DashboardsManage)
+}
+
 func canEdit(d *model.Dashboard, editors []string, actor Actor, access *Access) bool {
-	return !d.Restricted || is(d.CreatedBy, actor.ID) || slices.Contains(editors, actor.ID) ||
-		access.Has(permission.DashboardsManage)
+	if access.Has(permission.DashboardsManage) {
+		return true
+	}
+	return access.Has(permission.DashboardsCreate) &&
+		(!d.Restricted || is(d.CreatedBy, actor.ID) || slices.Contains(editors, actor.ID))
+}
+
+func canManageEditing(d *model.Dashboard, actor Actor, access *Access) bool {
+	return access.Has(permission.DashboardsManage) || (access.Has(permission.DashboardsCreate) && is(d.CreatedBy, actor.ID))
 }
 
 func dashboardEditors(db *gorm.DB, dashboardID string) ([]string, error) {

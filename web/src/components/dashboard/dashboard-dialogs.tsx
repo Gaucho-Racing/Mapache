@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { useOrg } from '@/hooks/use-org'
 import { useWhileOpen } from '@/hooks/use-while-open'
-import { displayName, membersQuery, type Member } from '@/lib/core'
+import { displayName, membersQuery, rolesQuery, type Member } from '@/lib/core'
 import {
   dashboardVersionQuery,
   dashboardVersionsQuery,
@@ -44,7 +44,9 @@ export function NewDashboardDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{shown ? 'Duplicate dashboard' : 'New dashboard'}</DialogTitle>
-          <DialogDescription>Everyone in the organization can open and edit it, on any vehicle.</DialogDescription>
+          <DialogDescription>
+            Everyone in the organization can open it on any vehicle, and anyone who can create dashboards can edit it.
+          </DialogDescription>
         </DialogHeader>
         <NewDashboardForm copy={shown} onDone={() => onOpenChange(false)} onCreated={onCreated} />
       </DialogContent>
@@ -264,10 +266,24 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
   const [restricted, setRestricted] = useState(dashboard.restricted)
   const [editors, setEditors] = useState(dashboard.editors)
 
-  const people = useMemo(() => (members.data ?? []).filter((m) => m.entity_type === 'user'), [members.data])
-  const byID = useMemo(() => new Map(people.map((m) => [m.entity_id, m])), [people])
-  const creator = dashboard.created_by ? byID.get(dashboard.created_by) : undefined
-  const listed = editors.flatMap((id) => byID.get(id) ?? [])
+  const roles = useQuery(rolesQuery(org.id))
+  const able = useMemo(() => {
+    const editing = new Set(
+      (roles.data ?? [])
+        .filter(
+          (r) => r.system || r.permissions.includes('dashboards.create') || r.permissions.includes('dashboards.manage'),
+        )
+        .map((r) => r.id),
+    )
+    return new Set((members.data ?? []).filter((m) => m.roles.some((r) => editing.has(r.id))).map((m) => m.entity_id))
+  }, [members.data, roles.data])
+  const people = useMemo(
+    () => (members.data ?? []).filter((m) => m.entity_type === 'user' && able.has(m.entity_id)),
+    [members.data, able],
+  )
+  const everyone = useMemo(() => new Map((members.data ?? []).map((m) => [m.entity_id, m])), [members.data])
+  const creator = dashboard.created_by ? everyone.get(dashboard.created_by) : undefined
+  const listed = editors.flatMap((id) => everyone.get(id) ?? [])
   const candidates = people.filter((m) => m.entity_id !== dashboard.created_by && !editors.includes(m.entity_id))
   const changed =
     restricted !== dashboard.restricted ||
@@ -284,8 +300,8 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
     >
       <div role="radiogroup" aria-label="Who can edit" className="overflow-hidden rounded-lg border">
         <RadioOption selected={!restricted} onSelect={() => setRestricted(false)}>
-          <p className="font-medium">Anyone in the organization</p>
-          <p className="text-muted-foreground">Every member can edit, rename and archive it.</p>
+          <p className="font-medium">Anyone who can create dashboards</p>
+          <p className="text-muted-foreground">They can edit, rename and archive it.</p>
         </RadioOption>
         <RadioOption selected={restricted} onSelect={() => setRestricted(true)}>
           <p className="font-medium">Only specific people</p>
@@ -300,7 +316,7 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
           <MemberPicker
             members={candidates}
             onPick={(m) => setEditors((list) => [...list, m.entity_id])}
-            disabled={members.isPending}
+            disabled={members.isPending || roles.isPending}
           />
           <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
             {creator && <PersonRow person={creator} note="Creator" />}
@@ -308,6 +324,7 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
               <PersonRow
                 key={m.entity_id}
                 person={m}
+                note={roles.data && !able.has(m.entity_id) ? "Can't create dashboards" : undefined}
                 onRemove={() => setEditors((list) => list.filter((id) => id !== m.entity_id))}
               />
             ))}
@@ -318,7 +335,7 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
         </div>
       )}
 
-      <FormError error={members.error ?? update.error} />
+      <FormError error={members.error ?? roles.error ?? update.error} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
@@ -405,7 +422,11 @@ function MemberPicker({
             aria-expanded={shown}
             aria-autocomplete="list"
             autoComplete="off"
-            placeholder={members.length > 0 || disabled ? 'Add people by name or email' : 'Everyone is already added'}
+            placeholder={
+              members.length > 0 || disabled
+                ? 'Add people by name or email'
+                : 'Everyone who can create dashboards is added'
+            }
             disabled={disabled || members.length === 0}
             value={query}
             onChange={(e) => {
