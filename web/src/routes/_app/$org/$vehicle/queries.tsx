@@ -5,32 +5,32 @@ import {
   ChevronDown,
   CircleCheck,
   Code,
-  Eye,
-  EyeOff,
   LoaderCircle,
   Play,
-  Plus,
   Radio,
-  Sigma,
   Table2,
   TableProperties,
   TriangleAlert,
-  X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SearchInput } from '@/components/app/filters'
 import { PageHeader } from '@/components/app/page-header'
-import { LineChart, type LineSeries } from '@/components/charts/line-chart'
+import { LineChart } from '@/components/charts/line-chart'
 import { tickFormat, timeTicks } from '@/components/charts/scale'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
-import { ExpressionInput } from '@/components/query/expression-input'
-import { QueryBuilder, type DeviceOption } from '@/components/query/query-builder'
+import { Charts, type Plot } from '@/components/query/charts'
+import { Empty } from '@/components/query/empty'
+import { LiveBadge } from '@/components/query/live-badge'
+import { type DeviceOption } from '@/components/query/query-builder'
+import { QueryRows } from '@/components/query/query-rows'
+import { domainOf, formatAxis, formatNumber, formatStep, seriesColors } from '@/lib/chart-format'
+import { nextName, plainQueries, resolveDraft, type Draft } from '@/lib/query-drafts'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Segmented } from '@/components/ui/segmented'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useLiveQuery, type LiveStatus } from '@/hooks/use-live-query'
+import { useLiveQuery } from '@/hooks/use-live-query'
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { request } from '@/lib/api'
@@ -48,7 +48,7 @@ import {
   type SQLResult,
 } from '@/lib/query'
 import { devicesQuery } from '@/lib/core'
-import { emptyBuilt, fromExpr, toExpr, type Built } from '@/lib/query-builder'
+import { emptyBuilt, toExpr } from '@/lib/query-builder'
 import { vehicleSignalsQuery } from '@/lib/signals'
 import { cn } from '@/lib/utils'
 
@@ -92,8 +92,6 @@ const defaults: Search = {
   resolution: '100ms',
 }
 
-type Draft = MetricQuery & { built?: Built | null }
-
 const defaultSQL = `SELECT ts, *
 FROM signals
 ORDER BY ts DESC
@@ -122,15 +120,6 @@ export const Route = createFileRoute('/_app/$org/$vehicle/queries')({
 function QueriesPage() {
   const vehicle = useCurrentVehicle()
   return <Queries key={vehicle.id} />
-}
-
-const seriesColors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)']
-const letters = 'abcdefghijklmnopqrstuvwxyz'
-
-function nextName(queries: MetricQuery[]) {
-  const used = new Set(queries.map((q) => q.name))
-  for (const l of letters) if (!used.has(l)) return l
-  return `q${queries.length + 1}`
 }
 
 function Queries() {
@@ -166,27 +155,14 @@ function Queries() {
     setRunAt(Date.now())
     if (search.mode === 'metrics') {
       setSearch({
-        queries: drafts
-          .filter((q) => q.expr.trim())
-          .map(({ name, expr, hidden }) => (hidden ? { name, expr, hidden } : { name, expr })),
+        queries: plainQueries(drafts),
       })
     } else setSearch({ sql: sqlDraft })
   }
 
   const catalogData = catalog.data
-  const resolve = (q: Draft): Draft =>
-    q.built === undefined && catalogData
-      ? { ...q, built: fromExpr(q.expr, catalogData.aggs, catalogData.functions) }
-      : q
-  const rows = useMemo(
-    () =>
-      catalogData
-        ? drafts.map((q) =>
-            q.built === undefined ? { ...q, built: fromExpr(q.expr, catalogData.aggs, catalogData.functions) } : q,
-          )
-        : drafts,
-    [drafts, catalogData],
-  )
+  const resolve = (q: Draft): Draft => resolveDraft(q, catalogData)
+  const rows = useMemo(() => drafts.map((q) => resolveDraft(q, catalogData)), [drafts, catalogData])
 
   const runRef = useRef(run)
   useEffect(() => {
@@ -430,8 +406,6 @@ function Reference({ mode, catalog }: { mode: Mode; catalog: Catalog | undefined
   )
 }
 
-type Plot = { x: number[]; series: { name: string; label: string; values: number[] }[]; stepMs: number }
-
 function Metrics({
   orgId,
   vehicleId,
@@ -459,7 +433,6 @@ function Metrics({
   onRun: () => void
   signalNames: string[]
 }) {
-  const catalog = useQuery(catalogQuery)
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [showSql, setShowSql] = useState(false)
   const committed = search.queries
@@ -506,126 +479,20 @@ function Metrics({
 
   const stats: QueryStats | null = live ? (stream.frame?.stats ?? null) : (history.data?.stats ?? null)
   const warnings = live ? (stream.frame?.warnings ?? []) : (history.data?.warnings ?? [])
-  const queryNames = drafts.map((q) => q.name)
-  const update = (i: number, patch: Partial<Draft>) =>
-    setDrafts((qs) => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)))
-  const toBuilder = (q: Draft) => (catalog.data ? fromExpr(q.expr, catalog.data.aggs, catalog.data.functions) : null)
 
   return (
     <>
       <Panel title="Queries" channel="Metrics" bodyClassName="space-y-2">
-        {drafts.map((q, i) => (
-          <div key={q.name} className="flex items-start gap-2" onFocus={() => onFocusQuery(i)}>
-            <span
-              className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border font-mono text-xs',
-                q.hidden ? 'text-subtle-foreground' : 'text-foreground',
-              )}
-            >
-              {q.name}
-            </span>
-            <div className="min-w-0 flex-1">
-              {q.built && catalog.data ? (
-                <QueryBuilder
-                  value={q.built}
-                  onChange={(built) => {
-                    update(i, { built, expr: toExpr(built) })
-                    onBuilderChange()
-                  }}
-                  catalog={catalog.data}
-                  signals={signalNames}
-                  devices={devices}
-                />
-              ) : (
-                <ExpressionInput
-                  label={`Query ${q.name}`}
-                  value={q.expr}
-                  onChange={(expr) => update(i, { expr })}
-                  onSubmit={onRun}
-                  signals={signalNames}
-                  functions={catalog.data?.functions ?? []}
-                  aggs={catalog.data?.aggs ?? []}
-                  queryNames={queryNames.filter((n) => n !== q.name)}
-                  problem={problem?.query === q.name ? problem : null}
-                  placeholder={q.built === null && !q.expr ? '$a * $b / 1000' : 'avg:inverter.motor_temp'}
-                />
-              )}
-              {q.built && problem?.query === q.name && (
-                <p className="mt-1 text-xs text-destructive">{problem.message}</p>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-pressed={!q.built}
-              aria-label={q.built ? `Edit ${q.name} as text` : `Edit ${q.name} in the builder`}
-              title={
-                q.built || toBuilder(q)
-                  ? q.built
-                    ? 'Edit as text'
-                    : 'Edit in the builder'
-                  : 'This expression uses more than the builder can show'
-              }
-              disabled={!q.built && !toBuilder(q)}
-              onClick={() => update(i, { built: q.built ? null : toBuilder(q) })}
-            >
-              <Code />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label={q.hidden ? `Show ${q.name}` : `Hide ${q.name}`}
-              title={q.hidden ? 'Hidden from results; other queries can still use it' : 'Hide from results'}
-              onClick={() => update(i, { hidden: !q.hidden })}
-            >
-              {q.hidden ? <EyeOff /> : <Eye />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label={`Remove ${q.name}`}
-              disabled={drafts.length === 1}
-              onClick={() => setDrafts((qs) => qs.filter((_, j) => j !== i))}
-            >
-              <X />
-            </Button>
-          </div>
-        ))}
-        <div className="flex items-center gap-2 pt-1">
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={drafts.length >= 26}
-            onClick={() => setDrafts((qs) => [...qs, { name: nextName(qs), expr: '', built: emptyBuilt() }])}
-          >
-            <Plus />
-            Add query
-          </Button>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={drafts.length >= 26 || drafts.length === 0}
-            onClick={() =>
-              setDrafts((qs) => [
-                ...qs,
-                {
-                  name: nextName(qs),
-                  expr: qs
-                    .map((q) => `$${q.name}`)
-                    .slice(0, 2)
-                    .join(' + '),
-                  built: null,
-                },
-              ])
-            }
-          >
-            <Sigma />
-            Add formula
-          </Button>
-        </div>
+        <QueryRows
+          drafts={drafts}
+          setDrafts={setDrafts}
+          signals={signalNames}
+          devices={devices}
+          problem={problem}
+          onBuilderChange={onBuilderChange}
+          onRun={onRun}
+          onFocusQuery={onFocusQuery}
+        />
         {problem && !problem.query && <p className="text-sm text-destructive">{problem.message}</p>}
       </Panel>
 
@@ -691,68 +558,6 @@ function StatsLine({ stats }: { stats: QueryStats }) {
       {stats.buckets.toLocaleString()} points · {formatStep(stats.step_ms)} step
       {stats.rows_read > 0 && ` · ${formatCompact(stats.rows_read)} read`} · {Math.round(stats.elapsed_ms)} ms
     </>
-  )
-}
-
-const liveStates: Record<LiveStatus, { label: string; icon: ReactNode }> = {
-  connecting: { label: 'Connecting', icon: <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" /> },
-  live: { label: 'Live', icon: <LiveDot className="size-1.5" /> },
-  reconnecting: { label: 'Reconnecting', icon: <TriangleAlert className="size-3.5 text-status-warning" /> },
-  failed: { label: 'Stopped', icon: <TriangleAlert className="size-3.5 text-status-critical" /> },
-}
-
-function LiveBadge({ status, lagMs }: { status: LiveStatus; lagMs?: number }) {
-  const s = liveStates[status]
-  return (
-    <span className="flex items-center gap-1.5 text-xs font-medium" title="Time from the device's clock to this page">
-      {s.icon}
-      {s.label}
-      {status === 'live' && lagMs !== undefined && (
-        <span className="font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
-          {Math.max(0, Math.round(lagMs))} ms behind
-        </span>
-      )}
-    </span>
-  )
-}
-
-function Charts({ plot }: { plot: Plot }) {
-  const [hover, setHover] = useState<number | null>(null)
-  const groups: Plot['series'][] = []
-  for (let i = 0; i < plot.series.length; i += 4) groups.push(plot.series.slice(i, i + 4))
-  const from = plot.x[0]
-  const to = plot.x[plot.x.length - 1]
-  return (
-    <div className="space-y-4">
-      {groups.map((group, gi) => {
-        const lines: LineSeries[] = group.map((s, i) => ({
-          key: s.name,
-          label: s.label,
-          color: seriesColors[i],
-          values: s.values,
-        }))
-        const domain = domainOf(group.flatMap((s) => s.values))
-        if (!domain || plot.x.length < 2) {
-          return <Empty key={gi}>No readings in this range for {group.map((s) => s.name).join(', ')}.</Empty>
-        }
-        return (
-          <LineChart
-            key={gi}
-            x={plot.x}
-            series={lines}
-            domain={domain}
-            unit=""
-            height={groups.length > 1 ? 200 : 280}
-            formatX={tickFormat(from, to)}
-            formatY={formatAxis}
-            formatValue={formatNumber}
-            ticks={timeTicks}
-            hover={hover}
-            onHover={setHover}
-          />
-        )
-      })}
-    </div>
   )
 }
 
@@ -1046,42 +851,4 @@ function ViewToggle({ view, onChange }: { view: 'chart' | 'table'; onChange: (v:
       ))}
     </div>
   )
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">{children}</div>
-}
-
-function domainOf(values: number[]): [number, number] | null {
-  let min = Infinity
-  let max = -Infinity
-  for (const v of values) {
-    if (!Number.isFinite(v)) continue
-    if (v < min) min = v
-    if (v > max) max = v
-  }
-  if (min === Infinity) return null
-  const span = max - min
-  const pad = span > Math.abs(max) * 1e-9 ? span * 0.05 : Math.max(1, Math.abs(max) * 0.05)
-  return [min - pad, max + pad]
-}
-
-function formatNumber(v: number) {
-  if (!Number.isFinite(v)) return '–'
-  const a = Math.abs(v)
-  if (a >= 1e9 || (a > 0 && a < 1e-3)) return v.toExponential(3)
-  return v.toLocaleString(undefined, { maximumFractionDigits: a >= 100 ? 1 : 3 })
-}
-
-function formatAxis(v: number) {
-  const a = Math.abs(v)
-  if (a >= 1e6 || (a > 0 && a < 1e-3)) return v.toExponential(1)
-  return v.toLocaleString(undefined, { maximumFractionDigits: 2 })
-}
-
-function formatStep(ms: number) {
-  if (ms < 1000) return `${+ms.toFixed(3)}ms`
-  if (ms < 60_000) return `${+(ms / 1000).toFixed(3)}s`
-  if (ms < 3_600_000) return `${+(ms / 60_000).toFixed(2)}m`
-  return `${+(ms / 3_600_000).toFixed(2)}h`
 }

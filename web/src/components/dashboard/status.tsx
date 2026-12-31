@@ -20,9 +20,9 @@ export function StatusLabel({ severity }: { severity: Severity }) {
 
 export function LiveDot({ className }: { className?: string }) {
   return (
-    <span className={cn('relative flex size-2', className)}>
+    <span className={cn('relative flex size-2 shrink-0', className)}>
       <span className="absolute inline-flex size-full animate-ping rounded-full bg-status-good opacity-60" />
-      <span className="relative inline-flex size-2 rounded-full bg-status-good" />
+      <span className="relative inline-flex size-full rounded-full bg-status-good" />
     </span>
   )
 }
