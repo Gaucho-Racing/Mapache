@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Check } from 'lucide-react'
+import { Check, Monitor, Moon, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { Field, FormError } from '@/components/app/form'
 import { ImageUploadButton } from '@/components/app/image-crop-dialog'
@@ -21,6 +21,7 @@ import {
   type Units,
   type User,
 } from '@/lib/core'
+import { useTheme } from '@/lib/theme'
 import { unitLabels } from '@/lib/units'
 
 export const Route = createFileRoute('/_app/account')({
@@ -183,11 +184,25 @@ function Password({ email }: { email: string }) {
 }
 
 function Preferences({ me }: { me: User }) {
+  const { theme, setTheme } = useTheme()
   const save = useSaveUnits()
   const value: Units | 'org' = me.units ?? 'org'
   return (
     <Panel title="Preferences" bodyClassName="pt-1">
       <div className="space-y-3">
+        <Field label="Appearance" hint="Saved on this device.">
+          <Segmented
+            label="Appearance"
+            value={theme}
+            options={[
+              { value: 'dark', label: 'Dark', icon: Moon },
+              { value: 'light', label: 'Light', icon: Sun },
+              { value: 'system', label: 'System', icon: Monitor },
+            ]}
+            onChange={setTheme}
+            className="max-w-md"
+          />
+        </Field>
         <Field label="Units" hint="Speed, distance and altitude everywhere you look.">
           <Segmented
             label="Units"

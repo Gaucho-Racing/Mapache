@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronsUpDown, Settings2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { ThemeToggle } from '@/components/app/theme-toggle'
 import { VehicleStatus } from '@/components/app/vehicle-status'
 import {
   DropdownMenu,
@@ -40,10 +39,7 @@ export function PageHeader({ title, scope, parent, children }: PageHeaderProps) 
         )}
         <span className="truncate font-medium">{title}</span>
       </nav>
-      <div className="ml-auto flex items-center gap-2">
-        {children}
-        <ThemeToggle />
-      </div>
+      <div className="ml-auto flex items-center gap-2">{children}</div>
     </header>
   )
 }

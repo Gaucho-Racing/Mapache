@@ -206,7 +206,7 @@ function Sessions() {
                       <Link
                         to="/$org/$vehicle/sessions/$session"
                         params={{ org: org.slug, vehicle: vehicle.slug, session: s.id }}
-                        className="font-medium outline-none after:absolute after:inset-0 hover:underline focus-visible:underline"
+                        className="font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
                       >
                         {sessionTitle(s)}
                       </Link>
