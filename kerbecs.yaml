@@ -63,6 +63,12 @@ upstreams:
     instances:
       - http://signals:8086
 
+  query:
+    name: mapache-query
+    version: 4.0.0
+    instances:
+      - http://query:8087
+
   admin:
     name: mapache-admin
     version: 4.0.0
@@ -138,6 +144,15 @@ routes:
     match:
       path: /api/signals/*
     upstream: signals
+    rewrite:
+      strip_prefix: /api
+    envelope: default
+
+  # Live queries upgrade to a WebSocket, which kerbecs passes through.
+  - name: query
+    match:
+      path: /api/query/*
+    upstream: query
     rewrite:
       strip_prefix: /api
     envelope: default

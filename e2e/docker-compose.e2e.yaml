@@ -51,6 +51,10 @@ services:
     environment:
       SESSIONS_CACHE_TTL: 1s
 
+  query:
+    environment:
+      QUERY_CACHE_TTL: 1s
+
   # The suite never sends real email, whatever the developer's .env holds.
   auth:
     ports: !reset []

@@ -9,6 +9,7 @@ use (
 	./media
 	./migrator
 	./pkg
+	./query
 	./sessions
 	./signals
 	./transcoder
