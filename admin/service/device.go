@@ -66,7 +66,7 @@ func ListOrgDevices(ctx context.Context, orgID string) ([]Device, error) {
 	return rows, nil
 }
 
-var DeviceKinds = []string{"mobile", "tcm", "custom"}
+var DeviceKinds = []string{"mobile", "tcm", "custom", "wingest"}
 
 type DeviceFilter struct {
 	Query  string

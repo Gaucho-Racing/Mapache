@@ -61,8 +61,13 @@ func createDevice(t *testing.T, o org, u user, name string) device {
 
 func createMobileDevice(t *testing.T, o org, u user, name, hardwareID string) device {
 	t.Helper()
+	return createHardwareDevice(t, o, u, "mobile", name, hardwareID)
+}
+
+func createHardwareDevice(t *testing.T, o org, u user, kind, name, hardwareID string) device {
+	t.Helper()
 	var d device
-	body := map[string]string{"kind": "mobile", "name": name, "hardware_id": hardwareID}
+	body := map[string]string{"kind": kind, "name": name, "hardware_id": hardwareID}
 	call(t, http.MethodPost, devicesPath(o), body, u.Token).expect(t, http.StatusCreated).decode(t, &d)
 	return d
 }
@@ -383,6 +388,55 @@ func TestMobileDeviceRegistration(t *testing.T) {
 	if elsewhere.ID == phone.ID {
 		t.Errorf("the same hardware in another organization reused device %s", phone.ID)
 	}
+}
+
+func TestWingestDeviceRegistration(t *testing.T) {
+	owner := newUser(t)
+	o := createOrg(t, owner)
+	v := createVehicle(t, o, owner, "GR26", "gr26")
+
+	pc := createHardwareDevice(t, o, owner, "wingest", "Sim rig", "  win:4C4C4544-0042  ")
+	if pc.Kind != "wingest" || pc.HardwareID == nil || *pc.HardwareID != "win:4C4C4544-0042" || len(pc.Connections) != 0 {
+		t.Errorf("created wingest device = %+v", pc)
+	}
+
+	for name, body := range map[string]map[string]string{
+		"wingest without hardware_id":     {"kind": "wingest", "name": "No id"},
+		"wingest with blank hardware":     {"kind": "wingest", "name": "Blank", "hardware_id": "  "},
+		"wingest with oversized hardware": {"kind": "wingest", "name": "Long", "hardware_id": strings.Repeat("x", 201)},
+	} {
+		if r := call(t, http.MethodPost, devicesPath(o), body, owner.Token); r.Status != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400; body: %s", name, r.Status, r.Body)
+		}
+	}
+
+	msg := call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "custom", "name": "Laptop", "hardware_id": "win:LAPTOP"}, owner.Token).
+		expect(t, http.StatusBadRequest).message(t)
+	if msg != "hardware_id is only for mobile and wingest devices" {
+		t.Errorf("custom with hardware_id message = %q", msg)
+	}
+
+	var taken struct {
+		Message string  `json:"message"`
+		Device  *device `json:"device"`
+	}
+	call(t, http.MethodPost, devicesPath(o), map[string]string{"kind": "wingest", "name": "Second try", "hardware_id": "win:4C4C4544-0042"}, owner.Token).
+		expect(t, http.StatusConflict).decode(t, &taken)
+	if taken.Device == nil || taken.Device.ID != pc.ID || taken.Device.Kind != "wingest" || taken.Device.Name != "Sim rig" {
+		t.Errorf("duplicate hardware conflict carried device %+v, want %s", taken.Device, pc.ID)
+	}
+
+	var listed []device
+	call(t, http.MethodGet, devicesPath(o), nil, owner.Token).expect(t, http.StatusOK).decode(t, &listed)
+	if len(listed) != 1 || listed[0].ID != pc.ID {
+		t.Errorf("listed devices after a duplicate registration = %+v, want only %s", listed, pc.ID)
+	}
+
+	c := connect(t, o, v, pc, owner)
+	if c.Connection.DeviceKind != "wingest" {
+		t.Errorf("connection device kind = %q, want wingest", c.Connection.DeviceKind)
+	}
+	deviceToken(t, c.APIKey)
 }
 
 func TestMobileDeviceUploadsOverMQTTWithItsKey(t *testing.T) {

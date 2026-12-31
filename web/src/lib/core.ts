@@ -127,7 +127,7 @@ export type APIKey = {
   created_at: string
 }
 
-export type DeviceKind = 'mobile' | 'tcm' | 'custom'
+export type DeviceKind = 'mobile' | 'wingest' | 'tcm' | 'custom'
 
 export type Connection = {
   device_id: string
