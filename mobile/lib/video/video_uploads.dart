@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/gateway.dart';
 import '../providers.dart';
+import '../telemetry/recorder.dart';
 import '../telemetry/outbox.dart';
 import 'media_client.dart';
 import 'video_store.dart';
@@ -52,6 +53,7 @@ class VideoUploads extends Notifier<VideoUploadsState> {
 
   Future<void>? _running;
   bool _again = false;
+  bool _sealed = false;
   int _uploaded = 0;
   int _revision = 0;
   Completer<void>? _wake;
@@ -94,6 +96,10 @@ class VideoUploads extends Notifier<VideoUploadsState> {
     var failures = 0;
     var retry = false;
     await store.prune();
+    if (!_sealed) {
+      _sealed = true;
+      await store.sealInterrupted(except: ref.read(recorderProvider.notifier).videoId);
+    }
     do {
       _again = false;
       retry = false;
@@ -166,6 +172,13 @@ class VideoUploads extends Notifier<VideoUploadsState> {
         case 401 || 403:
           throw _Refused(e.message);
         case 404:
+          // Media deletes a video that sat idle with nothing uploaded, so
+          // one that has nothing up yet is simply created again.
+          if (!video.initDone && !await store.anyUploaded(video.localId)) {
+            await store.forgetRemote(video.localId);
+            _again = true;
+            return;
+          }
           await store.setProblem(video.localId, 'Mapache no longer has this video. Its files are kept on the phone.');
           await _changed();
         case 400:

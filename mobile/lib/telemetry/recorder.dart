@@ -103,6 +103,9 @@ class Recorder extends Notifier<RecorderState> {
   /// The video being written now; a recording starts a new one each time
   /// the camera comes back from a pause.
   String? _videoId;
+
+  /// The local video the camera is writing to, if any.
+  String? get videoId => _videoId;
   String? _videoDir;
   int _videoPart = 1;
   bool _videoStarted = false;
