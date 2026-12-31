@@ -37,13 +37,27 @@ export function timeTicks(min: number, max: number, count = 4) {
   return ticks
 }
 
-const minuteFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
-const secondFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+function clockFormat(seconds: boolean, timeZone?: string) {
+  const key = `${seconds}|${timeZone ?? ''}`
+  let f = formats.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(seconds ? { second: '2-digit' } : {}),
+      timeZone,
+    })
+    formats.set(key, f)
+  }
+  return f
+}
 
 // tickFormat labels wall-clock ticks, with seconds when the span is short
 // enough for ticks to fall within the same minute.
-export function tickFormat(min: number, max: number) {
-  const format = max - min <= 10 * 60_000 ? secondFormat : minuteFormat
+export function tickFormat(min: number, max: number, timeZone?: string) {
+  const format = clockFormat(max - min <= 10 * 60_000, timeZone)
   return (ms: number) => format.format(new Date(ms))
 }
 
