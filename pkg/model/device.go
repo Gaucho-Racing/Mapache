@@ -2,14 +2,15 @@ package model
 
 import "time"
 
-// DeviceKind is what is uploading: Mapache Mobile, our TCM, or a third-party
-// device a team built or bought.
+// DeviceKind is what is uploading: Mapache Mobile, our TCM, Mapache Wingest on
+// a Windows PC, or a third-party device a team built or bought.
 type DeviceKind string
 
 const (
-	DeviceKindMobile DeviceKind = "mobile"
-	DeviceKindTCM    DeviceKind = "tcm"
-	DeviceKindCustom DeviceKind = "custom"
+	DeviceKindMobile  DeviceKind = "mobile"
+	DeviceKindTCM     DeviceKind = "tcm"
+	DeviceKindCustom  DeviceKind = "custom"
+	DeviceKindWingest DeviceKind = "wingest"
 )
 
 // Device is an uploader owned by an organization, such as a phone running
@@ -20,7 +21,8 @@ type Device struct {
 	OrgID      string     `json:"org_id"`
 	Kind       DeviceKind `json:"kind"`
 	Name       string     `json:"name"`
-	// HardwareID is set only on mobile devices and is unique per organization.
+	// HardwareID is set only on mobile and wingest devices and is unique per
+	// organization.
 	HardwareID *string   `json:"hardware_id"`
 	CreatedBy  *string   `json:"created_by"`
 	UpdatedBy  *string   `json:"updated_by"`

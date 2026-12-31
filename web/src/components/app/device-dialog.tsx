@@ -22,6 +22,14 @@ import { useWhileOpen } from '@/hooks/use-while-open'
 
 const comingSoon: DeviceKind[] = ['tcm']
 
+const fromAppHints: Partial<Record<DeviceKind, { title: string; description: string }>> = {
+  mobile: { title: 'Register phones from Mapache Mobile', description: 'Sign in on the phone and tap Register.' },
+  wingest: {
+    title: 'Register PCs from Mapache Wingest',
+    description: 'Sign in to Mapache Wingest on the PC to register it.',
+  },
+}
+
 type Step = 'pick' | 'custom'
 
 export function DeviceDialog({
@@ -106,20 +114,17 @@ function AddDevice({
         <DialogTitle>Add device</DialogTitle>
         <DialogDescription>What will upload data to Mapache?</DialogDescription>
       </DialogHeader>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         {(Object.keys(deviceKinds) as DeviceKind[]).map((kind) => {
           const { label, description } = deviceKinds[kind]
           const soon = comingSoon.includes(kind)
-          const fromApp = kind === 'mobile'
+          const fromApp = fromAppHints[kind]
           return (
             <button
               key={kind}
               type="button"
               onClick={() => {
-                if (fromApp)
-                  toast('Register phones from Mapache Mobile', {
-                    description: 'Sign in on the phone and tap Register.',
-                  })
+                if (fromApp) toast(fromApp.title, { description: fromApp.description })
                 else if (soon) toast(`${label} is coming soon`, { description: 'Add a custom device for now.' })
                 else setStep('custom')
               }}

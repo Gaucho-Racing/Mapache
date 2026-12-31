@@ -371,14 +371,15 @@ func TestDeviceConstraints(t *testing.T) {
 	tcmID := id.New(id.Entity)
 	spareID := id.New(id.Entity)
 	otherPhoneID := id.New(id.Entity)
+	simRigID := id.New(id.Entity)
 	orgID := id.New(id.Organization)
 	otherOrgID := id.New(id.Organization)
 	vehicleID := id.New(id.Vehicle)
 	otherVehicleID := id.New(id.Vehicle)
 	phoneKey := id.New(id.APIKey)
 	spareKey := id.New(id.APIKey)
-	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com'), ($2, 'service_account', 'sa@example.com'), ($3, 'device', 'phone@example.com'), ($4, 'device', 'tcm@example.com'), ($5, 'device', 'spare@example.com'), ($6, 'device', 'other@example.com')`,
-		userID, saID, phoneID, tcmID, spareID, otherPhoneID)
+	mustExec(t, db, `INSERT INTO auth.entities (id, type, email) VALUES ($1, 'user', 'owner@example.com'), ($2, 'service_account', 'sa@example.com'), ($3, 'device', 'phone@example.com'), ($4, 'device', 'tcm@example.com'), ($5, 'device', 'spare@example.com'), ($6, 'device', 'other@example.com'), ($7, 'device', 'rig@example.com')`,
+		userID, saID, phoneID, tcmID, spareID, otherPhoneID, simRigID)
 	mustExec(t, db, `INSERT INTO core.organizations (id, slug, name) VALUES ($1, 'gaucho-racing', 'Gaucho Racing'), ($2, 'sandbox', 'Sandbox')`, orgID, otherOrgID)
 	mustExec(t, db, `INSERT INTO core.vehicles (id, org_id, slug, name) VALUES ($1, $2, 'gr26', 'GR26'), ($3, $4, 'gr26', 'GR26')`, vehicleID, orgID, otherVehicleID, otherOrgID)
 	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, kind, name, hardware_id) VALUES ($1, $2, 'mobile', 'Phone', 'ios:AAA'), ($3, $2, 'tcm', 'TCM', NULL), ($4, $2, 'mobile', 'Spare', NULL)`, phoneID, orgID, tcmID, spareID)
@@ -399,7 +400,7 @@ func TestDeviceConstraints(t *testing.T) {
 		{"device kind must be known", `UPDATE core.devices SET kind = 'robot' WHERE entity_id = $1`, []any{tcmID}},
 		{"device names are unique per organization ignoring case", `UPDATE core.devices SET name = 'phone' WHERE entity_id = $1`, []any{tcmID}},
 		{"device names cannot be blank", `UPDATE core.devices SET name = '  ' WHERE entity_id = $1`, []any{tcmID}},
-		{"only mobile devices have a hardware id", `UPDATE core.devices SET hardware_id = 'ios:BBB' WHERE entity_id = $1`, []any{tcmID}},
+		{"only mobile and wingest devices have a hardware id", `UPDATE core.devices SET hardware_id = 'ios:BBB' WHERE entity_id = $1`, []any{tcmID}},
 		{"hardware ids are unique per organization", `UPDATE core.devices SET hardware_id = 'ios:AAA' WHERE entity_id = $1`, []any{spareID}},
 		{"hardware ids cannot be blank", `UPDATE core.devices SET hardware_id = '  ' WHERE entity_id = $1`, []any{spareID}},
 		{"a device connects to a vehicle once", `INSERT INTO core.device_vehicles (org_id, device_id, vehicle_id, api_key_id) VALUES ($1, $2, $3, $4)`, []any{orgID, phoneID, vehicleID, spareKey}},
@@ -413,6 +414,7 @@ func TestDeviceConstraints(t *testing.T) {
 	}
 
 	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, kind, name, hardware_id) VALUES ($1, $2, 'mobile', 'Phone', 'ios:AAA')`, otherPhoneID, otherOrgID)
+	mustExec(t, db, `INSERT INTO core.devices (entity_id, org_id, kind, name, hardware_id) VALUES ($1, $2, 'wingest', 'Sim rig', 'win:AAA')`, simRigID, orgID)
 
 	mustExec(t, db, `DELETE FROM auth.entities WHERE id = $1`, phoneID)
 	var n int

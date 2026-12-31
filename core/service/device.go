@@ -87,11 +87,11 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 	switch *in.Kind {
 	case model.DeviceKindCustom:
 		if in.HardwareID != nil {
-			return nil, invalid("hardware_id is only for mobile devices")
+			return nil, invalid("hardware_id is only for mobile and wingest devices")
 		}
-	case model.DeviceKindMobile:
+	case model.DeviceKindMobile, model.DeviceKindWingest:
 		if in.HardwareID == nil {
-			return nil, invalid("hardware_id is required for mobile devices")
+			return nil, invalid("hardware_id is required for %s devices", *in.Kind)
 		}
 		cleaned, err := cleanName("hardware_id", *in.HardwareID, 200)
 		if err != nil {
@@ -101,7 +101,7 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 	case model.DeviceKindTCM:
 		return nil, invalid("tcm devices cannot be added yet")
 	default:
-		return nil, invalid("kind must be mobile, tcm or custom")
+		return nil, invalid("kind must be mobile, tcm, wingest or custom")
 	}
 	name, err := cleanName("name", *in.Name, 100)
 	if err != nil {
@@ -131,7 +131,7 @@ func CreateDevice(actor Actor, orgID string, in DeviceInput) (*DeviceView, error
 		return nil
 	})
 	if errors.Is(err, ErrDeviceTaken) && hardwareID != nil {
-		// A concurrent registration of the same phone loses the race on the
+		// A concurrent registration of the same machine loses the race on the
 		// hardware index, not the name.
 		if existsErr := checkHardwareFree(orgID, *hardwareID); existsErr != nil {
 			return nil, existsErr

@@ -27,7 +27,7 @@
 <dl class="props">
   <dt>Name</dt><dd>{{.Name}}</dd>
   <dt>Type</dt><dd>{{.Kind}}</dd>
-  {{if eq .Kind "mobile"}}<dt>Hardware ID</dt><dd class="mono">{{with .HardwareID}}{{.}}{{else}}<span class="muted">none</span>{{end}}</dd>{{end}}
+  {{if or (eq .Kind "mobile") (eq .Kind "wingest")}}<dt>Hardware ID</dt><dd class="mono">{{with .HardwareID}}{{.}}{{else}}<span class="muted">none</span>{{end}}</dd>{{end}}
   <dt>Organization</dt><dd><a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a> <span class="muted mono">{{.OrgSlug}}</span></dd>
   <dt>Added by</dt><dd>{{with .CreatedBy}}{{template "entityLink" .}}{{with $.Device.CreatorEmail}} <span class="muted">{{.}}</span>{{end}}{{else}}<span class="muted">deleted entity</span>{{end}}</dd>
   <dt>Updated</dt><dd title="{{ts .UpdatedAt}}">{{ago .UpdatedAt}}</dd>
