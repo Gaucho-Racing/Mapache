@@ -1,6 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Archive, ArchiveRestore, Copy, Ellipsis, LayoutDashboard, Lock, LockOpen, Pencil, Plus } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  Copy,
+  Ellipsis,
+  LayoutDashboard,
+  LayoutGrid,
+  List,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { SearchInput } from '@/components/app/filters'
 import { FormError } from '@/components/app/form'
@@ -147,8 +159,8 @@ function Dashboards() {
               onChange={changeView}
               className="ml-auto"
               options={[
-                { value: 'gallery', label: 'Gallery' },
-                { value: 'list', label: 'List' },
+                { value: 'gallery', label: 'Gallery', icon: LayoutGrid },
+                { value: 'list', label: 'List', icon: List },
               ]}
             />
           </div>
