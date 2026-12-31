@@ -118,7 +118,7 @@ export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, 
   const history = useQuery({
     ...metricsOptions(orgId, vehicleId, queries, interval, points, range, replay !== null),
     enabled: !streaming && queries.length > 0,
-    refetchInterval: !replay && tf.kind === 'relative' && tf.live ? 30_000 : false,
+    refetchInterval: !replay && isLive(tf) ? 30_000 : false,
     placeholderData: keepPreviousData,
   })
 

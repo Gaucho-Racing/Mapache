@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Clock, Globe, Pause, Play } from 'lucide-react'
+import { ChevronDown, Clock, Globe } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { useState } from 'react'
 import { LiveDot } from '@/components/dashboard/status'
@@ -17,7 +17,6 @@ import {
   parseDuration,
   quickRanges,
   resolve,
-  shift,
   timezones,
   toInput,
   zoneAbbreviation,
@@ -45,7 +44,6 @@ export function TimePicker({
     value.kind === 'absolute' ? sessions.find((s) => s.from === value.from && s.to === value.to) : undefined
   const text = session ? session.name : label(value, tz)
   const streaming = isLive(value)
-  const updating = value.kind === 'relative' && value.live
 
   const pick = (tf: Timeframe) => {
     onChange(tf)
@@ -120,44 +118,6 @@ export function TimePicker({
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>
       </PopoverPrimitive.Root>
-
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-8"
-        aria-label={updating ? 'Pause updates' : 'Resume updates'}
-        title={updating ? 'Pause updates' : 'Follow the latest data'}
-        onClick={() => {
-          if (updating) {
-            const { from, to } = resolve(value)
-            onChange({ kind: 'absolute', from, to })
-          } else {
-            const { from, to } = resolve(value)
-            onChange({ kind: 'relative', ms: Math.max(60_000, Math.min(to - from, 90 * 86_400_000)), live: true })
-          }
-        }}
-      >
-        {updating ? <Pause /> : <Play />}
-      </Button>
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-8"
-        aria-label="Earlier"
-        onClick={() => onChange(shift(value, -1))}
-      >
-        <ChevronLeft />
-      </Button>
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-8"
-        aria-label="Later"
-        disabled={value.kind === 'relative'}
-        onClick={() => onChange(shift(value, 1))}
-      >
-        <ChevronRight />
-      </Button>
     </div>
   )
 }
@@ -165,7 +125,7 @@ export function TimePicker({
 function Relative({ value, onPick }: { value: Timeframe; onPick: (tf: Timeframe) => void }) {
   const [text, setText] = useState('')
   const parsed = parseDuration(text)
-  const apply = () => parsed && onPick({ kind: 'relative', ms: parsed, live: true })
+  const apply = () => parsed && onPick({ kind: 'relative', ms: parsed })
   return (
     <div className="w-60 shrink-0 p-2">
       <form
@@ -191,7 +151,7 @@ function Relative({ value, onPick }: { value: Timeframe; onPick: (tf: Timeframe)
             <button
               key={token}
               type="button"
-              onClick={() => onPick({ kind: 'relative', ms, live: true })}
+              onClick={() => onPick({ kind: 'relative', ms })}
               className={cn(
                 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted',
                 active && 'bg-muted font-medium',

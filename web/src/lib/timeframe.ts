@@ -1,12 +1,14 @@
 export type Timeframe =
-  { kind: 'relative'; ms: number; live: boolean } | { kind: 'absolute'; from: number; to: number; label?: string }
+  { kind: 'relative'; ms: number } | { kind: 'absolute'; from: number; to: number; label?: string }
 
-export const maxLiveMs = 6 * 3_600_000
+// Relative ranges up to this long stream live. Longer ones are pinned to the
+// moment they were picked, like any fixed range.
+export const maxLiveMs = 2 * 3_600_000
 
 const units: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 }
 const unitNames: Record<string, string> = { s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week' }
 
-export const quickRanges = ['5m', '15m', '1h', '4h', '12h', '1d', '2d', '7d']
+export const quickRanges = ['5m', '15m', '1h', '2h', '6h', '12h', '1d', '7d']
 
 export function parseDuration(text: string): number | null {
   const m = /^\s*(?:last|past)?\s*(\d+(?:\.\d+)?)\s*(s|m|h|d|w)\w*\s*$/i.exec(text)
@@ -37,11 +39,14 @@ export function resolve(tf: Timeframe, now = Date.now()) {
   return tf.kind === 'relative' ? { from: now - tf.ms, to: now } : { from: tf.from, to: tf.to }
 }
 
-export const isLive = (tf: Timeframe) => tf.kind === 'relative' && tf.live && tf.ms <= maxLiveMs
+export const isLive = (tf: Timeframe) => tf.kind === 'relative' && tf.ms <= maxLiveMs
+
+export function pin(tf: Timeframe, now = Date.now()): Timeframe {
+  return tf.kind === 'relative' && !isLive(tf) ? { kind: 'absolute', from: now - tf.ms, to: now } : tf
+}
 
 export function encode(tf: Timeframe) {
-  if (tf.kind === 'relative') return `${durationToken(tf.ms)}${tf.live ? '' : ':paused'}`
-  return `${tf.from}-${tf.to}`
+  return tf.kind === 'relative' ? durationToken(tf.ms) : `${tf.from}-${tf.to}`
 }
 
 export function decode(text: string | undefined): Timeframe | null {
@@ -52,9 +57,8 @@ export function decode(text: string | undefined): Timeframe | null {
     const to = Number(abs[2])
     return to > from ? { kind: 'absolute', from, to } : null
   }
-  const [span, flag] = text.split(':')
-  const ms = parseDuration(span)
-  return ms ? { kind: 'relative', ms, live: flag !== 'paused' } : null
+  const ms = parseDuration(text.split(':')[0])
+  return ms ? { kind: 'relative', ms } : null
 }
 
 export const timezones = [
@@ -124,11 +128,4 @@ export function label(tf: Timeframe, tz: string) {
   if (tf.label) return tf.label
   const sameDay = formatInstant(tf.from, tz).split(',')[0] === formatInstant(tf.to, tz).split(',')[0]
   return `${formatInstant(tf.from, tz)} – ${formatInstant(tf.to, tz, !sameDay)}`
-}
-
-export function shift(tf: Timeframe, direction: -1 | 1, now = Date.now()): Timeframe {
-  const { from, to } = resolve(tf, now)
-  const span = to - from
-  const nextTo = Math.min(now, to + direction * span)
-  return { kind: 'absolute', from: nextTo - span, to: nextTo }
 }
