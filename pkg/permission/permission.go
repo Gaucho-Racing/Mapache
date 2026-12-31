@@ -5,18 +5,18 @@ package permission
 type Permission string
 
 const (
-	OrgUpdate       Permission = "org.update"
-	OrgDelete       Permission = "org.delete"
-	RolesManage     Permission = "roles.manage"
-	MembersManage   Permission = "members.manage"
-	MembersInvite   Permission = "members.invite"
-	VehiclesManage  Permission = "vehicles.manage"
-	DevicesManage   Permission = "devices.manage"
-	SessionsManage  Permission = "sessions.manage"
-	CANManage       Permission = "can.manage"
-	CANReview       Permission = "can.review"
-	CANBypass       Permission = "can.bypass"
-	TemplatesManage Permission = "templates.manage"
+	OrgUpdate        Permission = "org.update"
+	OrgDelete        Permission = "org.delete"
+	RolesManage      Permission = "roles.manage"
+	MembersManage    Permission = "members.manage"
+	MembersInvite    Permission = "members.invite"
+	VehiclesManage   Permission = "vehicles.manage"
+	DevicesManage    Permission = "devices.manage"
+	SessionsManage   Permission = "sessions.manage"
+	CANManage        Permission = "can.manage"
+	CANReview        Permission = "can.review"
+	CANBypass        Permission = "can.bypass"
+	DashboardsManage Permission = "dashboards.manage"
 )
 
 type Definition struct {
@@ -37,7 +37,7 @@ var Catalog = []Definition{
 	{CANManage, "Manage CAN Databases", "Create CAN Databases, propose and merge new versions, and choose which version each vehicle decodes with"},
 	{CANReview, "Review CAN Database changes", "Approve or request changes on proposed CAN Database versions"},
 	{CANBypass, "Bypass CAN review rules", "Merge proposals that have not met their review rules, and change those rules"},
-	{TemplatesManage, "Manage templates", "Update, rename and archive dashboard templates published by anyone"},
+	{DashboardsManage, "Manage dashboards", "Edit, rename and archive any dashboard, and restrict who can edit them"},
 }
 
 func Valid(key string) bool {

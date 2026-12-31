@@ -12,10 +12,9 @@ import {
   dashboardVersionQuery,
   dashboardVersionsQuery,
   useCreateDashboard,
-  useRenameDashboard,
+  useUpdateDashboard,
   widgetsOf,
   type Dashboard,
-  type DashboardSummary,
 } from '@/lib/dashboards'
 import { formatAgo } from '@/lib/format'
 import { exampleWidgets, type Widget } from '@/lib/widgets'
@@ -41,10 +40,7 @@ export function NewDashboardDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{shown ? 'Duplicate dashboard' : 'New dashboard'}</DialogTitle>
-          <DialogDescription>
-            Dashboards work on every vehicle in the organization. Only you see a new one until you publish it as a
-            template.
-          </DialogDescription>
+          <DialogDescription>Everyone in the organization can open and edit it, on any vehicle.</DialogDescription>
         </DialogHeader>
         {open && <NewDashboardForm copy={shown} onDone={() => onOpenChange(false)} onCreated={onCreated} />}
       </DialogContent>
@@ -107,7 +103,7 @@ export function RenameDashboardDialog({
   dashboard,
   onOpenChange,
 }: {
-  dashboard: DashboardSummary | null
+  dashboard: Dashboard | null
   onOpenChange: (open: boolean) => void
 }) {
   const shown = useWhileOpen(dashboard !== null, dashboard)
@@ -116,11 +112,7 @@ export function RenameDashboardDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Rename dashboard</DialogTitle>
-          <DialogDescription>
-            {shown?.scope === 'template'
-              ? 'Everyone in the organization sees the new title.'
-              : 'Only you see this dashboard.'}
-          </DialogDescription>
+          <DialogDescription>Everyone in the organization sees the new title.</DialogDescription>
         </DialogHeader>
         {shown && <RenameForm key={shown.id} dashboard={shown} onDone={() => onOpenChange(false)} />}
       </DialogContent>
@@ -128,9 +120,9 @@ export function RenameDashboardDialog({
   )
 }
 
-function RenameForm({ dashboard, onDone }: { dashboard: DashboardSummary; onDone: () => void }) {
+function RenameForm({ dashboard, onDone }: { dashboard: Dashboard; onDone: () => void }) {
   const org = useOrg()
-  const rename = useRenameDashboard(org.id)
+  const rename = useUpdateDashboard(org.id)
   const [title, setTitle] = useState(dashboard.title)
   return (
     <form

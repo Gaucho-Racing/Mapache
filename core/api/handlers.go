@@ -373,14 +373,12 @@ func GetDashboard(c *gin.Context) {
 	respond(c, http.StatusOK, dashboard, err)
 }
 
-func RenameDashboard(c *gin.Context) {
-	var in struct {
-		Title *string `json:"title"`
-	}
+func UpdateDashboard(c *gin.Context) {
+	var in service.DashboardUpdate
 	if !bind(c, &in) {
 		return
 	}
-	dashboard, err := service.RenameDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in.Title)
+	dashboard, err := service.UpdateDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in)
 	respond(c, http.StatusOK, dashboard, err)
 }
 
@@ -399,32 +397,13 @@ func GetDashboardVersion(c *gin.Context) {
 	respond(c, http.StatusOK, dashboard, err)
 }
 
-// SaveDashboardVersion answers 201 when the save made a personal copy of a
-// template, so the client can switch to the new dashboard ID.
 func SaveDashboardVersion(c *gin.Context) {
 	var in service.VersionInput
 	if !bind(c, &in) {
 		return
 	}
-	dashboard, forked, err := service.SaveDashboardVersion(actor(c), c.Param("org"), c.Param("dashboard"), in)
-	status := http.StatusOK
-	if forked {
-		status = http.StatusCreated
-	}
-	respond(c, status, dashboard, err)
-}
-
-func PublishDashboard(c *gin.Context) {
-	var in service.PublishInput
-	if c.Request.ContentLength != 0 && !bind(c, &in) {
-		return
-	}
-	template, created, err := service.PublishDashboard(actor(c), c.Param("org"), c.Param("dashboard"), in)
-	status := http.StatusOK
-	if created {
-		status = http.StatusCreated
-	}
-	respond(c, status, template, err)
+	dashboard, err := service.SaveDashboardVersion(actor(c), c.Param("org"), c.Param("dashboard"), in)
+	respond(c, http.StatusOK, dashboard, err)
 }
 
 func ArchiveDashboard(c *gin.Context) {

@@ -18,17 +18,17 @@ const maxDocBytes = 256 << 10
 var (
 	ErrDashboardArchived = errors.New("this dashboard is archived; unarchive it to make changes")
 	ErrStaleVersion      = errors.New("this dashboard has a newer version; reload it before saving")
-	ErrStaleTemplate     = errors.New("this template has a version you have not seen; confirm which version you are replacing")
 )
 
-// DashboardView is a dashboard with its current version. Doc is only filled
-// when a single dashboard is read.
+// DashboardView is a dashboard with its current version and whether the
+// caller may edit it.
 type DashboardView struct {
 	model.Dashboard
 	Version   int             `json:"version"`
-	DocSchema int             `json:"doc_schema,omitempty"`
-	Message   string          `json:"message,omitempty"`
-	Doc       json.RawMessage `json:"doc,omitempty"`
+	DocSchema int             `json:"doc_schema"`
+	Message   string          `json:"message"`
+	Doc       json.RawMessage `json:"doc"`
+	CanEdit   bool            `json:"can_edit" gorm:"-"`
 }
 
 type VersionSummary struct {
@@ -53,39 +53,58 @@ type VersionInput struct {
 	BaseVersion int             `json:"base_version"`
 }
 
-// ListDashboards returns the organization's templates and the caller's own
-// dashboards; other people's personal dashboards are never visible.
+type DashboardUpdate struct {
+	Title      *string `json:"title"`
+	Restricted *bool   `json:"restricted"`
+}
+
+// ListDashboards returns every dashboard in the organization with its
+// current version, archived ones last.
 func ListDashboards(actor Actor, orgID string) ([]DashboardView, error) {
-	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
+	access, err := loadAccess(database.DB, orgID, actor.ID)
+	if err != nil {
 		return nil, err
 	}
 	dashboards := []DashboardView{}
-	err := database.DB.Raw(`
-		SELECT d.*, (SELECT max(v.version) FROM core.dashboard_versions v WHERE v.dashboard_id = d.id) AS version
+	err = database.DB.Raw(`
+		SELECT d.*, v.version, v.doc_schema, v.message, v.doc
 		FROM core.dashboards d
-		WHERE d.org_id = ? AND (d.scope = 'template' OR d.owner_id = ?)
-		ORDER BY d.archived_at IS NOT NULL, d.scope, d.updated_at DESC`, orgID, actor.ID).Scan(&dashboards).Error
+		JOIN LATERAL (
+			SELECT version, doc_schema, message, doc FROM core.dashboard_versions
+			WHERE dashboard_id = d.id ORDER BY version DESC LIMIT 1
+		) v ON true
+		WHERE d.org_id = ?
+		ORDER BY d.archived_at IS NOT NULL, d.updated_at DESC`, orgID).Scan(&dashboards).Error
 	if err != nil {
 		return nil, fmt.Errorf("list dashboards: %w", err)
+	}
+	for i := range dashboards {
+		dashboards[i].CanEdit = canEdit(&dashboards[i].Dashboard, actor, access)
 	}
 	return dashboards, nil
 }
 
 func GetDashboard(actor Actor, orgID, dashboardID string) (*DashboardView, error) {
-	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
+	return GetDashboardVersion(actor, orgID, dashboardID, 0)
+}
+
+// GetDashboardVersion reads one version, or the current one when version is 0.
+func GetDashboardVersion(actor Actor, orgID, dashboardID string, version int) (*DashboardView, error) {
+	access, err := loadAccess(database.DB, orgID, actor.ID)
+	if err != nil {
 		return nil, err
 	}
-	if _, err := visibleDashboard(database.DB, orgID, actor, dashboardID, false); err != nil {
+	if _, err := orgDashboard(database.DB, orgID, dashboardID, false); err != nil {
 		return nil, err
 	}
-	return getDashboardView(database.DB, dashboardID, 0)
+	return dashboardView(database.DB, actor, access, dashboardID, version)
 }
 
 func ListDashboardVersions(actor Actor, orgID, dashboardID string) ([]VersionSummary, error) {
 	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
 		return nil, err
 	}
-	if _, err := visibleDashboard(database.DB, orgID, actor, dashboardID, false); err != nil {
+	if _, err := orgDashboard(database.DB, orgID, dashboardID, false); err != nil {
 		return nil, err
 	}
 	versions := []VersionSummary{}
@@ -98,23 +117,13 @@ func ListDashboardVersions(actor Actor, orgID, dashboardID string) ([]VersionSum
 	return versions, nil
 }
 
-func GetDashboardVersion(actor Actor, orgID, dashboardID string, version int) (*DashboardView, error) {
-	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
-		return nil, err
-	}
-	if _, err := visibleDashboard(database.DB, orgID, actor, dashboardID, false); err != nil {
-		return nil, err
-	}
-	return getDashboardView(database.DB, dashboardID, version)
-}
-
-// CreateDashboard always creates a personal dashboard; templates only come
-// from publishing one.
+// CreateDashboard adds a dashboard every member can see and edit.
 func CreateDashboard(actor Actor, orgID string, in DashboardInput) (*DashboardView, error) {
 	if err := actor.requireUser(); err != nil {
 		return nil, err
 	}
-	if _, err := loadAccess(database.DB, orgID, actor.ID); err != nil {
+	access, err := loadAccess(database.DB, orgID, actor.ID)
+	if err != nil {
 		return nil, err
 	}
 	if in.Title == nil {
@@ -128,156 +137,24 @@ func CreateDashboard(actor Actor, orgID string, in DashboardInput) (*DashboardVi
 	if err != nil {
 		return nil, err
 	}
-	var dashboardID string
+	d := model.Dashboard{ID: id.New(id.Dashboard), OrgID: orgID, Title: title, CreatedBy: &actor.ID, UpdatedBy: &actor.ID}
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		d, err := createPersonal(tx, orgID, actor, title, nil, nil, version)
-		dashboardID = d
-		return err
+		if err := tx.Create(&d).Error; err != nil {
+			return fmt.Errorf("create dashboard: %w", err)
+		}
+		return appendVersion(tx, d.ID, 1, actor, version)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return getDashboardView(database.DB, dashboardID, 0)
+	return dashboardView(database.DB, actor, access, d.ID, 0)
 }
 
-// SaveDashboardVersion appends a version to the caller's own dashboard. Saving
-// over a template never changes it: the edit becomes a personal copy that
-// remembers which template version it started from, and forked reports that.
-func SaveDashboardVersion(actor Actor, orgID, dashboardID string, in VersionInput) (view *DashboardView, forked bool, err error) {
-	if err := actor.requireUser(); err != nil {
-		return nil, false, err
-	}
+// SaveDashboardVersion appends a version. BaseVersion must be the current
+// one, so two people saving from the same version can't overwrite each other
+// unseen.
+func SaveDashboardVersion(actor Actor, orgID, dashboardID string, in VersionInput) (*DashboardView, error) {
 	version, err := cleanVersion(in.Doc, in.DocSchema, in.Message)
-	if err != nil {
-		return nil, false, err
-	}
-	resultID := dashboardID
-	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		if _, err := loadAccess(tx, orgID, actor.ID); err != nil {
-			return err
-		}
-		d, err := visibleDashboard(tx, orgID, actor, dashboardID, true)
-		if err != nil {
-			return err
-		}
-		if d.ArchivedAt != nil {
-			return ErrDashboardArchived
-		}
-		current, err := currentVersion(tx, d.ID)
-		if err != nil {
-			return err
-		}
-		if d.Scope == model.DashboardScopeTemplate {
-			if in.BaseVersion < 1 || in.BaseVersion > current {
-				return invalid("base_version must be a version of this template")
-			}
-			forked = true
-			resultID, err = createPersonal(tx, orgID, actor, d.Title, &d.ID, &in.BaseVersion, version)
-			return err
-		}
-		if in.BaseVersion != current {
-			return ErrStaleVersion
-		}
-		return appendVersion(tx, d.ID, current+1, actor, version)
-	})
-	if err != nil {
-		return nil, false, err
-	}
-	view, err = getDashboardView(database.DB, resultID, 0)
-	return view, forked, err
-}
-
-// PublishDashboard copies the current version of the caller's own dashboard
-// into a template: a new one, or a new version of templateID. The source then
-// records the template version it matches.
-// PublishInput names the template to replace; without one, publishing makes a
-// new template. BaseVersion is the version being replaced, by default the one
-// the published dashboard was copied from.
-type PublishInput struct {
-	TemplateID  *string `json:"template_id"`
-	BaseVersion *int    `json:"base_version"`
-}
-
-func PublishDashboard(actor Actor, orgID, dashboardID string, in PublishInput) (view *DashboardView, created bool, err error) {
-	if err := actor.requireUser(); err != nil {
-		return nil, false, err
-	}
-	var resultID string
-	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		access, err := loadAccess(tx, orgID, actor.ID)
-		if err != nil {
-			return err
-		}
-		source, err := visibleDashboard(tx, orgID, actor, dashboardID, true)
-		if err != nil {
-			return err
-		}
-		if source.Scope != model.DashboardScopePersonal {
-			return invalid("only your own dashboards can be published")
-		}
-		if source.ArchivedAt != nil {
-			return ErrDashboardArchived
-		}
-		latest, err := getDashboardView(tx, source.ID, 0)
-		if err != nil {
-			return err
-		}
-		content := model.DashboardVersion{Doc: latest.Doc, DocSchema: latest.DocSchema, Message: latest.Message}
-
-		var published int
-		if in.TemplateID == nil {
-			created = true
-			resultID = id.New(id.Dashboard)
-			template := model.Dashboard{
-				ID: resultID, OrgID: orgID, Scope: model.DashboardScopeTemplate, Title: source.Title,
-				CreatedBy: &actor.ID, UpdatedBy: &actor.ID,
-			}
-			if err := tx.Create(&template).Error; err != nil {
-				return fmt.Errorf("create template: %w", err)
-			}
-			published = 1
-		} else {
-			template, err := manageableDashboard(tx, orgID, actor, access, *in.TemplateID, true)
-			if err != nil {
-				return err
-			}
-			if template.Scope != model.DashboardScopeTemplate {
-				return invalid("template_id must be a template")
-			}
-			if template.ArchivedAt != nil {
-				return ErrDashboardArchived
-			}
-			current, err := currentVersion(tx, template.ID)
-			if err != nil {
-				return err
-			}
-			base := in.BaseVersion
-			if base == nil && is(source.ForkedFrom, template.ID) {
-				base = source.ForkedFromVersion
-			}
-			if base == nil || *base != current {
-				return ErrStaleTemplate
-			}
-			resultID, published = template.ID, current+1
-		}
-		if err := appendVersion(tx, resultID, published, actor, content); err != nil {
-			return err
-		}
-		return tx.Exec(`UPDATE core.dashboards SET forked_from = ?, forked_from_version = ? WHERE id = ?`,
-			resultID, published, source.ID).Error
-	})
-	if err != nil {
-		return nil, false, err
-	}
-	view, err = getDashboardView(database.DB, resultID, 0)
-	return view, created, err
-}
-
-func RenameDashboard(actor Actor, orgID, dashboardID string, title *string) (*DashboardView, error) {
-	if title == nil {
-		return nil, invalid("title is required")
-	}
-	clean, err := cleanName("title", *title, 100)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +162,50 @@ func RenameDashboard(actor Actor, orgID, dashboardID string, title *string) (*Da
 		if d.ArchivedAt != nil {
 			return ErrDashboardArchived
 		}
-		return tx.Exec(`UPDATE core.dashboards SET title = ?, updated_at = now(), updated_by = ? WHERE id = ?`, clean, actor.ID, d.ID).Error
+		current, err := currentVersion(tx, d.ID)
+		if err != nil {
+			return err
+		}
+		if in.BaseVersion != current {
+			return ErrStaleVersion
+		}
+		return appendVersion(tx, d.ID, current+1, actor, version)
+	})
+}
+
+// UpdateDashboard renames a dashboard or changes who may edit it. Only its
+// creator and people with dashboards.manage can restrict or unrestrict one.
+func UpdateDashboard(actor Actor, orgID, dashboardID string, in DashboardUpdate) (*DashboardView, error) {
+	if in.Title == nil && in.Restricted == nil {
+		return nil, invalid("title or restricted is required")
+	}
+	var title string
+	if in.Title != nil {
+		clean, err := cleanName("title", *in.Title, 100)
+		if err != nil {
+			return nil, err
+		}
+		title = clean
+	}
+	return changeDashboard(actor, orgID, dashboardID, func(tx *gorm.DB, d *model.Dashboard) error {
+		if d.ArchivedAt != nil {
+			return ErrDashboardArchived
+		}
+		updates := map[string]any{"updated_at": gorm.Expr("now()"), "updated_by": actor.ID}
+		if in.Title != nil {
+			updates["title"] = title
+		}
+		if in.Restricted != nil {
+			access, err := loadAccess(tx, orgID, actor.ID)
+			if err != nil {
+				return err
+			}
+			if !is(d.CreatedBy, actor.ID) && !access.Has(permission.DashboardsManage) {
+				return ErrForbidden
+			}
+			updates["restricted"] = *in.Restricted
+		}
+		return tx.Model(&model.Dashboard{}).Where("id = ?", d.ID).Updates(updates).Error
 	})
 }
 
@@ -300,30 +220,41 @@ func SetDashboardArchived(actor Actor, orgID, dashboardID string, archived bool)
 	})
 }
 
+// changeDashboard runs change on a dashboard the caller may edit, holding a
+// row lock so versions are numbered one at a time.
 func changeDashboard(actor Actor, orgID, dashboardID string, change func(*gorm.DB, *model.Dashboard) error) (*DashboardView, error) {
 	if err := actor.requireUser(); err != nil {
 		return nil, err
 	}
+	var access *Access
 	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		access, err := loadAccess(tx, orgID, actor.ID)
+		a, err := loadAccess(tx, orgID, actor.ID)
 		if err != nil {
 			return err
 		}
-		d, err := manageableDashboard(tx, orgID, actor, access, dashboardID, true)
+		access = a
+		d, err := orgDashboard(tx, orgID, dashboardID, true)
 		if err != nil {
 			return err
+		}
+		if !canEdit(d, actor, access) {
+			return ErrForbidden
 		}
 		return change(tx, d)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return getDashboardView(database.DB, dashboardID, 0)
+	return dashboardView(database.DB, actor, access, dashboardID, 0)
 }
 
-// visibleDashboard hides other people's personal dashboards as not found.
-// lock takes a row lock so version numbers are assigned one at a time.
-func visibleDashboard(tx *gorm.DB, orgID string, actor Actor, dashboardID string, lock bool) (*model.Dashboard, error) {
+// canEdit mirrors the web app: anyone can edit an unrestricted dashboard; a
+// restricted one only its creator and people with dashboards.manage.
+func canEdit(d *model.Dashboard, actor Actor, access *Access) bool {
+	return !d.Restricted || is(d.CreatedBy, actor.ID) || access.Has(permission.DashboardsManage)
+}
+
+func orgDashboard(tx *gorm.DB, orgID, dashboardID string, lock bool) (*model.Dashboard, error) {
 	query := `SELECT * FROM core.dashboards WHERE org_id = ? AND id = ?`
 	if lock {
 		query += ` FOR UPDATE`
@@ -332,35 +263,10 @@ func visibleDashboard(tx *gorm.DB, orgID string, actor Actor, dashboardID string
 	if err := tx.Raw(query, orgID, dashboardID).Scan(&d).Error; err != nil {
 		return nil, fmt.Errorf("get dashboard: %w", err)
 	}
-	if d.ID == "" || (d.Scope == model.DashboardScopePersonal && (d.OwnerID == nil || *d.OwnerID != actor.ID)) {
+	if d.ID == "" {
 		return nil, ErrNotFound
 	}
 	return &d, nil
-}
-
-// manageableDashboard is a dashboard the caller may rename, archive or
-// publish into: their own, a template they published, or any template with
-// templates.manage.
-func manageableDashboard(tx *gorm.DB, orgID string, actor Actor, access *Access, dashboardID string, lock bool) (*model.Dashboard, error) {
-	d, err := visibleDashboard(tx, orgID, actor, dashboardID, lock)
-	if err != nil {
-		return nil, err
-	}
-	if d.Scope == model.DashboardScopeTemplate && !is(d.CreatedBy, actor.ID) && !access.Has(permission.TemplatesManage) {
-		return nil, ErrForbidden
-	}
-	return d, nil
-}
-
-func createPersonal(tx *gorm.DB, orgID string, actor Actor, title string, forkedFrom *string, forkedFromVersion *int, version model.DashboardVersion) (string, error) {
-	d := model.Dashboard{
-		ID: id.New(id.Dashboard), OrgID: orgID, Scope: model.DashboardScopePersonal, OwnerID: &actor.ID, Title: title,
-		ForkedFrom: forkedFrom, ForkedFromVersion: forkedFromVersion, CreatedBy: &actor.ID, UpdatedBy: &actor.ID,
-	}
-	if err := tx.Create(&d).Error; err != nil {
-		return "", fmt.Errorf("create dashboard: %w", err)
-	}
-	return d.ID, appendVersion(tx, d.ID, 1, actor, version)
 }
 
 func appendVersion(tx *gorm.DB, dashboardID string, number int, actor Actor, version model.DashboardVersion) error {
@@ -383,8 +289,7 @@ func currentVersion(tx *gorm.DB, dashboardID string) (int, error) {
 	return current, nil
 }
 
-// getDashboardView reads one version, or the current one when version is 0.
-func getDashboardView(db *gorm.DB, dashboardID string, version int) (*DashboardView, error) {
+func dashboardView(db *gorm.DB, actor Actor, access *Access, dashboardID string, version int) (*DashboardView, error) {
 	var view DashboardView
 	if err := db.Raw(`SELECT * FROM core.dashboards WHERE id = ?`, dashboardID).Scan(&view.Dashboard).Error; err != nil {
 		return nil, fmt.Errorf("get dashboard: %w", err)
@@ -405,11 +310,12 @@ func getDashboardView(db *gorm.DB, dashboardID string, version int) (*DashboardV
 		return nil, fmt.Errorf("get dashboard version: %w", err)
 	}
 	view.Version, view.DocSchema, view.Message, view.Doc = v.Version, v.DocSchema, v.Message, v.Doc
+	view.CanEdit = canEdit(&view.Dashboard, actor, access)
 	return &view, nil
 }
 
-// cleanVersion checks the document's shape only. Widget params cannot be
-// validated until widget versions and their schemas are stored.
+// cleanVersion checks the document's shape only; widgets are the web app's
+// concern.
 func cleanVersion(doc json.RawMessage, docSchema int, message string) (model.DashboardVersion, error) {
 	var object map[string]json.RawMessage
 	if len(doc) == 0 || json.Unmarshal(doc, &object) != nil || object == nil {

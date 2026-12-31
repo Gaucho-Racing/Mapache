@@ -27,7 +27,7 @@ var defaultRoles = []struct {
 	{"Admin", "Manage the organization, its roles and its members", false, []permission.Permission{
 		permission.OrgUpdate, permission.RolesManage, permission.MembersManage, permission.MembersInvite,
 		permission.VehiclesManage, permission.DevicesManage, permission.CANManage, permission.CANReview, permission.CANBypass,
-		permission.TemplatesManage,
+		permission.DashboardsManage,
 	}},
 	{"Member", "Access to the organization's data", false, nil},
 }

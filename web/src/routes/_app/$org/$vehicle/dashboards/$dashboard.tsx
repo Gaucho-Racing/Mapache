@@ -7,10 +7,10 @@ import {
   Ellipsis,
   History,
   LayoutDashboard,
+  Lock,
+  LockOpen,
   Pencil,
   Plus,
-  Share2,
-  Upload,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { FormError } from '@/components/app/form'
@@ -30,20 +30,19 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ApiError } from '@/lib/api'
-import { devicesQuery, meQuery } from '@/lib/core'
+import { devicesQuery, displayName, meQuery, membersQuery } from '@/lib/core'
 import {
-  canManage,
+  canRestrict,
   dashboardKeys,
   dashboardQuery,
-  dashboardsQuery,
   lastDashboard,
   loadDraft,
   rememberDashboard,
   sameWidgets,
   storeDraft,
   useSaveDashboard,
-  usePublishDashboard,
   useSetDashboardArchived,
+  useUpdateDashboard,
   widgetsOf,
   type Dashboard as DashboardModel,
 } from '@/lib/dashboards'
@@ -138,10 +137,11 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
   const tz = search.tz ?? 'local'
   const access = useAccess(org.id)
   const me = useQuery(meQuery).data?.entity_id
-  const manageTemplates = access.can('templates.manage')
-  const manage = canManage(dashboard, me, manageTemplates)
-  const template = dashboard.scope === 'template'
   const archived = dashboard.archived_at !== null
+  const readOnly = archived || !dashboard.can_edit
+  const restrictable = canRestrict(dashboard, me, access.can('dashboards.manage'))
+  const members = useQuery(membersQuery(org.id))
+  const creator = members.data?.find((m) => m.entity_id === dashboard.created_by)
 
   const draft = useDraft(dashboard)
   const { widgets, setWidgets, dirty } = draft
@@ -150,15 +150,8 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
   const save = useSaveDashboard(org.id)
   const client = useQueryClient()
   const setArchived = useSetDashboardArchived(org.id)
-  const publish = usePublishDashboard(org.id)
-  const all = useQuery(dashboardsQuery(org.id))
-  const source = dashboard.forked_from ? all.data?.find((d) => d.id === dashboard.forked_from) : undefined
-  const updatable =
-    dashboard.scope === 'personal' &&
-    source?.scope === 'template' &&
-    !source.archived_at &&
-    canManage(source, me, manageTemplates)
-  const problem = save.error ?? setArchived.error ?? publish.error
+  const update = useUpdateDashboard(org.id)
+  const problem = save.error ?? setArchived.error ?? update.error
 
   const open = (id: string) =>
     navigate({
@@ -167,19 +160,15 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
       search: (prev) => prev,
     })
 
+  // Saving replaces whatever is current; when someone saved since these
+  // changes started, the banner says so first. A save that races another one
+  // is refused, and refetching then shows that banner.
   function commit() {
     save.mutate(
-      // A template copy records the version the changes started from; a
-      // personal dashboard replaces whatever is current, which the banner
-      // calls out when it moved on since the changes started.
-      { id: dashboard.id, widgets, baseVersion: template ? draft.base : dashboard.version },
+      { id: dashboard.id, widgets, baseVersion: dashboard.version },
       {
         onError: () => void client.invalidateQueries({ queryKey: dashboardKeys.one(org.id, dashboard.id) }),
-        onSuccess: (saved) => {
-          if (saved.id === dashboard.id) return draft.saved(saved.version)
-          storeDraft(dashboard.id, null)
-          open(saved.id)
-        },
+        onSuccess: (saved) => draft.saved(saved.version),
       },
     )
   }
@@ -301,11 +290,11 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
               Discard
             </Button>
             <Button size="sm" className="h-8" disabled={save.isPending} onClick={commit}>
-              {template ? 'Save as my copy' : 'Save'}
+              Save
             </Button>
           </>
         )}
-        {!archived && (
+        {!readOnly && (
           <Button
             variant={dirty ? 'outline' : 'default'}
             size="sm"
@@ -323,7 +312,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            {manage && !archived && (
+            {!readOnly && (
               <DropdownMenuItem onSelect={() => setDialog('rename')}>
                 <Pencil />
                 Rename
@@ -337,28 +326,13 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
               <History />
               Version history
             </DropdownMenuItem>
-            {dashboard.scope === 'personal' && !archived && (
-              <>
-                <DropdownMenuSeparator />
-                {updatable && (
-                  <DropdownMenuItem
-                    disabled={dirty || publish.isPending}
-                    onSelect={() => publish.mutate({ id: dashboard.id, templateID: source.id })}
-                  >
-                    <Upload />
-                    <span className="truncate">Update “{source.title}”</span>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  disabled={dirty || publish.isPending}
-                  onSelect={() => publish.mutate({ id: dashboard.id }, { onSuccess: (t) => open(t.id) })}
-                >
-                  <Share2 />
-                  Publish as template
-                </DropdownMenuItem>
-              </>
+            {restrictable && !archived && (
+              <DropdownMenuItem onSelect={() => update.mutate({ id: dashboard.id, restricted: !dashboard.restricted })}>
+                {dashboard.restricted ? <LockOpen /> : <Lock />}
+                {dashboard.restricted ? 'Let anyone edit' : 'Restrict editing'}
+              </DropdownMenuItem>
             )}
-            {manage && (
+            {dashboard.can_edit && (
               <>
                 <DropdownMenuSeparator />
                 {archived ? (
@@ -378,7 +352,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
         </DropdownMenu>
       </PageHeader>
 
-      {(archived || template || problem || draft.behind) && (
+      {(archived || !dashboard.can_edit || problem || draft.behind) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-panel px-4 py-2 text-sm md:px-6">
           {problem ? (
             <FormError error={problem} />
@@ -386,16 +360,16 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
             <span className="text-muted-foreground">This dashboard is archived. Unarchive it to make changes.</span>
           ) : draft.behind ? (
             <span className="text-muted-foreground">
-              {template
-                ? 'This template changed since you started these changes. Saving copies the version you started from.'
-                : 'A newer version was saved since you started these changes. Saving replaces it, and it stays in version history.'}
+              Someone saved a newer version since you started these changes. Saving replaces it, and it stays in version
+              history.
             </span>
           ) : (
-            <span className="text-muted-foreground">
-              This is a template shared with the organization. Changes you save become your own copy.
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <Lock className="size-3.5" />
+              {`Only ${creator ? displayName(creator) : 'its creator'} and people who manage dashboards can edit this. Duplicate it to make your own.`}
             </span>
           )}
-          {archived && manage && (
+          {archived && dashboard.can_edit && (
             <button
               type="button"
               className="text-hud hover:underline"
@@ -419,7 +393,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-20 text-center">
             <LayoutDashboard className="size-6 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">This dashboard has no widgets.</p>
-            {!archived && (
+            {!readOnly && (
               <Button size="sm" onClick={() => setEditing(blankWidget())}>
                 <Plus />
                 Add widget
@@ -443,7 +417,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
                 widget={w}
                 tf={tf}
                 tz={tz}
-                readOnly={archived}
+                readOnly={readOnly}
                 dragging={drag?.id === w.id}
                 onDragStart={(e) => startDrag(e, w)}
                 onResizing={showGrid}
@@ -508,11 +482,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
         open={dialog === 'archive'}
         onOpenChange={(o) => !o && setDialog(null)}
         title={`Archive ${dashboard.title}?`}
-        description={
-          template
-            ? "It leaves everyone's dashboard list and can't be edited. Copies people made are kept, and you can unarchive it later."
-            : "It moves to the archived section of your dashboards and can't be edited. You can unarchive it later."
-        }
+        description="It moves to the archived dashboards for everyone and can't be edited until it's unarchived."
         action="Archive"
         onConfirm={() => setArchived.mutateAsync({ id: dashboard.id, archived: true })}
       />

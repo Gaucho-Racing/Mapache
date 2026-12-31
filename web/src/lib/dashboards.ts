@@ -2,16 +2,14 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { request } from '@/lib/api'
 import { gridColumns, normalizeWidget, type Widget } from '@/lib/widgets'
 
-export type DashboardScope = 'personal' | 'template'
-
-export type DashboardSummary = {
+// Every member sees every dashboard. Anyone can edit one unless it is
+// restricted, which leaves it to its creator and people with
+// dashboards.manage; can_edit is the server's answer for the caller.
+export type Dashboard = {
   id: string
   org_id: string
-  scope: DashboardScope
-  owner_id: string | null
   title: string
-  forked_from: string | null
-  forked_from_version: number | null
+  restricted: boolean
   archived_at: string | null
   archived_by: string | null
   created_by: string | null
@@ -19,9 +17,11 @@ export type DashboardSummary = {
   created_at: string
   updated_at: string
   version: number
+  doc: unknown
+  doc_schema: number
+  message: string
+  can_edit: boolean
 }
-
-export type Dashboard = DashboardSummary & { doc: unknown; doc_schema: number; message?: string }
 
 export type DashboardVersion = {
   version: number
@@ -55,7 +55,7 @@ export const dashboardKeys = {
 export const dashboardsQuery = (orgID: string) =>
   queryOptions({
     queryKey: dashboardKeys.all(orgID),
-    queryFn: () => request<DashboardSummary[]>('GET', base(orgID)),
+    queryFn: () => request<Dashboard[]>('GET', base(orgID)),
   })
 
 export const dashboardQuery = (orgID: string, id: string) =>
@@ -93,8 +93,6 @@ export function useCreateDashboard(orgID: string) {
   )
 }
 
-// Saving a template never changes it: the server makes a personal copy and
-// answers with that instead, so callers compare IDs to notice the fork.
 export function useSaveDashboard(orgID: string) {
   return useDashboardMutation(
     orgID,
@@ -107,9 +105,9 @@ export function useSaveDashboard(orgID: string) {
   )
 }
 
-export function useRenameDashboard(orgID: string) {
-  return useDashboardMutation(orgID, ({ id, title }: { id: string; title: string }) =>
-    request<Dashboard>('PATCH', `${base(orgID)}/${id}`, { title }),
+export function useUpdateDashboard(orgID: string) {
+  return useDashboardMutation(orgID, ({ id, ...input }: { id: string; title?: string; restricted?: boolean }) =>
+    request<Dashboard>('PATCH', `${base(orgID)}/${id}`, input),
   )
 }
 
@@ -119,27 +117,10 @@ export function useSetDashboardArchived(orgID: string) {
   )
 }
 
-// usePublishDashboard copies a personal dashboard into a new template, or
-// into templateID as its next version. The source then tracks the template.
-export function usePublishDashboard(orgID: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, templateID }: { id: string; templateID?: string }) =>
-      request<Dashboard>('POST', `${base(orgID)}/${id}/publish`, templateID ? { template_id: templateID } : {}),
-    onSuccess: (template, { id }) => {
-      client.setQueryData(dashboardKeys.one(orgID, template.id), template)
-      void client.invalidateQueries({ queryKey: dashboardKeys.one(orgID, id) })
-    },
-    onSettled: () => client.invalidateQueries({ queryKey: dashboardKeys.all(orgID) }),
-  })
-}
-
-// canManage mirrors core: people manage their own dashboards, templates they
-// published, and any template with templates.manage.
-export function canManage(d: DashboardSummary, me: string | undefined, manageTemplates: boolean) {
-  if (d.scope === 'personal') return d.owner_id === me
-  return manageTemplates || d.created_by === me
-}
+// canRestrict mirrors core: only a dashboard's creator and people with
+// dashboards.manage decide who may edit it.
+export const canRestrict = (d: Dashboard, me: string | undefined, manage: boolean) =>
+  manage || (me !== undefined && d.created_by === me)
 
 const lastKey = (orgID: string) => `mapache.dashboard.last.${orgID}`
 

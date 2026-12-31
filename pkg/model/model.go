@@ -49,7 +49,5 @@ func All() []any {
 		&VehicleSession{},
 		&Dashboard{},
 		&DashboardVersion{},
-		&SavedView{},
-		&ShareLink{},
 	}
 }

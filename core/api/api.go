@@ -135,11 +135,10 @@ func InitializeRoutes(router *gin.Engine) {
 	core.GET("/orgs/:org/dashboards", ListDashboards)
 	core.POST("/orgs/:org/dashboards", CreateDashboard)
 	core.GET("/orgs/:org/dashboards/:dashboard", GetDashboard)
-	core.PATCH("/orgs/:org/dashboards/:dashboard", RenameDashboard)
+	core.PATCH("/orgs/:org/dashboards/:dashboard", UpdateDashboard)
 	core.GET("/orgs/:org/dashboards/:dashboard/versions", ListDashboardVersions)
 	core.POST("/orgs/:org/dashboards/:dashboard/versions", SaveDashboardVersion)
 	core.GET("/orgs/:org/dashboards/:dashboard/versions/:version", GetDashboardVersion)
-	core.POST("/orgs/:org/dashboards/:dashboard/publish", PublishDashboard)
 	core.POST("/orgs/:org/dashboards/:dashboard/archive", ArchiveDashboard)
 	core.POST("/orgs/:org/dashboards/:dashboard/unarchive", UnarchiveDashboard)
 
@@ -214,7 +213,7 @@ func respond(c *gin.Context, status int, data any, err error) {
 		errors.Is(err, service.ErrCANNameTaken), errors.Is(err, service.ErrVersionInUse), errors.Is(err, service.ErrDatabaseInUse),
 		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime), errors.Is(err, service.ErrBusTaken), errors.Is(err, service.ErrSameRevision),
 		errors.Is(err, service.ErrProposalNotOpen), errors.Is(err, service.ErrProposalNotClosed),
-		errors.Is(err, service.ErrDashboardArchived), errors.Is(err, service.ErrStaleVersion), errors.Is(err, service.ErrStaleTemplate):
+		errors.Is(err, service.ErrDashboardArchived), errors.Is(err, service.ErrStaleVersion):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrDBCTooLarge):
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"message": err.Error()})

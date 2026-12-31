@@ -10,20 +10,18 @@ import (
 )
 
 type dashboard struct {
-	ID                string          `json:"id"`
-	OrgID             string          `json:"org_id"`
-	Scope             string          `json:"scope"`
-	OwnerID           *string         `json:"owner_id"`
-	Title             string          `json:"title"`
-	ForkedFrom        *string         `json:"forked_from"`
-	ForkedFromVersion *int            `json:"forked_from_version"`
-	ArchivedAt        *time.Time      `json:"archived_at"`
-	CreatedBy         *string         `json:"created_by"`
-	UpdatedBy         *string         `json:"updated_by"`
-	Version           int             `json:"version"`
-	DocSchema         int             `json:"doc_schema"`
-	Message           string          `json:"message"`
-	Doc               json.RawMessage `json:"doc"`
+	ID         string          `json:"id"`
+	OrgID      string          `json:"org_id"`
+	Title      string          `json:"title"`
+	Restricted bool            `json:"restricted"`
+	ArchivedAt *time.Time      `json:"archived_at"`
+	CreatedBy  *string         `json:"created_by"`
+	UpdatedBy  *string         `json:"updated_by"`
+	Version    int             `json:"version"`
+	DocSchema  int             `json:"doc_schema"`
+	Message    string          `json:"message"`
+	Doc        json.RawMessage `json:"doc"`
+	CanEdit    bool            `json:"can_edit"`
 }
 
 func dashboardsPath(o org) string {
@@ -64,11 +62,11 @@ func TestCreateAndSaveDashboard(t *testing.T) {
 	o := createOrg(t, owner)
 
 	d := createDashboard(t, o, owner, " Driver review ")
-	if !strings.HasPrefix(d.ID, "dsh_") || d.Scope != "personal" || !is(d.OwnerID, owner.ID) || d.Title != "Driver review" {
+	if !strings.HasPrefix(d.ID, "dsh_") || d.Title != "Driver review" || !is(d.CreatedBy, owner.ID) || d.Restricted || !d.CanEdit {
 		t.Errorf("created dashboard = %+v", d)
 	}
-	if d.Version != 1 || d.DocSchema != 1 || docTitle(t, d) != " Driver review " || d.ForkedFrom != nil {
-		t.Errorf("created dashboard version = %d, doc = %s, forked_from = %v", d.Version, d.Doc, d.ForkedFrom)
+	if d.Version != 1 || d.DocSchema != 1 || docTitle(t, d) != " Driver review " {
+		t.Errorf("created dashboard version = %d, doc = %s", d.Version, d.Doc)
 	}
 
 	var saved dashboard
@@ -105,123 +103,75 @@ func TestCreateAndSaveDashboard(t *testing.T) {
 	for _, body := range invalid {
 		call(t, http.MethodPost, dashboardsPath(o), body, owner.Token).expect(t, http.StatusBadRequest)
 	}
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+d.ID, map[string]any{}, owner.Token).expect(t, http.StatusBadRequest)
 }
 
-func TestPersonalDashboardsArePrivate(t *testing.T) {
-	owner := newUser(t)
-	o := createOrg(t, owner)
-	teammate := join(t, o, owner, rolesOf(t, o, owner)["Admin"].ID)
-	outsider := newUser(t)
-
-	mine := createDashboard(t, o, owner, "Mine")
-	theirs := createDashboard(t, o, teammate, "Theirs")
-
-	var list []dashboard
-	call(t, http.MethodGet, dashboardsPath(o), nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
-	if len(list) != 1 || list[0].ID != mine.ID || list[0].Version != 1 || list[0].Doc != nil {
-		t.Errorf("owner's list = %+v, want only their dashboard without its doc", list)
-	}
-
-	for _, path := range []string{"", "/versions", "/versions/1"} {
-		call(t, http.MethodGet, dashboardsPath(o)+"/"+theirs.ID+path, nil, owner.Token).expect(t, http.StatusNotFound)
-	}
-	saveVersion(t, o, owner, theirs.ID, 1, layout("Hijack")).expect(t, http.StatusNotFound)
-	call(t, http.MethodPatch, dashboardsPath(o)+"/"+theirs.ID, map[string]string{"title": "Hijack"}, owner.Token).expect(t, http.StatusNotFound)
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+theirs.ID+"/publish", nil, owner.Token).expect(t, http.StatusNotFound)
-
-	call(t, http.MethodGet, dashboardsPath(o), nil, outsider.Token).expect(t, http.StatusNotFound)
-	call(t, http.MethodGet, dashboardsPath(o)+"/"+mine.ID, nil, outsider.Token).expect(t, http.StatusNotFound)
-	elsewhere := createOrg(t, outsider)
-	call(t, http.MethodGet, dashboardsPath(elsewhere)+"/"+mine.ID, nil, outsider.Token).expect(t, http.StatusNotFound)
-}
-
-func TestEditingATemplateMakesAPersonalCopy(t *testing.T) {
+func TestDashboardsAreSharedWithTheOrg(t *testing.T) {
 	owner := newUser(t)
 	o := createOrg(t, owner)
 	member := join(t, o, owner, rolesOf(t, o, owner)["Member"].ID)
+	outsider := newUser(t)
 
-	source := createDashboard(t, o, owner, "Driver review")
-	var template dashboard
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", nil, owner.Token).expect(t, http.StatusCreated).decode(t, &template)
-	if template.ID == source.ID || template.Scope != "template" || template.OwnerID != nil || !is(template.CreatedBy, owner.ID) {
-		t.Errorf("template = %+v", template)
-	}
-	if template.Version != 1 || docTitle(t, template) != "Driver review" || template.Title != "Driver review" {
-		t.Errorf("template version = %d, title = %q, doc = %s", template.Version, template.Title, template.Doc)
-	}
-	call(t, http.MethodGet, dashboardsPath(o)+"/"+source.ID, nil, owner.Token).expect(t, http.StatusOK).decode(t, &source)
-	if !is(source.ForkedFrom, template.ID) || source.ForkedFromVersion == nil || *source.ForkedFromVersion != 1 {
-		t.Errorf("source forked_from = %v@%v, want the template it was published to", source.ForkedFrom, source.ForkedFromVersion)
-	}
-
-	var seen dashboard
-	call(t, http.MethodGet, dashboardsPath(o)+"/"+template.ID, nil, member.Token).expect(t, http.StatusOK).decode(t, &seen)
-	if seen.ID != template.ID {
-		t.Errorf("member reads %+v, want the template", seen)
-	}
-
-	var copied dashboard
-	saveVersion(t, o, member, template.ID, 1, layout("My review")).expect(t, http.StatusCreated).decode(t, &copied)
-	if copied.ID == template.ID || copied.Scope != "personal" || !is(copied.OwnerID, member.ID) || copied.Title != "Driver review" {
-		t.Errorf("copy = %+v", copied)
-	}
-	if !is(copied.ForkedFrom, template.ID) || copied.ForkedFromVersion == nil || *copied.ForkedFromVersion != 1 || copied.Version != 1 || docTitle(t, copied) != "My review" {
-		t.Errorf("copy forked_from = %v@%v, version %d, doc %s", copied.ForkedFrom, copied.ForkedFromVersion, copied.Version, copied.Doc)
-	}
-	call(t, http.MethodGet, dashboardsPath(o)+"/"+template.ID, nil, member.Token).expect(t, http.StatusOK).decode(t, &seen)
-	if seen.Version != 1 || docTitle(t, seen) != "Driver review" {
-		t.Errorf("template changed to version %d with doc %s, want untouched", seen.Version, seen.Doc)
-	}
-
-	saveVersion(t, o, owner, template.ID, 1, layout("Publisher edits")).expect(t, http.StatusCreated)
-	saveVersion(t, o, member, template.ID, 2, layout("Unknown base")).expect(t, http.StatusBadRequest)
+	d := createDashboard(t, o, owner, "Shared")
 
 	var list []dashboard
 	call(t, http.MethodGet, dashboardsPath(o), nil, member.Token).expect(t, http.StatusOK).decode(t, &list)
-	ids := make([]string, len(list))
-	for i, d := range list {
-		ids[i] = d.ID
+	if len(list) != 1 || list[0].ID != d.ID || list[0].Version != 1 || docTitle(t, list[0]) != "Shared" || !list[0].CanEdit {
+		t.Errorf("member's list = %+v, want the owner's dashboard with its doc", list)
 	}
-	if len(list) != 2 || !slices.Contains(ids, template.ID) || !slices.Contains(ids, copied.ID) {
-		t.Errorf("member's list = %v, want the template and their copy", ids)
+
+	var saved dashboard
+	saveVersion(t, o, member, d.ID, 1, layout("Member edit")).expect(t, http.StatusOK).decode(t, &saved)
+	if saved.Version != 2 || !is(saved.UpdatedBy, member.ID) {
+		t.Errorf("member's save = %+v", saved)
 	}
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+d.ID, map[string]string{"title": "Renamed"}, member.Token).expect(t, http.StatusOK)
+
+	call(t, http.MethodGet, dashboardsPath(o), nil, outsider.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, dashboardsPath(o)+"/"+d.ID, nil, outsider.Token).expect(t, http.StatusNotFound)
+	elsewhere := createOrg(t, outsider)
+	call(t, http.MethodGet, dashboardsPath(elsewhere)+"/"+d.ID, nil, outsider.Token).expect(t, http.StatusNotFound)
+	saveVersion(t, o, outsider, d.ID, 2, layout("Hijack")).expect(t, http.StatusNotFound)
 }
 
-func TestRepublishingATemplate(t *testing.T) {
+func TestRestrictedDashboards(t *testing.T) {
 	owner := newUser(t)
 	o := createOrg(t, owner)
 	roles := rolesOf(t, o, owner)
-	if !slices.Contains(roles["Admin"].Permissions, "templates.manage") {
-		t.Errorf("admin permissions = %v, want templates.manage", roles["Admin"].Permissions)
+	if !slices.Contains(roles["Admin"].Permissions, "dashboards.manage") {
+		t.Errorf("admin permissions = %v, want dashboards.manage", roles["Admin"].Permissions)
 	}
-	admin := join(t, o, owner, roles["Admin"].ID)
+	creator := join(t, o, owner, roles["Member"].ID)
 	member := join(t, o, owner, roles["Member"].ID)
+	admin := join(t, o, owner, roles["Admin"].ID)
 
-	source := createDashboard(t, o, member, "Bench")
-	var template dashboard
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", nil, member.Token).expect(t, http.StatusCreated).decode(t, &template)
+	d := createDashboard(t, o, creator, "Pit wall")
+	restrict := func(u user, on bool) response {
+		return call(t, http.MethodPatch, dashboardsPath(o)+"/"+d.ID, map[string]bool{"restricted": on}, u.Token)
+	}
+	restrict(member, true).expect(t, http.StatusForbidden)
 
-	saveVersion(t, o, member, source.ID, 1, layout("Bench v2")).expect(t, http.StatusOK)
-	var updated dashboard
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", map[string]string{"template_id": template.ID}, member.Token).
-		expect(t, http.StatusOK).decode(t, &updated)
-	if updated.ID != template.ID || updated.Version != 2 || docTitle(t, updated) != "Bench v2" {
-		t.Errorf("republished template = %+v, doc %s", updated, updated.Doc)
+	var restricted dashboard
+	restrict(creator, true).expect(t, http.StatusOK).decode(t, &restricted)
+	if !restricted.Restricted || !restricted.CanEdit {
+		t.Errorf("after restricting = %+v", restricted)
 	}
 
-	other := join(t, o, owner, roles["Member"].ID)
-	otherSource := createDashboard(t, o, other, "Not mine")
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+otherSource.ID+"/publish", map[string]string{"template_id": template.ID}, other.Token).expect(t, http.StatusForbidden)
-	call(t, http.MethodPatch, dashboardsPath(o)+"/"+template.ID, map[string]string{"title": "Renamed"}, other.Token).expect(t, http.StatusForbidden)
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+template.ID+"/archive", nil, other.Token).expect(t, http.StatusForbidden)
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+template.ID+"/publish", nil, member.Token).expect(t, http.StatusBadRequest)
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", map[string]string{"template_id": otherSource.ID}, member.Token).expect(t, http.StatusNotFound)
-
-	var renamed dashboard
-	call(t, http.MethodPatch, dashboardsPath(o)+"/"+template.ID, map[string]string{"title": "Bench test"}, admin.Token).expect(t, http.StatusOK).decode(t, &renamed)
-	if renamed.Title != "Bench test" || !is(renamed.UpdatedBy, admin.ID) {
-		t.Errorf("renamed template = %+v", renamed)
+	var seen dashboard
+	call(t, http.MethodGet, dashboardsPath(o)+"/"+d.ID, nil, member.Token).expect(t, http.StatusOK).decode(t, &seen)
+	if seen.CanEdit {
+		t.Error("member can edit a restricted dashboard, want read-only")
 	}
+	saveVersion(t, o, member, d.ID, 1, layout("Nope")).expect(t, http.StatusForbidden)
+	call(t, http.MethodPatch, dashboardsPath(o)+"/"+d.ID, map[string]string{"title": "Nope"}, member.Token).expect(t, http.StatusForbidden)
+	call(t, http.MethodPost, dashboardsPath(o)+"/"+d.ID+"/archive", nil, member.Token).expect(t, http.StatusForbidden)
+	restrict(member, false).expect(t, http.StatusForbidden)
+
+	saveVersion(t, o, admin, d.ID, 1, layout("Admin edit")).expect(t, http.StatusOK)
+	saveVersion(t, o, creator, d.ID, 2, layout("Creator edit")).expect(t, http.StatusOK)
+
+	restrict(admin, false).expect(t, http.StatusOK)
+	saveVersion(t, o, member, d.ID, 3, layout("Open again")).expect(t, http.StatusOK)
 }
 
 func TestArchivedDashboardsRejectChanges(t *testing.T) {
@@ -236,41 +186,13 @@ func TestArchivedDashboardsRejectChanges(t *testing.T) {
 	}
 	saveVersion(t, o, owner, d.ID, 1, layout("Nope")).expect(t, http.StatusConflict)
 	call(t, http.MethodPatch, dashboardsPath(o)+"/"+d.ID, map[string]string{"title": "Nope"}, owner.Token).expect(t, http.StatusConflict)
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+d.ID+"/publish", nil, owner.Token).expect(t, http.StatusConflict)
+
+	var list []dashboard
+	call(t, http.MethodGet, dashboardsPath(o), nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
+	if len(list) != 1 || list[0].ArchivedAt == nil {
+		t.Errorf("list = %+v, want the archived dashboard", list)
+	}
 
 	call(t, http.MethodPost, dashboardsPath(o)+"/"+d.ID+"/unarchive", nil, owner.Token).expect(t, http.StatusOK)
 	saveVersion(t, o, owner, d.ID, 1, layout("Back")).expect(t, http.StatusOK)
-}
-
-func TestPublishRefusesAVersionNotSeen(t *testing.T) {
-	first := newUser(t)
-	o := createOrg(t, first)
-	second := join(t, o, first, rolesOf(t, o, first)["Admin"].ID)
-
-	source := createDashboard(t, o, first, "Review")
-	var template, copied, published dashboard
-	call(t, http.MethodPost, dashboardsPath(o)+"/"+source.ID+"/publish", nil, first.Token).expect(t, http.StatusCreated).decode(t, &template)
-	saveVersion(t, o, second, template.ID, 1, layout("Second")).expect(t, http.StatusCreated).decode(t, &copied)
-	saveVersion(t, o, first, source.ID, 1, layout("First")).expect(t, http.StatusOK)
-
-	publish := func(id string, body map[string]any, u user) response {
-		body["template_id"] = template.ID
-		return call(t, http.MethodPost, dashboardsPath(o)+"/"+id+"/publish", body, u.Token)
-	}
-	publish(source.ID, map[string]any{}, first).expect(t, http.StatusOK)
-	publish(copied.ID, map[string]any{}, second).expect(t, http.StatusConflict)
-	publish(copied.ID, map[string]any{"base_version": 1}, second).expect(t, http.StatusConflict)
-
-	call(t, http.MethodGet, dashboardsPath(o)+"/"+template.ID, nil, second.Token).expect(t, http.StatusOK).decode(t, &published)
-	if published.Version != 2 || docTitle(t, published) != "First" {
-		t.Errorf("template = version %d with %s, want the first admin's version 2", published.Version, published.Doc)
-	}
-	publish(copied.ID, map[string]any{"base_version": 2}, second).expect(t, http.StatusOK).decode(t, &published)
-	if published.Version != 3 || docTitle(t, published) != "Second" {
-		t.Errorf("template = version %d with %s, want version 3 after confirming", published.Version, published.Doc)
-	}
-
-	unrelated := createDashboard(t, o, second, "Unrelated")
-	publish(unrelated.ID, map[string]any{}, second).expect(t, http.StatusConflict)
-	publish(unrelated.ID, map[string]any{"base_version": 3}, second).expect(t, http.StatusOK)
 }
