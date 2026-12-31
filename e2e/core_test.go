@@ -258,8 +258,8 @@ func TestInviteAndAccept(t *testing.T) {
 		len(members[i].Roles) != 1 || members[i].Roles[0].ID != memberRole.ID {
 		t.Fatalf("members = %+v, want the invitee with their profile and the Member role", members)
 	}
-	if p := permissionsOf(t, o, invitee); p.Owner || len(p.Permissions) != 0 {
-		t.Errorf("invitee permissions = %+v, want none", p)
+	if p := permissionsOf(t, o, invitee); p.Owner || !slices.Equal(p.Permissions, []string{"dashboards.create"}) {
+		t.Errorf("invitee permissions = %+v, want only dashboards.create", p)
 	}
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": newEmail()}, invitee.Token).expect(t, http.StatusForbidden)
 	call(t, http.MethodPost, "/api/core/orgs/"+o.ID+"/invites", map[string]any{"email": invitee.Email}, owner.Token).expect(t, http.StatusConflict)

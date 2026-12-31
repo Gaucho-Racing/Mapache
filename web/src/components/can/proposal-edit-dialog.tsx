@@ -31,7 +31,7 @@ export function ProposalEditDialog({
           <DialogTitle>Edit #{proposal.number}</DialogTitle>
           <DialogDescription>The title becomes the version&apos;s note when it&apos;s merged.</DialogDescription>
         </DialogHeader>
-        {open && <EditForm orgID={orgID} proposal={proposal} onDone={() => onOpenChange(false)} />}
+        <EditForm orgID={orgID} proposal={proposal} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

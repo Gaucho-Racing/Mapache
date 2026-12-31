@@ -2,6 +2,7 @@ import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { notFound, redirect, useParams } from '@tanstack/react-router'
 import { useOrg } from '@/hooks/use-org'
 import { orgsQuery, vehiclesQuery, type Organization, type Vehicle } from '@/lib/core'
+import { lastDashboard } from '@/lib/dashboards'
 
 export function useVehicles() {
   const org = useOrg()
@@ -28,12 +29,15 @@ export function useCurrentVehicle(): Vehicle {
   return vehicle
 }
 
-// Where /app and /$org land: the newest active vehicle's dashboard, or the vehicles page
-// when there is no active vehicle to show.
+// Where /app and /$org land: the newest active vehicle on the dashboard last
+// opened in the org, or the vehicles page when there is no active vehicle.
 export async function landOn(queryClient: QueryClient, org: Organization): Promise<never> {
   const vehicle = newestActive(await queryClient.ensureQueryData(vehiclesQuery(org.id)))
   if (!vehicle) throw redirect({ to: '/$org/vehicles', params: { org: org.slug } })
-  throw redirect({ to: '/$org/$vehicle/dashboard', params: { org: org.slug, vehicle: vehicle.slug } })
+  const dashboard = lastDashboard(org.id)
+  const params = { org: org.slug, vehicle: vehicle.slug }
+  if (dashboard) throw redirect({ to: '/$org/$vehicle/dashboards/$dashboard', params: { ...params, dashboard } })
+  throw redirect({ to: '/$org/$vehicle/dashboards', params })
 }
 
 // Route guard for any route with a $vehicle param: 404 unless the org has a vehicle with that slug.

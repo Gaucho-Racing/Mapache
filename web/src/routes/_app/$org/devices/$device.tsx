@@ -11,7 +11,7 @@ import { KafkaDialog } from '@/components/app/kafka-dialog'
 import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
 import { PageHeader } from '@/components/app/page-header'
 import { SettingRow } from '@/components/app/setting-row'
-import { RadioOption } from '@/components/app/radio-option'
+import { RadioCards, RadioOption } from '@/components/app/radio-option'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { ActivityCharts } from '@/components/ingest/activity-charts'
@@ -701,14 +701,14 @@ function ConnectForm({
           </Link>
         </div>
       ) : (
-        <div role="radiogroup" className="divide-y overflow-hidden rounded-lg border">
+        <RadioCards label="Vehicle" className="max-h-80 overflow-y-auto p-0.5">
           {available.map((v) => (
             <RadioOption key={v.id} selected={choice === v.id} onSelect={() => setPicked(v.id)}>
               <div className="font-medium">{v.name}</div>
               <div className="font-mono text-xs text-muted-foreground">{v.slug}</div>
             </RadioOption>
           ))}
-        </div>
+        </RadioCards>
       )}
       <FormError error={connect.error} />
       <DialogFooter>

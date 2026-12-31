@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 
 type Indicator = { left: number; width: number }
@@ -12,7 +12,7 @@ export function Segmented<T extends string>({
   className,
 }: {
   value: T
-  options: { value: T; label: string }[]
+  options: { value: T; label: string; icon?: ComponentType<{ className?: string }> }[]
   onChange: (value: T) => void
   disabled?: boolean
   label?: string
@@ -68,11 +68,12 @@ export function Segmented<T extends string>({
           disabled={disabled}
           onClick={() => onChange(o.value)}
           className={cn(
-            'relative flex-1 rounded-sm px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
+            'relative flex flex-1 items-center justify-center gap-1.5 rounded-sm px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
             value === o.value && 'font-medium text-foreground',
             value === o.value && !indicator && 'bg-panel shadow-xs dark:bg-muted dark:shadow-none',
           )}
         >
+          {o.icon && <o.icon className="size-3.5 shrink-0" />}
           {o.label}
         </button>
       ))}

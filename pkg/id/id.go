@@ -34,6 +34,7 @@ const (
 	CANProposal       Prefix = "cpr"
 	CANRevision       Prefix = "cpv"
 	CANReview         Prefix = "crw"
+	Dashboard         Prefix = "dsh"
 )
 
 func New(p Prefix) string {

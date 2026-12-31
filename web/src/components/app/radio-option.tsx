@@ -1,13 +1,31 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-export function RadioOption({
+export function RadioCards({
+  label,
+  className,
+  children,
+}: {
+  label?: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn('grid gap-2', className)}>
+      {children}
+    </div>
+  )
+}
+
+export function OptionCard({
   selected,
   onSelect,
+  className,
   children,
 }: {
   selected: boolean
   onSelect: () => void
+  className?: string
   children: ReactNode
 }) {
   return (
@@ -23,12 +41,17 @@ export function RadioOption({
         }
       }}
       className={cn(
-        'flex cursor-pointer gap-3 px-3 py-2.5 text-sm outline-none focus-visible:bg-panel-raised',
-        selected && 'bg-panel-raised',
+        'cursor-pointer rounded-lg border bg-panel text-sm transition-colors outline-none',
+        'hover:border-border-strong focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        selected && 'border-hud bg-hud/10 ring-1 ring-hud hover:border-hud',
+        className,
       )}
     >
-      <span className={cn('mt-1 size-3.5 shrink-0 rounded-full border', selected && 'border-4 border-hud')} />
-      <div className="min-w-0 flex-1">{children}</div>
+      {children}
     </div>
   )
+}
+
+export function RadioOption(props: { selected: boolean; onSelect: () => void; children: ReactNode }) {
+  return <OptionCard {...props} className="px-3.5 py-3" />
 }

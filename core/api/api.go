@@ -132,6 +132,16 @@ func InitializeRoutes(router *gin.Engine) {
 	core.POST("/orgs/:org/devices/:device/disable", DisableDevice)
 	core.POST("/orgs/:org/devices/:device/enable", EnableDevice)
 
+	core.GET("/orgs/:org/dashboards", ListDashboards)
+	core.POST("/orgs/:org/dashboards", CreateDashboard)
+	core.GET("/orgs/:org/dashboards/:dashboard", GetDashboard)
+	core.PATCH("/orgs/:org/dashboards/:dashboard", UpdateDashboard)
+	core.GET("/orgs/:org/dashboards/:dashboard/versions", ListDashboardVersions)
+	core.POST("/orgs/:org/dashboards/:dashboard/versions", SaveDashboardVersion)
+	core.GET("/orgs/:org/dashboards/:dashboard/versions/:version", GetDashboardVersion)
+	core.POST("/orgs/:org/dashboards/:dashboard/archive", ArchiveDashboard)
+	core.POST("/orgs/:org/dashboards/:dashboard/unarchive", UnarchiveDashboard)
+
 	core.GET("/orgs/:org/invites", ListInvites)
 	core.POST("/orgs/:org/invites", CreateInvite)
 	core.DELETE("/orgs/:org/invites/:invite", RevokeInvite)
@@ -202,7 +212,8 @@ func respond(c *gin.Context, status int, data any, err error) {
 		errors.Is(err, service.ErrAlreadyConnected), errors.Is(err, service.ErrKafkaOff), errors.Is(err, service.ErrNoProfile),
 		errors.Is(err, service.ErrCANNameTaken), errors.Is(err, service.ErrVersionInUse), errors.Is(err, service.ErrDatabaseInUse),
 		errors.Is(err, service.ErrSameFile), errors.Is(err, service.ErrEffectiveTime), errors.Is(err, service.ErrBusTaken), errors.Is(err, service.ErrSameRevision),
-		errors.Is(err, service.ErrProposalNotOpen), errors.Is(err, service.ErrProposalNotClosed):
+		errors.Is(err, service.ErrProposalNotOpen), errors.Is(err, service.ErrProposalNotClosed),
+		errors.Is(err, service.ErrDashboardArchived), errors.Is(err, service.ErrStaleVersion):
 		c.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	case errors.Is(err, service.ErrDBCTooLarge):
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"message": err.Error()})
