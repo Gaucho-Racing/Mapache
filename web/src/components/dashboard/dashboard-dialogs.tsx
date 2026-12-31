@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { PersonAvatar } from '@/components/app/person-avatar'
 import { Field, FormError } from '@/components/app/form'
-import { RadioOption } from '@/components/app/radio-option'
+import { OptionCard, RadioCards, RadioOption } from '@/components/app/radio-option'
+import { LayoutPreview } from '@/components/dashboard/layout-preview'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -41,7 +42,7 @@ export function NewDashboardDialog({
   const shown = useWhileOpen(open, copy)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={shown ? 'sm:max-w-md' : 'sm:max-w-xl'}>
         <DialogHeader>
           <DialogTitle>{shown ? 'Duplicate dashboard' : 'New dashboard'}</DialogTitle>
           <DialogDescription>
@@ -66,7 +67,7 @@ function NewDashboardForm({
   const org = useOrg()
   const create = useCreateDashboard(org.id)
   const [title, setTitle] = useState(copy ? `${copy.title} copy` : '')
-  const [start, setStart] = useState<Start>(copy ? 'copy' : 'example')
+  const [start, setStart] = useState<Start>(copy ? 'copy' : 'blank')
 
   return (
     <form
@@ -81,16 +82,11 @@ function NewDashboardForm({
         <Input value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus maxLength={100} />
       </Field>
       {!copy && (
-        <div role="radiogroup" aria-label="Start from" className="overflow-hidden rounded-lg border">
-          <RadioOption selected={start === 'example'} onSelect={() => setStart('example')}>
-            <p className="font-medium">Example</p>
-            <p className="text-muted-foreground">Speed, map, video, G-forces and phone health from phone signals.</p>
-          </RadioOption>
-          <RadioOption selected={start === 'blank'} onSelect={() => setStart('blank')}>
-            <p className="font-medium">Blank</p>
-            <p className="text-muted-foreground">Start with no widgets.</p>
-          </RadioOption>
-        </div>
+        <RadioCards label="Start from" className="grid-cols-2 gap-3">
+          {templates.map((t) => (
+            <TemplateTile key={t.value} template={t} selected={start === t.value} onSelect={() => setStart(t.value)} />
+          ))}
+        </RadioCards>
       )}
       <FormError error={create.error} />
       <div className="flex justify-end gap-2">
@@ -102,6 +98,48 @@ function NewDashboardForm({
         </Button>
       </div>
     </form>
+  )
+}
+
+type Template = { value: Exclude<Start, 'copy'>; name: string; description: string; widgets: Widget[] }
+
+const templates: Template[] = [
+  { value: 'blank', name: 'Blank', description: 'An empty grid to build on.', widgets: [] },
+  {
+    value: 'example',
+    name: 'Example',
+    description: 'Speed, map, video, G-forces and phone health from phone signals.',
+    widgets: exampleWidgets,
+  },
+]
+
+function TemplateTile({
+  template,
+  selected,
+  onSelect,
+}: {
+  template: Template
+  selected: boolean
+  onSelect: () => void
+}) {
+  return (
+    <OptionCard selected={selected} onSelect={onSelect} className="flex flex-col overflow-hidden">
+      <div className="aspect-[16/10] overflow-hidden border-b bg-background p-2.5">
+        {template.widgets.length > 0 ? (
+          <div className="size-full overflow-hidden">
+            <LayoutPreview widgets={template.widgets} />
+          </div>
+        ) : (
+          <div className="flex size-full items-center justify-center rounded-md border border-dashed text-muted-foreground">
+            <Plus className="size-5" />
+          </div>
+        )}
+      </div>
+      <div className="px-3 py-2.5">
+        <p className="font-medium">{template.name}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{template.description}</p>
+      </div>
+    </OptionCard>
   )
 }
 
@@ -298,7 +336,7 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
         update.mutate({ id: dashboard.id, restricted, editors }, { onSuccess: onDone })
       }}
     >
-      <div role="radiogroup" aria-label="Who can edit" className="overflow-hidden rounded-lg border">
+      <RadioCards label="Who can edit">
         <RadioOption selected={!restricted} onSelect={() => setRestricted(false)}>
           <p className="font-medium">Anyone who can create dashboards</p>
           <p className="text-muted-foreground">They can edit, rename and archive it.</p>
@@ -309,7 +347,7 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
             {creator ? displayName(creator) : 'Its creator'}, people who manage dashboards, and the people you add.
           </p>
         </RadioOption>
-      </div>
+      </RadioCards>
 
       {restricted && (
         <div className="space-y-2">

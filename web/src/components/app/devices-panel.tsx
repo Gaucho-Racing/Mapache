@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { DeviceKindIcon } from '@/components/app/device-kind'
 import { FormError } from '@/components/app/form'
 import { KeyDialog, type IssuedKey } from '@/components/app/key-dialog'
-import { RadioOption } from '@/components/app/radio-option'
+import { RadioCards, RadioOption } from '@/components/app/radio-option'
 import { Panel } from '@/components/hud/panel'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -261,7 +261,7 @@ function ConnectForm({
           </Link>
         </div>
       ) : (
-        <div role="radiogroup" className="divide-y overflow-hidden rounded-lg border">
+        <RadioCards label="Device" className="max-h-80 overflow-y-auto p-0.5">
           {available.map((d) => (
             <RadioOption key={d.id} selected={choice === d.id} onSelect={() => setPicked(d.id)}>
               <div className="flex items-center gap-2">
@@ -276,7 +276,7 @@ function ConnectForm({
               </div>
             </RadioOption>
           ))}
-        </div>
+        </RadioCards>
       )}
       <FormError error={devices.error ?? connect.error} />
       <DialogFooter>
