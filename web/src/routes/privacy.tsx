@@ -36,7 +36,7 @@ function Privacy() {
           <li>
             <strong className="text-foreground">Staff sign-in:</strong> Gaucho Racing members who operate Mapache sign
             in to our internal admin tools with Google. For them we receive their Google account&apos;s email address,
-            name and profile photo, which we use to check that they are allowed in, show who they are and record what
+            name, and profile photo, which we use to check that they are allowed in, show who they are, and record what
             they do.
           </li>
         </LegalList>
@@ -49,19 +49,19 @@ function Privacy() {
             each member has.
           </li>
           <li>To send account emails, such as email verification and team invitations.</li>
-          <li>To keep Mapache secure and reliable, investigate misuse and fix problems.</li>
+          <li>To keep Mapache secure and reliable, investigate misuse, and fix problems.</li>
         </LegalList>
         <p>We do not sell your information or use it for advertising.</p>
       </LegalSection>
 
       <LegalSection title="Who can see it">
         <p>
-          Members of an organization can see its vehicles, devices and telemetry, and the names, email addresses and
+          Members of an organization can see its vehicles, devices, and telemetry, and the names, email addresses, and
           roles of its other members. Gaucho Racing members who operate Mapache can access stored data when needed to
-          run, secure or support the service.
+          run, secure, or support the service.
         </p>
         <p>
-          We share information only with service providers that run parts of Mapache for us, such as hosting, network
+          We share information only with service providers that run parts of Mapache for us, such as hosting, network,
           and email delivery providers, and only as needed to provide the service. We may also disclose information if
           the law requires it.
         </p>

@@ -222,7 +222,7 @@ function CreateForm() {
           maxLength={100}
         />
       </Field>
-      <Field label="URL" hint={<SlugHint value={draft.orgSlug} fallback="Lowercase letters, numbers and hyphens." />}>
+      <Field label="URL" hint={<SlugHint value={draft.orgSlug} fallback="Lowercase letters, numbers, and hyphens." />}>
         <Input
           className="h-10 font-mono"
           value={draft.orgSlug}

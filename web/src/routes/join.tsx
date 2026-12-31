@@ -68,7 +68,7 @@ function Preview({ code }: { code: string }) {
     return (
       <AuthCard
         title="Invite code not valid"
-        description="It may have been revoked, expired or used up. Check it with whoever shared it."
+        description="It may have been revoked, expired, or used up. Check it with whoever shared it."
       >
         <div className="space-y-4">
           <p className="text-center font-mono text-sm tracking-widest text-muted-foreground">{code}</p>

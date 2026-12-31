@@ -93,7 +93,7 @@ export function VersionViewer({
           className="h-8"
         />
         <SearchInput
-          placeholder={view === 'signals' ? 'Search signals and messages' : 'Search messages, IDs and signals'}
+          placeholder={view === 'signals' ? 'Search signals and messages' : 'Search messages, IDs, and signals'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="w-full sm:w-72"

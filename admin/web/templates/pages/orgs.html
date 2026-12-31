@@ -1,7 +1,7 @@
 {{define "content"}}
 <h1>Organizations</h1>
 <form class="filters" method="get">
-  <input type="search" name="q" value="{{.Query}}" placeholder="Search by ID, slug or name" autofocus>
+  <input type="search" name="q" value="{{.Query}}" placeholder="Search by ID, slug, or name" autofocus>
   <button type="submit">Search</button>
   {{if .Query}}<a href="{{base}}/orgs">Clear</a>{{end}}
 </form>

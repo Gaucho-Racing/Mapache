@@ -10,7 +10,7 @@ function Terms() {
     <LegalPage title="Terms of Service" updated="December 23, 2026">
       <p>
         These terms apply to Mapache, the telemetry and data platform built and run by Gaucho Racing, UC Santa
-        Barbara&apos;s Formula SAE team, including its website, app, API and devices that upload to it. By using
+        Barbara&apos;s Formula SAE team, including its website, app, API, and devices that upload to it. By using
         Mapache, you agree to these terms.
       </p>
 
@@ -24,8 +24,8 @@ function Terms() {
       <LegalSection title="Organizations and your data">
         <p>
           Data uploaded to Mapache belongs to the organization that uploaded it. You give Gaucho Racing permission to
-          store, process and display that data only as needed to run Mapache for you. Organization owners decide who can
-          join and what each member can see and change.
+          store, process, and display that data only as needed to run Mapache for you. Organization owners decide who
+          can join and what each member can see and change.
         </p>
       </LegalSection>
 
@@ -33,11 +33,11 @@ function Terms() {
         <p>Don&apos;t use Mapache to:</p>
         <LegalList>
           <li>break the law or violate anyone else&apos;s rights;</li>
-          <li>access accounts, organizations or data you haven&apos;t been given access to;</li>
-          <li>probe, disrupt or get around Mapache&apos;s security, rate limits or other protections;</li>
+          <li>access accounts, organizations, or data you haven&apos;t been given access to;</li>
+          <li>probe, disrupt, or get around Mapache&apos;s security, rate limits, or other protections;</li>
           <li>upload malware or anything you don&apos;t have the right to share.</li>
         </LegalList>
-        <p>We may suspend or remove accounts, devices or keys that break these terms or put Mapache at risk.</p>
+        <p>We may suspend or remove accounts, devices, or keys that break these terms or put Mapache at risk.</p>
       </LegalSection>
 
       <LegalSection title="Availability">

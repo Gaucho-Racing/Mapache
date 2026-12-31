@@ -104,7 +104,7 @@ const templates: Template[] = [
   {
     value: 'example',
     name: 'Example',
-    description: 'Speed, map, video, G-forces and phone health from phone signals.',
+    description: 'Speed, map, video, G-forces, and phone health from phone signals.',
     widgets: exampleWidgets,
   },
   { value: 'blank', name: 'Blank', description: 'An empty grid to build on.', widgets: [] },
@@ -336,7 +336,7 @@ function EditingAccessForm({ dashboard, onDone }: { dashboard: Dashboard; onDone
       <RadioCards label="Who can edit">
         <RadioOption selected={!restricted} onSelect={() => setRestricted(false)}>
           <p className="font-medium">Anyone who can create dashboards</p>
-          <p className="text-muted-foreground">They can edit, rename and archive it.</p>
+          <p className="text-muted-foreground">They can edit, rename, and archive it.</p>
         </RadioOption>
         <RadioOption selected={restricted} onSelect={() => setRestricted(true)}>
           <p className="font-medium">Only specific people</p>

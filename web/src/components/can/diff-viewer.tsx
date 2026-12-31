@@ -90,14 +90,14 @@ export function DiffViewer({ diff }: { diff: DBCDiff }) {
 
       {nothing ? (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No messages, signals or nodes changed. Only formatting, comments outside messages or attributes differ; see
+          No messages, signals, or nodes changed. Only formatting, comments outside messages or attributes differ; see
           the file view.
         </p>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput
-              placeholder="Search messages, IDs and signals"
+              placeholder="Search messages, IDs, and signals"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="w-full sm:w-72"

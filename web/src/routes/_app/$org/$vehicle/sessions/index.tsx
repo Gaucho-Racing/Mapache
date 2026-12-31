@@ -182,7 +182,7 @@ function Sessions() {
               <div className="text-sm font-medium">{removed ? 'Nothing removed' : 'No sessions yet'}</div>
               {!removed && (
                 <p className="max-w-sm text-xs text-muted-foreground">
-                  Sessions appear here on their own once this car uploads data, split by gaps, parking and its GPS.
+                  Sessions appear here on their own once this car uploads data, split by gaps, parking, and its GPS.
                 </p>
               )}
             </div>
