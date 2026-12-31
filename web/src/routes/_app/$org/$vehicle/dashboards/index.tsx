@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Segmented } from '@/components/ui/segmented'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { displayName, meQuery, membersQuery } from '@/lib/core'
@@ -38,6 +39,10 @@ export const Route = createFileRoute('/_app/$org/$vehicle/dashboards/')({
 })
 
 type Show = 'active' | 'archived'
+type View = 'gallery' | 'list'
+
+const viewKey = 'mapache.dashboards.view'
+const storedView = (): View => (localStorage.getItem(viewKey) === 'list' ? 'list' : 'gallery')
 
 function Dashboards() {
   const org = useOrg()
@@ -55,6 +60,11 @@ function Dashboards() {
   const [archiving, setArchiving] = useState<Dashboard | null>(null)
   const [show, setShow] = useState<Show>('active')
   const [query, setQuery] = useState('')
+  const [view, setView] = useState<View>(storedView)
+  const changeView = (v: View) => {
+    setView(v)
+    localStorage.setItem(viewKey, v)
+  }
 
   const all = useMemo(() => dashboards.data ?? [], [dashboards.data])
   const archivedCount = all.filter((d) => d.archived_at).length
@@ -68,6 +78,17 @@ function Dashboards() {
     const m = members.data?.find((x) => x.entity_id === id)
     return m ? displayName(m) : null
   }
+  const itemProps = (d: Dashboard): ItemProps => ({
+    dashboard: d,
+    last: d.id === last,
+    editedBy: nameOf(d.updated_by),
+    restrictable: canRestrict(d, me, access.can('dashboards.manage')),
+    onRename: () => setRenaming(d),
+    onDuplicate: () => setCopying(d),
+    onRestrict: () => update.mutate({ id: d.id, restricted: !d.restricted }),
+    onArchive: () => setArchiving(d),
+    onUnarchive: () => archive.mutate({ id: d.id, archived: false }),
+  })
   const openDashboard = (d: Dashboard) =>
     void navigate({
       to: '/$org/$vehicle/dashboards/$dashboard',
@@ -120,38 +141,60 @@ function Dashboards() {
                 ]}
               />
             )}
+            <Segmented
+              label="View"
+              value={view}
+              onChange={changeView}
+              className="ml-auto"
+              options={[
+                { value: 'gallery', label: 'Gallery' },
+                { value: 'list', label: 'List' },
+              ]}
+            />
           </div>
           <FormError error={archive.error ?? update.error} />
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {shown.map((d) => (
-              <DashboardCard
-                key={d.id}
-                dashboard={d}
-                last={d.id === last}
-                editedBy={nameOf(d.updated_by)}
-                restrictable={canRestrict(d, me, access.can('dashboards.manage'))}
-                onRename={() => setRenaming(d)}
-                onDuplicate={() => setCopying(d)}
-                onRestrict={() => update.mutate({ id: d.id, restricted: !d.restricted })}
-                onArchive={() => setArchiving(d)}
-                onUnarchive={() => archive.mutate({ id: d.id, archived: false })}
-              />
-            ))}
-            {show === 'active' && !query && (
-              <button
-                type="button"
-                onClick={() => setCreating(true)}
-                className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-muted-foreground transition-colors outline-none hover:border-border-strong hover:bg-panel hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                <span className="flex size-10 items-center justify-center rounded-lg border bg-panel">
-                  <Plus className="size-4" />
-                </span>
-                <span className="text-sm font-medium">New dashboard</span>
-                <span className="max-w-60 text-center text-xs">Start from the example layout or a blank grid.</span>
-              </button>
-            )}
-          </div>
+          {view === 'list' ? (
+            shown.length > 0 && (
+              <div className="overflow-hidden rounded-xl border bg-panel shadow-xs">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent [&>th]:border-t-0">
+                      <TableHead>Name</TableHead>
+                      <TableHead className="w-24 text-right">Widgets</TableHead>
+                      <TableHead className="w-56">Last edited</TableHead>
+                      <TableHead className="w-40">Editing</TableHead>
+                      <TableHead className="w-12" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map((d) => (
+                      <DashboardRow key={d.id} {...itemProps(d)} />
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {shown.map((d) => (
+                <DashboardCard key={d.id} {...itemProps(d)} />
+              ))}
+              {show === 'active' && !query && (
+                <button
+                  type="button"
+                  onClick={() => setCreating(true)}
+                  className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-muted-foreground transition-colors outline-none hover:border-border-strong hover:bg-panel hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-lg border bg-panel">
+                    <Plus className="size-4" />
+                  </span>
+                  <span className="text-sm font-medium">New dashboard</span>
+                  <span className="max-w-60 text-center text-xs">Start from the example layout or a blank grid.</span>
+                </button>
+              )}
+            </div>
+          )}
           {shown.length === 0 && query && (
             <p className="py-12 text-center text-sm text-muted-foreground">No dashboards match “{query.trim()}”.</p>
           )}
@@ -186,17 +229,7 @@ function Dashboards() {
   )
 }
 
-function DashboardCard({
-  dashboard: d,
-  last,
-  editedBy,
-  restrictable,
-  onRename,
-  onDuplicate,
-  onRestrict,
-  onArchive,
-  onUnarchive,
-}: {
+type ItemProps = {
   dashboard: Dashboard
   last: boolean
   editedBy: string | null
@@ -206,7 +239,9 @@ function DashboardCard({
   onRestrict: () => void
   onArchive: () => void
   onUnarchive: () => void
-}) {
+}
+
+function DashboardCard({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
   const widgets = useMemo(() => widgetsOf(d.doc), [d.doc])
   const unsaved = loadDraft(d.id) !== null
   const archived = d.archived_at !== null
@@ -256,54 +291,130 @@ function DashboardCard({
             {editedBy ? ` by ${editedBy}` : ''}
           </p>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative -mr-2 size-7 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-              aria-label={`${d.title} options`}
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            {d.can_edit && !archived && (
-              <DropdownMenuItem onSelect={onRename}>
-                <Pencil />
-                Rename
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={onDuplicate}>
-              <Copy />
-              Duplicate
-            </DropdownMenuItem>
-            {restrictable && !archived && (
-              <DropdownMenuItem onSelect={onRestrict}>
-                {d.restricted ? <LockOpen /> : <Lock />}
-                {d.restricted ? 'Let anyone edit' : 'Restrict editing'}
-              </DropdownMenuItem>
-            )}
-            {d.can_edit && (
-              <>
-                <DropdownMenuSeparator />
-                {archived ? (
-                  <DropdownMenuItem onSelect={onUnarchive}>
-                    <ArchiveRestore />
-                    Unarchive
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem variant="destructive" onSelect={onArchive}>
-                    <Archive />
-                    Archive
-                  </DropdownMenuItem>
-                )}
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <DashboardMenu
+          dashboard={d}
+          {...menu}
+          className="relative -mr-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+        />
       </div>
     </article>
+  )
+}
+
+function DashboardRow({ dashboard: d, last, editedBy, ...menu }: ItemProps) {
+  const widgets = useMemo(() => widgetsOf(d.doc), [d.doc])
+  const unsaved = loadDraft(d.id) !== null
+  const archived = d.archived_at !== null
+
+  return (
+    <TableRow className="group relative">
+      <TableCell className="py-2">
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              'h-10 w-16 shrink-0 overflow-hidden rounded-md border bg-background p-1',
+              archived && 'opacity-50 grayscale',
+            )}
+          >
+            {widgets.length > 0 ? (
+              <LayoutPreview widgets={widgets} />
+            ) : (
+              <div className="flex size-full items-center justify-center text-muted-foreground">
+                <LayoutDashboard className="size-3.5" />
+              </div>
+            )}
+          </div>
+          <Link
+            to="/$org/$vehicle/dashboards/$dashboard"
+            from="/$org/$vehicle/dashboards/"
+            params={(prev) => ({ ...prev, dashboard: d.id })}
+            className="truncate font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
+          >
+            {d.title}
+          </Link>
+          {unsaved && <Badge className="bg-hud/15 text-hud">Unsaved changes</Badge>}
+          {last && !unsaved && <Badge className="bg-muted text-muted-foreground">Last opened</Badge>}
+        </div>
+      </TableCell>
+      <TableCell className="text-right font-mono text-muted-foreground tabular-nums">{widgets.length}</TableCell>
+      <TableCell className="text-muted-foreground">
+        {formatAgo(d.updated_at)}
+        {editedBy ? ` by ${editedBy}` : ''}
+      </TableCell>
+      <TableCell className="text-muted-foreground">
+        {d.restricted ? (
+          <span className="flex items-center gap-1.5">
+            <Lock className="size-3.5" />
+            Restricted
+          </span>
+        ) : (
+          'Anyone'
+        )}
+      </TableCell>
+      <TableCell className="py-2 pr-2 text-right">
+        <DashboardMenu
+          dashboard={d}
+          {...menu}
+          className="relative opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+        />
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function DashboardMenu({
+  dashboard: d,
+  restrictable,
+  onRename,
+  onDuplicate,
+  onRestrict,
+  onArchive,
+  onUnarchive,
+  className,
+}: Omit<ItemProps, 'last' | 'editedBy'> & { className?: string }) {
+  const archived = d.archived_at !== null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className={cn('size-7', className)} aria-label={`${d.title} options`}>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {d.can_edit && !archived && (
+          <DropdownMenuItem onSelect={onRename}>
+            <Pencil />
+            Rename
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={onDuplicate}>
+          <Copy />
+          Duplicate
+        </DropdownMenuItem>
+        {restrictable && !archived && (
+          <DropdownMenuItem onSelect={onRestrict}>
+            {d.restricted ? <LockOpen /> : <Lock />}
+            {d.restricted ? 'Let anyone edit' : 'Restrict editing'}
+          </DropdownMenuItem>
+        )}
+        {d.can_edit && (
+          <>
+            <DropdownMenuSeparator />
+            {archived ? (
+              <DropdownMenuItem onSelect={onUnarchive}>
+                <ArchiveRestore />
+                Unarchive
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem variant="destructive" onSelect={onArchive}>
+                <Archive />
+                Archive
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
