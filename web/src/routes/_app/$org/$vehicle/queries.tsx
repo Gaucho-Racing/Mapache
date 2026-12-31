@@ -11,12 +11,13 @@ import {
   Play,
   Plus,
   Radio,
+  Sigma,
   Table2,
   TableProperties,
   TriangleAlert,
   X,
 } from 'lucide-react'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SearchInput } from '@/components/app/filters'
 import { PageHeader } from '@/components/app/page-header'
 import { LineChart, type LineSeries } from '@/components/charts/line-chart'
@@ -24,6 +25,7 @@ import { tickFormat, timeTicks } from '@/components/charts/scale'
 import { LiveDot } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
 import { ExpressionInput } from '@/components/query/expression-input'
+import { QueryBuilder, type DeviceOption } from '@/components/query/query-builder'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Segmented } from '@/components/ui/segmented'
@@ -45,6 +47,8 @@ import {
   type QueryStats,
   type SQLResult,
 } from '@/lib/query'
+import { devicesQuery } from '@/lib/core'
+import { emptyBuilt, fromExpr, toExpr, type Built } from '@/lib/query-builder'
 import { vehicleSignalsQuery } from '@/lib/signals'
 import { cn } from '@/lib/utils'
 
@@ -87,6 +91,8 @@ const defaults: Search = {
   sql: '',
   resolution: '100ms',
 }
+
+type Draft = MetricQuery & { built?: Built | null }
 
 const defaultSQL = `SELECT ts, *
 FROM signals
@@ -141,9 +147,12 @@ function Queries() {
   const catalog = useQuery(catalogQuery)
   const signalNames = useMemo(() => (signals.data ?? []).map((s) => s.name).sort(), [signals.data])
 
-  const [drafts, setDrafts] = useState<MetricQuery[]>(() =>
-    search.queries.length ? search.queries : [{ name: 'a', expr: '' }],
+  const devices = useQuery(devicesQuery(org.id))
+  const deviceOptions = useMemo(() => (devices.data ?? []).map((d) => ({ id: d.id, name: d.name })), [devices.data])
+  const [drafts, setDrafts] = useState<Draft[]>(() =>
+    search.queries.length ? search.queries : [{ name: 'a', expr: '', built: emptyBuilt() }],
   )
+  const [autoRun, setAutoRun] = useState(0)
   const [sqlDraft, setSqlDraft] = useState(search.sql)
   const [runAt, setRunAt] = useState(() => Date.now())
   const focused = useRef(0)
@@ -155,9 +164,39 @@ function Queries() {
 
   const run = () => {
     setRunAt(Date.now())
-    if (search.mode === 'metrics') setSearch({ queries: drafts.filter((q) => q.expr.trim()) })
-    else setSearch({ sql: sqlDraft })
+    if (search.mode === 'metrics') {
+      setSearch({
+        queries: drafts
+          .filter((q) => q.expr.trim())
+          .map(({ name, expr, hidden }) => (hidden ? { name, expr, hidden } : { name, expr })),
+      })
+    } else setSearch({ sql: sqlDraft })
   }
+
+  const catalogData = catalog.data
+  const resolve = (q: Draft): Draft =>
+    q.built === undefined && catalogData
+      ? { ...q, built: fromExpr(q.expr, catalogData.aggs, catalogData.functions) }
+      : q
+  const rows = useMemo(
+    () =>
+      catalogData
+        ? drafts.map((q) =>
+            q.built === undefined ? { ...q, built: fromExpr(q.expr, catalogData.aggs, catalogData.functions) } : q,
+          )
+        : drafts,
+    [drafts, catalogData],
+  )
+
+  const runRef = useRef(run)
+  useEffect(() => {
+    runRef.current = run
+  })
+  useEffect(() => {
+    if (autoRun === 0) return
+    const t = setTimeout(() => runRef.current(), 400)
+    return () => clearTimeout(t)
+  }, [autoRun])
 
   const insertSignal = (name: string) => {
     if (search.mode === 'sql') {
@@ -166,8 +205,18 @@ function Queries() {
     }
     setDrafts((qs) => {
       const i = Math.min(focused.current, qs.length - 1)
-      return qs.map((q, j) => (j === i ? { ...q, expr: q.expr.trim() ? `${q.expr} ${name}` : `avg:${name}` } : q))
+      const q = resolve(qs[i])
+      if (q.built && q.built.signal) {
+        const built = emptyBuilt(name)
+        return [...qs, { name: nextName(qs), expr: toExpr(built), built }]
+      }
+      if (q.built) {
+        const built = { ...q.built, signal: name }
+        return qs.map((x, j) => (j === i ? { ...x, built, expr: toExpr(built) } : x))
+      }
+      return qs.map((x, j) => (j === i ? { ...x, expr: x.expr.trim() ? `${x.expr} ${name}` : `avg:${name}` } : x))
     })
+    setAutoRun((n) => n + 1)
   }
 
   return (
@@ -241,8 +290,10 @@ function Queries() {
               search={search}
               live={live}
               runAt={runAt}
-              drafts={drafts}
-              setDrafts={setDrafts}
+              drafts={rows}
+              setDrafts={(f) => setDrafts((qs) => f(qs.map(resolve)))}
+              devices={deviceOptions}
+              onBuilderChange={() => setAutoRun((n) => n + 1)}
               onFocusQuery={(i) => (focused.current = i)}
               onRun={run}
               signalNames={signalNames}
@@ -389,6 +440,8 @@ function Metrics({
   runAt,
   drafts,
   setDrafts,
+  devices,
+  onBuilderChange,
   onFocusQuery,
   onRun,
   signalNames,
@@ -398,8 +451,10 @@ function Metrics({
   search: Search
   live: boolean
   runAt: number
-  drafts: MetricQuery[]
-  setDrafts: (f: (qs: MetricQuery[]) => MetricQuery[]) => void
+  drafts: Draft[]
+  setDrafts: (f: (qs: Draft[]) => Draft[]) => void
+  devices: DeviceOption[]
+  onBuilderChange: () => void
   onFocusQuery: (i: number) => void
   onRun: () => void
   signalNames: string[]
@@ -452,8 +507,9 @@ function Metrics({
   const stats: QueryStats | null = live ? (stream.frame?.stats ?? null) : (history.data?.stats ?? null)
   const warnings = live ? (stream.frame?.warnings ?? []) : (history.data?.warnings ?? [])
   const queryNames = drafts.map((q) => q.name)
-  const update = (i: number, patch: Partial<MetricQuery>) =>
+  const update = (i: number, patch: Partial<Draft>) =>
     setDrafts((qs) => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)))
+  const toBuilder = (q: Draft) => (catalog.data ? fromExpr(q.expr, catalog.data.aggs, catalog.data.functions) : null)
 
   return (
     <>
@@ -468,18 +524,54 @@ function Metrics({
             >
               {q.name}
             </span>
-            <ExpressionInput
-              label={`Query ${q.name}`}
-              value={q.expr}
-              onChange={(expr) => update(i, { expr })}
-              onSubmit={onRun}
-              signals={signalNames}
-              functions={catalog.data?.functions ?? []}
-              aggs={catalog.data?.aggs ?? []}
-              queryNames={queryNames.filter((n) => n !== q.name)}
-              problem={problem?.query === q.name ? problem : null}
-              placeholder={i === 0 ? 'avg:inverter.motor_temp' : 'max:$a * 2, ewma(…), derivative(…)'}
-            />
+            <div className="min-w-0 flex-1">
+              {q.built && catalog.data ? (
+                <QueryBuilder
+                  value={q.built}
+                  onChange={(built) => {
+                    update(i, { built, expr: toExpr(built) })
+                    onBuilderChange()
+                  }}
+                  catalog={catalog.data}
+                  signals={signalNames}
+                  devices={devices}
+                />
+              ) : (
+                <ExpressionInput
+                  label={`Query ${q.name}`}
+                  value={q.expr}
+                  onChange={(expr) => update(i, { expr })}
+                  onSubmit={onRun}
+                  signals={signalNames}
+                  functions={catalog.data?.functions ?? []}
+                  aggs={catalog.data?.aggs ?? []}
+                  queryNames={queryNames.filter((n) => n !== q.name)}
+                  problem={problem?.query === q.name ? problem : null}
+                  placeholder={q.built === null && !q.expr ? '$a * $b / 1000' : 'avg:inverter.motor_temp'}
+                />
+              )}
+              {q.built && problem?.query === q.name && (
+                <p className="mt-1 text-xs text-destructive">{problem.message}</p>
+              )}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-pressed={!q.built}
+              aria-label={q.built ? `Edit ${q.name} as text` : `Edit ${q.name} in the builder`}
+              title={
+                q.built || toBuilder(q)
+                  ? q.built
+                    ? 'Edit as text'
+                    : 'Edit in the builder'
+                  : 'This expression uses more than the builder can show'
+              }
+              disabled={!q.built && !toBuilder(q)}
+              onClick={() => update(i, { built: q.built ? null : toBuilder(q) })}
+            >
+              <Code />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -507,12 +599,32 @@ function Metrics({
             variant="outline"
             size="xs"
             disabled={drafts.length >= 26}
-            onClick={() => setDrafts((qs) => [...qs, { name: nextName(qs), expr: '' }])}
+            onClick={() => setDrafts((qs) => [...qs, { name: nextName(qs), expr: '', built: emptyBuilt() }])}
           >
             <Plus />
             Add query
           </Button>
-          <span className="text-xs text-muted-foreground">Enter runs. Tab completes.</span>
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={drafts.length >= 26 || drafts.length === 0}
+            onClick={() =>
+              setDrafts((qs) => [
+                ...qs,
+                {
+                  name: nextName(qs),
+                  expr: qs
+                    .map((q) => `$${q.name}`)
+                    .slice(0, 2)
+                    .join(' + '),
+                  built: null,
+                },
+              ])
+            }
+          >
+            <Sigma />
+            Add formula
+          </Button>
         </div>
         {problem && !problem.query && <p className="text-sm text-destructive">{problem.message}</p>}
       </Panel>

@@ -41,7 +41,7 @@ export type SQLResult = {
   signals: string[]
 }
 
-export type CatalogFunction = { signature: string; doc: string }
+export type CatalogFunction = { signature: string; doc: string; params: string; optional: number }
 
 export type Catalog = {
   functions: CatalogFunction[]
