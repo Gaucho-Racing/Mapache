@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useWidth } from '@/components/charts/scale'
+import { nearestIndex } from '@/hooks/use-cursor'
 import type { Plot } from '@/components/query/charts'
 import { formatInstant } from '@/lib/timeframe'
 
@@ -14,15 +15,20 @@ export function RouteMap({
   unit,
   tz,
   format,
+  cursor,
+  onCursor,
 }: {
   plot: Plot
   height: number
   unit?: string
   tz: string
   format: (v: number) => string
+  cursor?: number | null
+  onCursor?: (ms: number | null) => void
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const [hover, setHover] = useState<Point | null>(null)
+  const [localHover, setLocalHover] = useState<Point | null>(null)
+  const synced = cursor !== undefined && onCursor !== undefined
   const [lat, lon, color] = plot.series
 
   const route = useMemo(() => {
@@ -85,9 +91,13 @@ export function RouteMap({
         best = p
       }
     }
-    setHover(best)
+    if (synced) onCursor(best ? best.t : null)
+    else setLocalHover(best)
   }
 
+  const times = useMemo(() => route?.points.map((p) => p.t) ?? [], [route])
+  const at = synced && cursor !== null && route ? nearestIndex(times, cursor, plot.stepMs * 6) : null
+  const hover = synced ? (at === null ? null : route!.points[at]) : localHover
   const first = route?.points[0]
   const last = route?.points[route.points.length - 1]
 
@@ -106,7 +116,7 @@ export function RouteMap({
             role="img"
             aria-label="Route"
             onMouseMove={onMove}
-            onMouseLeave={() => setHover(null)}
+            onMouseLeave={() => (synced ? onCursor(null) : setLocalHover(null))}
           >
             {route.runs.map((r, i) => (
               <path

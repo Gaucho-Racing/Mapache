@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Ellipsis, LayoutDashboard, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { PageHeader } from '@/components/app/page-header'
+import { Timeline } from '@/components/dashboard/timeline'
 import { TimePicker, type SessionRange } from '@/components/dashboard/time-picker'
 import { WidgetCard } from '@/components/dashboard/widget'
 import { WidgetEditor } from '@/components/dashboard/widget-editor'
@@ -21,6 +22,7 @@ import {
   rowHeight,
   type Widget,
 } from '@/lib/widgets'
+import { createCursor, CursorContext } from '@/hooks/use-cursor'
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 
@@ -112,8 +114,23 @@ function Dashboard() {
       ? { kind: 'absolute', from: sessions[0].from, to: sessions[0].to }
       : { kind: 'relative', ms: 15 * 60_000, live: true }
   const tf = decode(search.t) ?? fallback
+  const tfKey = tf ? encode(tf) : null
+
+  const [cursor] = useState(createCursor)
+  const freezing = useRef(false)
+  useEffect(() => {
+    if (freezing.current) {
+      freezing.current = false
+      return
+    }
+    cursor.set({ hover: null, playhead: null, playing: false })
+  }, [cursor, tfKey])
 
   const setTf = (next: Timeframe) => navigate({ search: (prev) => ({ ...prev, t: encode(next) }), replace: true })
+  const freeze = (next: Timeframe) => {
+    freezing.current = true
+    setTf(next)
+  }
   const setTz = (next: string) =>
     navigate({ search: (prev) => ({ ...prev, tz: next === 'local' ? undefined : next }), replace: true })
 
@@ -182,7 +199,7 @@ function Dashboard() {
   }
 
   return (
-    <>
+    <CursorContext.Provider value={cursor}>
       <PageHeader title="Dashboard" scope="vehicle">
         {tf && <TimePicker value={tf} tz={tz} sessions={sessions} onChange={setTf} onTzChange={setTz} />}
         <Button size="sm" className="h-8" onClick={() => setEditing(blankWidget())}>
@@ -203,6 +220,8 @@ function Dashboard() {
           </DropdownMenuContent>
         </DropdownMenu>
       </PageHeader>
+
+      {tf && <Timeline orgId={org.id} vehicleId={vehicle.id} tf={tf} tz={tz} onFreeze={freeze} />}
 
       <div className="p-4 md:p-6">
         {widgets.length === 0 ? (
@@ -272,6 +291,6 @@ function Dashboard() {
           onClose={() => setEditing(null)}
         />
       )}
-    </>
+    </CursorContext.Provider>
   )
 }

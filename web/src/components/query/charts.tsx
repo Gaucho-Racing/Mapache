@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LineChart, type LineSeries } from '@/components/charts/line-chart'
 import { tickFormat, timeTicks } from '@/components/charts/scale'
 import { domainOf, formatAxis, formatNumber, seriesColors } from '@/lib/chart-format'
+import { nearestIndex } from '@/hooks/use-cursor'
 import { Empty } from './empty'
 
 export type Plot = { x: number[]; series: { name: string; label: string; values: number[] }[]; stepMs: number }
@@ -12,14 +13,21 @@ export function Charts({
   height = 280,
   formatValue = formatNumber,
   fit = false,
+  cursor,
+  onCursor,
 }: {
   plot: Plot
   timeZone?: string
   height?: number
   formatValue?: (v: number) => string
   fit?: boolean
+  cursor?: number | null
+  onCursor?: (ms: number | null) => void
 }) {
-  const [hover, setHover] = useState<number | null>(null)
+  const [localHover, setLocalHover] = useState<number | null>(null)
+  const synced = cursor !== undefined && onCursor !== undefined
+  const hover = synced ? (cursor === null ? null : nearestIndex(plot.x, cursor, plot.stepMs)) : localHover
+  const setHover = synced ? (i: number | null) => onCursor(i === null ? null : plot.x[i]) : setLocalHover
   const groups: Plot['series'][] = []
   for (let i = 0; i < plot.series.length; i += 4) groups.push(plot.series.slice(i, i + 4))
   const from = plot.x[0]

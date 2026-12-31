@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useCursorTime } from '@/hooks/use-cursor'
 import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
@@ -319,16 +320,34 @@ export function WidgetBody({
   switch (widget.kind) {
     case 'timeseries':
       return (
-        <Charts
-          plot={plot}
-          timeZone={tz === 'local' ? undefined : tz}
-          height={height}
-          fit
-          formatValue={(v) => `${format(v)}${widget.unit ? ` ${widget.unit}` : ''}`}
-        />
+        <WithCursor>
+          {(cursor) => (
+            <Charts
+              plot={plot}
+              timeZone={tz === 'local' ? undefined : tz}
+              height={height}
+              fit
+              formatValue={(v) => `${format(v)}${widget.unit ? ` ${widget.unit}` : ''}`}
+              {...cursor}
+            />
+          )}
+        </WithCursor>
       )
     case 'route':
-      return <RouteMap plot={plot} height={Math.max(60, height - 24)} unit={widget.unit} tz={tz} format={format} />
+      return (
+        <WithCursor>
+          {(cursor) => (
+            <RouteMap
+              plot={plot}
+              height={Math.max(60, height - 24)}
+              unit={widget.unit}
+              tz={tz}
+              format={format}
+              {...cursor}
+            />
+          )}
+        </WithCursor>
+      )
     case 'value':
       return <Values plot={plot} widget={widget} height={height} format={format} unitFor={unitFor} />
     case 'bars':
@@ -340,6 +359,13 @@ export function WidgetBody({
         </div>
       )
   }
+}
+
+type CursorProps = { cursor?: number | null; onCursor?: (ms: number | null) => void }
+
+function WithCursor({ children }: { children: (cursor: CursorProps) => ReactNode }) {
+  const [time, store] = useCursorTime()
+  return children(store ? { cursor: time, onCursor: (ms) => store.set({ hover: ms }) } : {})
 }
 
 function Centered({ height, children }: { height: number; children: ReactNode }) {
