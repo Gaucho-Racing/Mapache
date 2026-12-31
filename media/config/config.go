@@ -73,8 +73,8 @@ var CacheTTL = 30 * time.Second
 // VideoIdleTimeout is how long a video can go without its device touching it
 // before media ends it at its last uploaded segment, or deletes it if nothing
 // was ever uploaded. VideoSweepInterval is how often media looks for them.
-var VideoIdleTimeout = time.Hour
-var VideoSweepInterval = time.Minute
+var VideoIdleTimeout = 48 * time.Hour
+var VideoSweepInterval = time.Hour
 
 const (
 	UploadURLExpiry   = 15 * time.Minute

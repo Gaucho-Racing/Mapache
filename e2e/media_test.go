@@ -283,7 +283,7 @@ func TestVideoAccess(t *testing.T) {
 // API cannot do.
 func idle(t *testing.T, v video) {
 	t.Helper()
-	if _, err := db.Exec(`UPDATE media.videos SET updated_at = now() - interval '2 hours' WHERE id = $1`, v.ID); err != nil {
+	if _, err := db.Exec(`UPDATE media.videos SET updated_at = now() - interval '3 days' WHERE id = $1`, v.ID); err != nil {
 		t.Fatal(err)
 	}
 }
