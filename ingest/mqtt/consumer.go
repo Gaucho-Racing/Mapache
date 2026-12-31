@@ -215,6 +215,7 @@ func (c *Consumer) handle(ctx context.Context, m received) {
 	if part != nil {
 		item.part = part
 		c.signals += part.Batch.Len()
+		service.PublishLive(*part)
 	}
 	if rep != nil {
 		c.report(ctx, keyID, m.pub, rep)
