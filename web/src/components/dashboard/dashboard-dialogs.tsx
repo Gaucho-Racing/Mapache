@@ -42,12 +42,9 @@ export function NewDashboardDialog({
   const shown = useWhileOpen(open, copy)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={shown ? 'sm:max-w-md' : 'sm:max-w-xl'}>
+      <DialogContent className={shown ? 'sm:max-w-md' : 'sm:max-w-xl'} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{shown ? 'Duplicate dashboard' : 'New dashboard'}</DialogTitle>
-          <DialogDescription>
-            Everyone in the organization can open it on any vehicle, and anyone who can create dashboards can edit it.
-          </DialogDescription>
         </DialogHeader>
         <NewDashboardForm copy={shown} onDone={() => onOpenChange(false)} onCreated={onCreated} />
       </DialogContent>
