@@ -10,8 +10,8 @@ export type Widget = {
   title: string
   kind: WidgetKind
   queries: MetricQuery[]
-  width: 3 | 4 | 6 | 8 | 12
-  height: 'sm' | 'md' | 'lg'
+  width: number
+  height: number
   interval?: string
   unit?: string
   decimals?: number
@@ -41,7 +41,18 @@ export const reducers: { value: Reducer; label: string }[] = [
   { value: 'sum', label: 'Sum' },
 ]
 
-export const heights = { sm: 150, md: 240, lg: 380 }
+export const minWidth = 2
+export const minHeight = 100
+export const maxHeight = 900
+
+const legacyHeights: Record<string, number> = { sm: 150, md: 240, lg: 380 }
+
+// normalizeWidget upgrades layouts saved before widgets had free sizes.
+export function normalizeWidget(w: Widget): Widget {
+  const height = typeof w.height === 'number' ? w.height : (legacyHeights[w.height as string] ?? 240)
+  const width = Number.isFinite(w.width) ? Math.min(12, Math.max(minWidth, Math.round(w.width))) : 6
+  return { ...w, width, height }
+}
 
 export function reduce(values: number[], reducer: Reducer) {
   let n = 0
@@ -91,7 +102,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Top speed',
     kind: 'value',
     width: 3,
-    height: 'sm',
+    height: 150,
     reducer: 'max',
     unit: 'mph',
     decimals: 0,
@@ -106,7 +117,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Distance',
     kind: 'value',
     width: 3,
-    height: 'sm',
+    height: 150,
     reducer: 'last',
     unit: 'mi',
     decimals: 2,
@@ -121,7 +132,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Moving time',
     kind: 'value',
     width: 3,
-    height: 'sm',
+    height: 150,
     reducer: 'last',
     unit: 'min',
     decimals: 1,
@@ -136,7 +147,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Phone thermal state',
     kind: 'value',
     width: 3,
-    height: 'sm',
+    height: 150,
     reducer: 'max',
     decimals: 0,
     queries: [{ name: 'a', expr: 'max:phone.thermal.state' }],
@@ -154,7 +165,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Speed',
     kind: 'timeseries',
     width: 8,
-    height: 'lg',
+    height: 380,
     unit: 'mph',
     queries: [
       { name: 'a', expr: 'avg:phone.gps.speed', hidden: true },
@@ -168,7 +179,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Route by speed',
     kind: 'route',
     width: 4,
-    height: 'lg',
+    height: 380,
     unit: 'mph',
     decimals: 0,
     queries: [
@@ -183,7 +194,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Longitudinal acceleration',
     kind: 'timeseries',
     width: 6,
-    height: 'md',
+    height: 240,
     unit: 'g',
     queries: [
       { name: 'a', expr: 'derivative(ewma(avg:phone.gps.speed.fill(linear), 5s))', hidden: true },
@@ -196,7 +207,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Time by speed',
     kind: 'bars',
     width: 6,
-    height: 'md',
+    height: 240,
     reducer: 'avg',
     unit: '%',
     decimals: 0,
@@ -215,7 +226,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Elevation',
     kind: 'timeseries',
     width: 6,
-    height: 'md',
+    height: 240,
     unit: 'ft',
     queries: [
       { name: 'a', expr: 'avg:phone.gps.altitude * 3.28084' },
@@ -228,7 +239,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Mapache app CPU',
     kind: 'timeseries',
     width: 6,
-    height: 'md',
+    height: 240,
     unit: '%',
     interval: '10s',
     queries: [
@@ -242,7 +253,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Phone health',
     kind: 'table',
     width: 6,
-    height: 'md',
+    height: 240,
     columns: ['min', 'avg', 'max', 'last'],
     decimals: 1,
     queries: [
@@ -260,7 +271,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Conditions',
     kind: 'value',
     width: 6,
-    height: 'sm',
+    height: 150,
     reducer: 'last',
     decimals: 0,
     queries: [

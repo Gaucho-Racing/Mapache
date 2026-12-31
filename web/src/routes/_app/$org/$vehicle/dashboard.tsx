@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Ellipsis, LayoutDashboard, Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { TimePicker, type SessionRange } from '@/components/dashboard/time-picker'
 import { WidgetCard } from '@/components/dashboard/widget'
@@ -12,7 +12,7 @@ import { devicesQuery } from '@/lib/core'
 import { sessionsQuery, sessionTitle } from '@/lib/sessions'
 import { vehicleSignalsQuery } from '@/lib/signals'
 import { decode, encode, timezones, type Timeframe } from '@/lib/timeframe'
-import { exampleWidgets, newWidgetId, type Widget } from '@/lib/widgets'
+import { exampleWidgets, newWidgetId, normalizeWidget, type Widget } from '@/lib/widgets'
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 
@@ -38,7 +38,7 @@ function loadWidgets(vehicleId: string): Widget[] {
     const saved = localStorage.getItem(storageKey(vehicleId))
     if (saved) {
       const parsed: unknown = JSON.parse(saved)
-      if (Array.isArray(parsed)) return parsed as Widget[]
+      if (Array.isArray(parsed)) return (parsed as Widget[]).map(normalizeWidget)
     }
   } catch {
     // A corrupt layout falls back to the examples.
@@ -51,7 +51,7 @@ const blankWidget = (): Widget => ({
   title: '',
   kind: 'timeseries',
   width: 6,
-  height: 'md',
+  height: 240,
   queries: [{ name: 'a', expr: '' }],
 })
 
@@ -101,14 +101,57 @@ function Dashboard() {
     setWidgets((ws) => (ws.some((x) => x.id === w.id) ? ws.map((x) => (x.id === w.id ? w : x)) : [...ws, w]))
     setEditing(null)
   }
-  const move = (i: number, direction: -1 | 1) =>
-    setWidgets((ws) => {
-      const next = [...ws]
-      const j = i + direction
-      if (j < 0 || j >= next.length) return ws
-      ;[next[i], next[j]] = [next[j], next[i]]
-      return next
-    })
+  const [drag, setDrag] = useState<{ id: string; title: string; x: number; y: number } | null>(null)
+  const swap = useRef({ target: null as string | null, at: 0 })
+
+  // startDrag reorders live while the pointer passes over other widgets. A
+  // short pause after each move keeps widgets of different sizes from
+  // swapping back and forth under a still pointer.
+  function startDrag(e: ReactPointerEvent<HTMLElement>, w: Widget) {
+    if (e.button !== 0 || (e.target as Element).closest('button, a, input, [role=separator]')) return
+    const origin = { x: e.clientX, y: e.clientY }
+    let started = false
+
+    const move = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < 5) return
+        started = true
+        document.body.style.cursor = 'grabbing'
+        document.body.classList.add('select-none')
+      }
+      setDrag({ id: w.id, title: w.title || 'Untitled', x: ev.clientX, y: ev.clientY })
+      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-widget]')
+      const target = over?.dataset.widget
+      if (!target || target === w.id) {
+        swap.current.target = null
+        return
+      }
+      const now = performance.now()
+      if (target === swap.current.target || now - swap.current.at < 150) return
+      swap.current = { target, at: now }
+      setWidgets((ws) => {
+        const from = ws.findIndex((x) => x.id === w.id)
+        const to = ws.findIndex((x) => x.id === target)
+        if (from < 0 || to < 0) return ws
+        const next = [...ws]
+        const [moved] = next.splice(from, 1)
+        next.splice(to, 0, moved)
+        return next
+      })
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      document.body.style.cursor = ''
+      document.body.classList.remove('select-none')
+      swap.current = { target: null, at: 0 }
+      setDrag(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
 
   return (
     <>
@@ -153,8 +196,9 @@ function Dashboard() {
                 widget={w}
                 tf={tf}
                 tz={tz}
-                first={i === 0}
-                last={i === widgets.length - 1}
+                dragging={drag?.id === w.id}
+                onDragStart={(e) => startDrag(e, w)}
+                onResize={(size) => setWidgets((ws) => ws.map((x) => (x.id === w.id ? { ...x, ...size } : x)))}
                 onEdit={() => setEditing(w)}
                 onDuplicate={() =>
                   setWidgets((ws) => [
@@ -163,13 +207,21 @@ function Dashboard() {
                     ...ws.slice(i + 1),
                   ])
                 }
-                onMove={(d) => move(i, d)}
                 onDelete={() => setWidgets((ws) => ws.filter((x) => x.id !== w.id))}
               />
             ))}
           </div>
         )}
       </div>
+
+      {drag && (
+        <div
+          className="pointer-events-none fixed z-50 rounded-md border bg-popover px-3 py-1.5 text-sm font-medium text-popover-foreground shadow-md"
+          style={{ left: drag.x + 12, top: drag.y + 12 }}
+        >
+          {drag.title}
+        </div>
+      )}
 
       {tf && (
         <WidgetEditor

@@ -18,20 +18,6 @@ import { plainQueries, resolveDraft, type Draft } from '@/lib/query-drafts'
 import type { Timeframe } from '@/lib/timeframe'
 import { reducers, widgetKinds, type Reducer, type Severity, type Widget } from '@/lib/widgets'
 
-const widths = [
-  { value: '3', label: '¼' },
-  { value: '4', label: '⅓' },
-  { value: '6', label: '½' },
-  { value: '8', label: '⅔' },
-  { value: '12', label: 'Full' },
-] as const
-
-const sizes = [
-  { value: 'sm', label: 'Short' },
-  { value: 'md', label: 'Medium' },
-  { value: 'lg', label: 'Tall' },
-] as const
-
 const severities: { value: Severity; label: string }[] = [
   { value: 'good', label: 'Good' },
   { value: 'warning', label: 'Warning' },
@@ -54,7 +40,7 @@ type Props = {
 export function WidgetEditor(props: Props) {
   return (
     <Sheet open={!!props.widget} onOpenChange={(open) => !open && props.onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-3xl">
+      <SheetContent className="w-full gap-0 sm:max-w-3xl">
         {props.widget && <Editor key={props.widget.id} {...props} widget={props.widget} />}
       </SheetContent>
     </Sheet>
@@ -85,7 +71,10 @@ function Editor({
     return () => clearTimeout(timer)
   }, [dirty, rows])
 
-  const preview = useMemo(() => ({ ...widget, queries: committed }), [widget, committed])
+  const preview = useMemo(
+    () => ({ ...widget, queries: committed, height: Math.min(widget.height, 220) }),
+    [widget, committed],
+  )
   const data = useWidgetData(orgId, vehicleId, preview, tf)
   const patch = (p: Partial<Widget>) => setWidget((w) => ({ ...w, ...p }))
   const visible = rows.filter((q) => !q.hidden).map((q) => q.name)
@@ -98,12 +87,14 @@ function Editor({
         <SheetDescription>Changes preview over the dashboard's time range.</SheetDescription>
       </SheetHeader>
 
-      <div className="space-y-6 px-6 py-5">
+      <div className="shrink-0 border-b bg-background px-6 py-4">
         <div className="rounded-xl border bg-panel p-4">
           <p className="mb-3 text-sm font-semibold">{widget.title || 'Untitled'}</p>
           <WidgetBody widget={preview} data={data} tz={tz} />
         </div>
+      </div>
 
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
         <Field label="Title">
           <Input value={widget.title} onChange={(e) => patch({ title: e.target.value })} placeholder="Untitled" />
         </Field>
@@ -116,25 +107,6 @@ function Editor({
             label="Visualization"
           />
         </Field>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Width">
-            <Segmented
-              value={String(widget.width) as (typeof widths)[number]['value']}
-              options={[...widths]}
-              onChange={(w) => patch({ width: Number(w) as Widget['width'] })}
-              label="Width"
-            />
-          </Field>
-          <Field label="Height">
-            <Segmented
-              value={widget.height}
-              options={[...sizes]}
-              onChange={(height) => patch({ height })}
-              label="Height"
-            />
-          </Field>
-        </div>
 
         {usesData ? (
           <>
@@ -320,13 +292,13 @@ function Editor({
             <Textarea rows={6} value={widget.text ?? ''} onChange={(e) => patch({ text: e.target.value })} />
           </Field>
         )}
+      </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={() => onSave({ ...widget, queries: plainQueries(rows) })}>Save widget</Button>
-        </div>
+      <div className="flex shrink-0 justify-end gap-2 px-6 py-4">
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={() => onSave({ ...widget, queries: plainQueries(rows) })}>Save widget</Button>
       </div>
     </>
   )

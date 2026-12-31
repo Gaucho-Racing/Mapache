@@ -1,16 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Copy,
-  Ellipsis,
-  LoaderCircle,
-  Pencil,
-  SquareArrowOutUpRight,
-  Trash2,
-  TriangleAlert,
-} from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Copy, Ellipsis, LoaderCircle, Pencil, SquareArrowOutUpRight, Trash2, TriangleAlert } from 'lucide-react'
+import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { RouteMap } from '@/components/dashboard/route-map'
 import { StatusIcon } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
@@ -28,15 +18,7 @@ import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
 import { cn } from '@/lib/utils'
-import { heights, reduce, reducers, severityOf, type Severity, type Widget } from '@/lib/widgets'
-
-const spans: Record<Widget['width'], string> = {
-  3: 'md:col-span-6 xl:col-span-3',
-  4: 'md:col-span-6 xl:col-span-4',
-  6: 'md:col-span-6',
-  8: 'md:col-span-12 xl:col-span-8',
-  12: 'md:col-span-12',
-}
+import { maxHeight, minHeight, minWidth, reduce, reducers, severityOf, type Severity, type Widget } from '@/lib/widgets'
 
 const severityLabels: Record<Severity, string> = {
   good: 'Good',
@@ -47,17 +29,21 @@ const severityLabels: Record<Severity, string> = {
 
 const queryRanges = new Set(['1m', '5m', '15m', '1h', '6h', '24h', '7d'])
 
+type Size = { width: number; height: number }
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
 export function WidgetCard({
   orgId,
   vehicleId,
   widget,
   tf,
   tz,
-  first,
-  last,
+  dragging,
+  onDragStart,
+  onResize,
   onEdit,
   onDuplicate,
-  onMove,
   onDelete,
 }: {
   orgId: string
@@ -65,85 +51,141 @@ export function WidgetCard({
   widget: Widget
   tf: Timeframe
   tz: string
-  first: boolean
-  last: boolean
+  dragging: boolean
+  onDragStart: (e: ReactPointerEvent<HTMLElement>) => void
+  onResize: (size: Size) => void
   onEdit: () => void
   onDuplicate: () => void
-  onMove: (direction: -1 | 1) => void
   onDelete: () => void
 }) {
+  const [resizing, setResizing] = useState<Size | null>(null)
+  const shown = resizing ? { ...widget, ...resizing } : widget
   const data = useWidgetData(orgId, vehicleId, widget, tf)
   const range = tf.kind === 'relative' ? durationToken(tf.ms).replace(/^1d$/, '24h') : null
 
+  function startResize(e: ReactPointerEvent<HTMLElement>) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const item = e.currentTarget.parentElement!
+    const grid = item.parentElement!
+    const style = getComputedStyle(grid)
+    const cols = style.gridTemplateColumns.split(' ').length
+    const gap = parseFloat(style.columnGap) || 0
+    const col = (grid.clientWidth - gap * (cols - 1)) / cols
+    const start = { x: e.clientX, y: e.clientY, w: item.getBoundingClientRect().width, h: widget.height }
+    let next: Size = { width: widget.width, height: widget.height }
+    document.body.style.cursor = 'nwse-resize'
+    document.body.classList.add('select-none')
+
+    const move = (ev: PointerEvent) => {
+      next = {
+        width:
+          cols === 12
+            ? clamp(Math.round((start.w + ev.clientX - start.x + gap) / (col + gap)), minWidth, 12)
+            : widget.width,
+        height: clamp(Math.round((start.h + ev.clientY - start.y) / 10) * 10, minHeight, maxHeight),
+      }
+      setResizing(next)
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      document.body.style.cursor = ''
+      document.body.classList.remove('select-none')
+      setResizing(null)
+      if (next.width !== widget.width || next.height !== widget.height) onResize(next)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+
   return (
-    <Panel
-      title={widget.title || 'Untitled'}
-      channel={widget.kind === 'timeseries' || widget.kind === 'route' ? widget.unit : undefined}
-      className={cn('col-span-1', spans[widget.width])}
-      meta={
-        data.live && data.live !== 'live' ? (
-          <LiveBadge status={data.live} />
-        ) : data.loading ? (
-          <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
-        ) : undefined
-      }
-      actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label={`${widget.title} options`}
-            className="-mr-1.5 flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted"
-          >
-            <Ellipsis className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onSelect={onEdit}>
-              <Pencil />
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onDuplicate}>
-              <Copy />
-              Duplicate
-            </DropdownMenuItem>
-            {widget.kind !== 'note' && (
-              <DropdownMenuItem asChild>
-                <Link
-                  to="/$org/$vehicle/queries"
-                  from="/$org/$vehicle/dashboard"
-                  search={{
-                    queries: widget.queries,
-                    ...(range && queryRanges.has(range) ? { range: range as '15m' } : {}),
-                  }}
-                >
-                  <SquareArrowOutUpRight />
-                  Open in Queries
-                </Link>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={first} onSelect={() => onMove(-1)}>
-              <ArrowLeft />
-              Move earlier
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={last} onSelect={() => onMove(1)}>
-              <ArrowRight />
-              Move later
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      }
+    <div
+      data-widget={widget.id}
+      className={cn(
+        'group/widget relative col-span-1 md:[grid-column:span_var(--md)] xl:[grid-column:span_var(--xl)]',
+        dragging && 'rounded-xl opacity-50 ring-2 ring-hud',
+        resizing && 'rounded-xl ring-2 ring-hud',
+      )}
+      style={{ '--md': shown.width <= 6 ? 6 : 12, '--xl': shown.width } as CSSProperties}
     >
-      <WidgetBody widget={widget} data={data} tz={tz} />
-    </Panel>
+      <Panel
+        title={widget.title || 'Untitled'}
+        channel={widget.kind === 'timeseries' || widget.kind === 'route' ? widget.unit : undefined}
+        className="h-full"
+        headerProps={{ onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }}
+        meta={
+          data.live && data.live !== 'live' ? (
+            <LiveBadge status={data.live} />
+          ) : data.loading ? (
+            <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
+          ) : undefined
+        }
+        actions={
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`${widget.title} options`}
+              className="-mr-1.5 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
+            >
+              <Ellipsis className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onSelect={onEdit}>
+                <Pencil />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onDuplicate}>
+                <Copy />
+                Duplicate
+              </DropdownMenuItem>
+              {widget.kind !== 'note' && (
+                <DropdownMenuItem asChild>
+                  <Link
+                    to="/$org/$vehicle/queries"
+                    from="/$org/$vehicle/dashboard"
+                    search={{
+                      queries: widget.queries,
+                      ...(range && queryRanges.has(range) ? { range: range as '15m' } : {}),
+                    }}
+                  >
+                    <SquareArrowOutUpRight />
+                    Open in Queries
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                <Trash2 />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      >
+        <WidgetBody widget={shown} data={data} tz={tz} />
+      </Panel>
+      <span
+        role="separator"
+        aria-label={`Resize ${widget.title}`}
+        onPointerDown={startResize}
+        className={cn(
+          'absolute right-0 bottom-0 flex size-5 cursor-nwse-resize touch-none items-end justify-end p-1 text-subtle-foreground opacity-0 transition-opacity group-hover/widget:opacity-100 hover:text-foreground',
+          resizing && 'opacity-100',
+        )}
+      >
+        <svg viewBox="0 0 8 8" className="size-2.5" aria-hidden>
+          <path d="M7 1 1 7M7 4 4 7" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+        </svg>
+      </span>
+    </div>
   )
 }
 
 export function WidgetBody({ widget, data, tz }: { widget: Widget; data: WidgetData; tz: string }) {
-  const height = heights[widget.height]
+  const height = widget.height
   const decimals = widget.decimals
   const format = (v: number) =>
     !Number.isFinite(v)
@@ -198,7 +240,11 @@ export function WidgetBody({ widget, data, tz }: { widget: Widget; data: WidgetD
     case 'bars':
       return <Bars plot={plot} widget={widget} height={height} format={format} unitFor={unitFor} />
     case 'table':
-      return <Summary plot={plot} widget={widget} format={format} unitFor={unitFor} />
+      return (
+        <div className="overflow-auto" style={{ height }}>
+          <Summary plot={plot} widget={widget} format={format} unitFor={unitFor} />
+        </div>
+      )
   }
 }
 
