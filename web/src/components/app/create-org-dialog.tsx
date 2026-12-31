@@ -57,7 +57,7 @@ export function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenC
           </Field>
           <Field
             label="URL slug"
-            hint={<SlugHint value={slug ?? slugify(name)} fallback="Lowercase letters, numbers and hyphens." />}
+            hint={<SlugHint value={slug ?? slugify(name)} fallback="Lowercase letters, numbers, and hyphens." />}
           >
             <Input
               value={slug ?? slugify(name)}

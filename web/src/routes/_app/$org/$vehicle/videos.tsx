@@ -381,7 +381,7 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
         </div>
         {!supported && (
           <p className="mt-3 text-sm text-destructive">
-            This browser cannot play these videos. Try a recent Chrome, Firefox, Edge or Safari.
+            This browser cannot play these videos. Try a recent Chrome, Firefox, Edge, or Safari.
           </p>
         )}
         {error && <p className="mt-3 text-sm text-destructive">{error}</p>}

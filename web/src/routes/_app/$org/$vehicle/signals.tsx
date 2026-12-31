@@ -97,7 +97,7 @@ function Signals() {
 
           <div className="min-w-0 space-y-4 xl:col-span-9">
             <SearchInput
-              placeholder="Search by name, description or message"
+              placeholder="Search by name, description, or message"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="w-full sm:w-80"

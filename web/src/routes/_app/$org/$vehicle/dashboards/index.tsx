@@ -133,8 +133,8 @@ function Dashboards() {
           </span>
           <h2 className="font-medium">No dashboards yet</h2>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Lay out charts, maps, video and readouts from your signals. Everyone in {org.name} can use them on any
-            vehicle.
+            Lay out charts, maps, video, and readouts from your signals. Everyone in {org.name} can use them to monitor
+            any vehicle.
           </p>
           {creatable && (
             <Button size="sm" onClick={() => setCreating(true)}>

@@ -125,7 +125,7 @@ function General({ org }: { org: Organization }) {
               className="font-mono"
             />
           </Field>
-          <Field label="Units" hint="Speed, distance and altitude, unless a member picks their own.">
+          <Field label="Units" hint="Speed, distance, and altitude, unless a member picks their own.">
             <Segmented
               label="Units"
               value={units}

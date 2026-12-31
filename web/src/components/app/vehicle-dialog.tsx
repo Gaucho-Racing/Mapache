@@ -104,7 +104,7 @@ function VehicleForm({
       {fields !== 'details' && (
         <Field
           label="URL slug"
-          hint={<SlugHint value={slugValue} fallback="Lowercase letters, numbers and hyphens." />}
+          hint={<SlugHint value={slugValue} fallback="Lowercase letters, numbers, and hyphens." />}
         >
           <Input
             value={slugValue}

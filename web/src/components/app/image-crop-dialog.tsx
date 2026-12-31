@@ -49,7 +49,7 @@ export function ImageUploadButton({
           event.target.value = ''
           if (!file) return
           if (!ACCEPTED_TYPES.includes(file.type)) {
-            setPickError('Choose a PNG, JPEG or WebP image.')
+            setPickError('Choose a PNG, JPEG, or WebP image.')
             return
           }
           if (file.size > MAX_SOURCE_BYTES) {
