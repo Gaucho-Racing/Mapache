@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Input } from '@/components/ui/input'
+import { Segmented } from '@/components/ui/segmented'
 import type { Follow } from '@/hooks/use-cursor'
 import { cn } from '@/lib/utils'
 
@@ -58,59 +59,69 @@ export function FollowPicker({ value, onChange }: { value: Follow | null; onChan
     onChange(f)
   }
 
+  const following = value !== null
+  const label = (f: Follow) => `−${spanLabel(f.before)}${f.after ? ` +${spanLabel(f.after)}` : ''}`
+
   return (
     <PopoverPrimitive.Root>
       <PopoverPrimitive.Trigger className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
         <span className="text-muted-foreground">Follow</span>
-        <span className="font-mono tabular-nums">
-          {value ? `−${spanLabel(value.before)}${value.after ? ` +${spanLabel(value.after)}` : ''}` : 'all'}
-        </span>
+        <span className="font-mono tabular-nums">{value ? label(value) : 'all'}</span>
         <ChevronDown className="size-3.5 text-muted-foreground" />
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
           align="start"
           sideOffset={6}
-          className="z-50 w-80 rounded-lg border bg-popover p-3 text-popover-foreground shadow-md"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="z-50 w-84 rounded-lg border bg-popover p-4 text-popover-foreground shadow-md"
         >
           <p className="text-sm font-medium">Follow the playhead</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            While replaying, widgets only use readings from before the playhead. Time after it only extends chart axes.
+          <p className="mt-1 text-xs text-muted-foreground">
+            While replaying, widgets calculate from the window before the playhead. Charts also show the window after
+            it, dimmed.
           </p>
-          <Track value={shown} active={value !== null} onChange={set} />
-          <div className="grid grid-cols-2 gap-2">
-            <SpanField label="Before" value={shown.before} onCommit={(ms) => set({ ...shown, before: ms })} />
-            <SpanField label="After" value={shown.after} onCommit={(ms) => set({ ...shown, after: ms })} />
+          <Segmented
+            value={following ? 'window' : 'all'}
+            options={[
+              { value: 'all', label: 'Whole range' },
+              { value: 'window', label: 'Window' },
+            ]}
+            onChange={(mode) => (mode === 'all' ? onChange(null) : set(last))}
+            label="Follow mode"
+            className="mt-3 w-full"
+          />
+          <div className={cn('transition-opacity', !following && 'pointer-events-none opacity-40')} inert={!following}>
+            <Track value={shown} onChange={set} />
+            <div className="grid grid-cols-2 gap-3">
+              <SpanField
+                label="Before"
+                sign="−"
+                value={shown.before}
+                onCommit={(ms) => set({ ...shown, before: ms })}
+              />
+              <SpanField label="After" sign="+" value={shown.after} onCommit={(ms) => set({ ...shown, after: ms })} />
+            </div>
+            <p className="mt-4 mb-1.5 text-xs text-muted-foreground">Presets</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {presets.map((p) => {
+                const active = value?.before === p.before && value.after === p.after
+                return (
+                  <button
+                    key={`${p.before}:${p.after}`}
+                    type="button"
+                    onClick={() => set(p)}
+                    className={cn(
+                      'h-7 rounded-md border font-mono text-[11px] tabular-nums outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                      active ? 'border-hud/60 bg-hud/10 font-medium text-foreground' : 'text-muted-foreground',
+                    )}
+                  >
+                    {label(p)}
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-1">
-            {presets.map((p) => {
-              const active = value?.before === p.before && value.after === p.after
-              return (
-                <button
-                  key={`${p.before}:${p.after}`}
-                  type="button"
-                  onClick={() => set(p)}
-                  className={cn(
-                    'rounded-md px-2 py-1.5 font-mono text-[11px] tabular-nums outline-none hover:bg-muted focus-visible:bg-muted',
-                    active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground',
-                  )}
-                >
-                  −{spanLabel(p.before)}
-                  {p.after ? ` +${spanLabel(p.after)}` : ''}
-                </button>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => onChange(null)}
-            className={cn(
-              'mt-2 flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted',
-              value === null && 'bg-muted font-medium',
-            )}
-          >
-            Whole range
-          </button>
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
@@ -119,7 +130,7 @@ export function FollowPicker({ value, onChange }: { value: Follow | null; onChan
 
 // Track lays both spans out from the playhead on a stepped scale, so short
 // and long windows get the same room, and drags snap to the stops.
-function Track({ value, active, onChange }: { value: Follow; active: boolean; onChange: (f: Follow) => void }) {
+function Track({ value, onChange }: { value: Follow; onChange: (f: Follow) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const left = 50 - 50 * ratioOf(value.before)
   const right = 50 + 50 * ratioOf(value.after)
@@ -165,40 +176,53 @@ function Track({ value, active, onChange }: { value: Follow; active: boolean; on
       aria-valuetext={spanLabel(value[side])}
       onPointerDown={drag(side)}
       onKeyDown={key(side)}
-      className="absolute top-1/2 h-6 w-2.5 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border bg-panel-raised shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="absolute top-1/2 h-6 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border-2 border-hud bg-popover shadow-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       style={{ left: `${at}%` }}
     />
   )
 
   return (
-    <div className="my-4 px-1.5">
+    <div className="mt-6 mb-5 px-1.5">
+      <div className="relative h-4 font-mono text-[11px] tabular-nums">
+        <span className="absolute left-1/2 -translate-x-1/2 text-hud">now</span>
+      </div>
       <div ref={ref} className="relative h-8">
-        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" />
+        <div className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-muted" />
         <div
-          className={cn('absolute inset-y-1.5 rounded-l-sm', active ? 'bg-hud/25' : 'bg-muted')}
+          className="absolute inset-y-1.5 rounded-l-sm bg-hud/30"
           style={{ left: `${left}%`, width: `${50 - left}%` }}
         />
         <div
-          className={cn(
-            'absolute inset-y-1.5 rounded-r-sm border border-l-0 border-dashed',
-            active ? 'border-hud/40' : 'border-border',
-          )}
+          className="absolute inset-y-1.5 rounded-r-sm border border-l-0 border-dashed border-hud/50 bg-hud/10"
           style={{ left: '50%', width: `${right - 50}%` }}
         />
-        <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-hud" />
+        <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-hud" />
         {handle('before', left)}
         {handle('after', right)}
       </div>
-      <div className="mt-1 flex justify-between font-mono text-[10px] text-subtle-foreground tabular-nums">
-        <span>−{spanLabel(maxSpan)}</span>
-        <span className="text-hud">playhead</span>
-        <span>+{spanLabel(maxSpan)}</span>
+      <div className="relative mt-1 h-4 font-mono text-[11px] text-foreground tabular-nums">
+        <span className="absolute -translate-x-full pr-1" style={{ left: `${left}%` }}>
+          −{spanLabel(value.before)}
+        </span>
+        <span className="absolute pl-1" style={{ left: `${right}%` }}>
+          +{spanLabel(value.after)}
+        </span>
       </div>
     </div>
   )
 }
 
-function SpanField({ label, value, onCommit }: { label: string; value: number; onCommit: (ms: number) => void }) {
+function SpanField({
+  label,
+  sign,
+  value,
+  onCommit,
+}: {
+  label: string
+  sign: string
+  value: number
+  onCommit: (ms: number) => void
+}) {
   const [text, setText] = useState<string | null>(null)
   const parsed = text === null ? value : parseSpan(text)
   const commit = () => {
@@ -206,19 +230,24 @@ function SpanField({ label, value, onCommit }: { label: string; value: number; o
     setText(null)
   }
   return (
-    <label className="text-xs text-muted-foreground">
-      {label}
-      <Input
-        value={text ?? spanLabel(value)}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
-          if (e.key === 'Escape') setText(null)
-        }}
-        aria-invalid={parsed === null}
-        className="mt-1 h-8 font-mono tabular-nums"
-      />
+    <label className="block">
+      <span className="text-xs font-medium">{label}</span>
+      <span className="relative mt-1.5 block">
+        <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-muted-foreground">
+          {sign}
+        </span>
+        <Input
+          value={text ?? spanLabel(value)}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit()
+            if (e.key === 'Escape') setText(null)
+          }}
+          aria-invalid={parsed === null}
+          className="h-8 pl-6 font-mono text-foreground tabular-nums"
+        />
+      </span>
     </label>
   )
 }
