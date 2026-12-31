@@ -49,7 +49,7 @@ import { buildInfo } from '@/lib/build-info'
 import { displayName, meQuery, receivedInvitesQuery } from '@/lib/core'
 
 type VehicleRoute =
-  | '/$org/$vehicle/dashboard'
+  | '/$org/$vehicle/dashboards'
   | '/$org/$vehicle/live'
   | '/$org/$vehicle/sessions'
   | '/$org/$vehicle/videos'
@@ -64,7 +64,7 @@ const groups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Monitor',
     items: [
-      { label: 'Dashboard', icon: Gauge, scope: 'vehicle', to: '/$org/$vehicle/dashboard' },
+      { label: 'Dashboards', icon: Gauge, scope: 'vehicle', to: '/$org/$vehicle/dashboards' },
       { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live' },
       { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$org/$vehicle/sessions' },
       { label: 'Videos', icon: Video, scope: 'vehicle', to: '/$org/$vehicle/videos' },

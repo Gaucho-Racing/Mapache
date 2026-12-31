@@ -65,6 +65,7 @@ export function WidgetCard({
   widget,
   tf,
   tz,
+  readOnly = false,
   dragging,
   onDragStart,
   onResize,
@@ -78,6 +79,7 @@ export function WidgetCard({
   widget: Widget
   tf: Timeframe
   tz: string
+  readOnly?: boolean
   dragging: boolean
   onDragStart: (e: ReactPointerEvent<HTMLElement>) => void
   onResize: (size: Size) => void
@@ -137,46 +139,55 @@ export function WidgetCard({
     window.addEventListener('pointercancel', end)
   }
 
-  const menu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`${widget.title} options`}
-        className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
-      >
-        <Ellipsis className="size-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onSelect={onEdit}>
-          <Pencil />
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onDuplicate}>
-          <Copy />
-          Duplicate
-        </DropdownMenuItem>
-        {widget.kind !== 'note' && (
-          <DropdownMenuItem asChild>
-            <Link
-              to="/$org/$vehicle/queries"
-              from="/$org/$vehicle/dashboard"
-              search={{
-                queries: widget.queries,
-                ...(range && queryRanges.has(range) ? { range: range as '15m' } : {}),
-              }}
-            >
-              <SquareArrowOutUpRight />
-              Open in Queries
-            </Link>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  const menu =
+    readOnly && widget.kind === 'note' ? null : (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`${widget.title} options`}
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
+        >
+          <Ellipsis className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          {!readOnly && (
+            <>
+              <DropdownMenuItem onSelect={onEdit}>
+                <Pencil />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onDuplicate}>
+                <Copy />
+                Duplicate
+              </DropdownMenuItem>
+            </>
+          )}
+          {widget.kind !== 'note' && (
+            <DropdownMenuItem asChild>
+              <Link
+                to="/$org/$vehicle/queries"
+                from="/$org/$vehicle/dashboards/$dashboard"
+                search={{
+                  queries: widget.queries,
+                  ...(range && queryRanges.has(range) ? { range: range as '15m' } : {}),
+                }}
+              >
+                <SquareArrowOutUpRight />
+                Open in Queries
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {!readOnly && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                <Trash2 />
+                Delete
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
 
   return (
     <div
@@ -190,8 +201,11 @@ export function WidgetCard({
     >
       {shown.height === 1 ? (
         <section
-          onPointerDown={onDragStart}
-          className="flex h-full cursor-grab touch-none flex-col justify-center overflow-hidden rounded-xl border bg-panel px-3 shadow-xs active:cursor-grabbing"
+          onPointerDown={readOnly ? undefined : onDragStart}
+          className={cn(
+            'flex h-full flex-col justify-center overflow-hidden rounded-xl border bg-panel px-3 shadow-xs',
+            !readOnly && 'cursor-grab touch-none active:cursor-grabbing',
+          )}
         >
           <WithReplay plot={data.plot ?? emptyPlot}>
             {(p) => <CompactBody widget={shown} data={{ ...data, plot: data.plot && p }} />}
@@ -204,7 +218,11 @@ export function WidgetCard({
           channel={widget.kind === 'timeseries' || widget.kind === 'map' ? widget.unit : undefined}
           className="h-full"
           bodyClassName="relative min-h-0"
-          headerProps={{ onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }}
+          headerProps={
+            readOnly
+              ? undefined
+              : { onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }
+          }
           meta={
             data.live && data.live !== 'live' ? (
               <LiveBadge status={data.live} />
@@ -220,20 +238,22 @@ export function WidgetCard({
           </div>
         </Panel>
       )}
-      {shown.height > 1 && <div className="absolute top-2 right-2.5 rounded-md bg-panel">{menu}</div>}
-      <span
-        role="separator"
-        aria-label={`Resize ${widget.title}`}
-        onPointerDown={startResize}
-        className={cn(
-          'absolute right-0 bottom-0 flex size-5 cursor-nwse-resize touch-none items-end justify-end p-1 text-subtle-foreground opacity-0 transition-opacity group-hover/widget:opacity-100 hover:text-foreground',
-          resizing && 'opacity-100',
-        )}
-      >
-        <svg viewBox="0 0 8 8" className="size-2.5" aria-hidden>
-          <path d="M7 1 1 7M7 4 4 7" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-        </svg>
-      </span>
+      {shown.height > 1 && menu && <div className="absolute top-2 right-2.5 rounded-md bg-panel">{menu}</div>}
+      {!readOnly && (
+        <span
+          role="separator"
+          aria-label={`Resize ${widget.title}`}
+          onPointerDown={startResize}
+          className={cn(
+            'absolute right-0 bottom-0 flex size-5 cursor-nwse-resize touch-none items-end justify-end p-1 text-subtle-foreground opacity-0 transition-opacity group-hover/widget:opacity-100 hover:text-foreground',
+            resizing && 'opacity-100',
+          )}
+        >
+          <svg viewBox="0 0 8 8" className="size-2.5" aria-hidden>
+            <path d="M7 1 1 7M7 4 4 7" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+          </svg>
+        </span>
+      )}
     </div>
   )
 }

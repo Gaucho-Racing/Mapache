@@ -27,7 +27,6 @@ import { Route as AppOrgIndexRouteImport } from './routes/_app/$org/index'
 import { Route as AppOrgVehicleRouteImport } from './routes/_app/$org/$vehicle'
 import { Route as AppOrgSettingsRouteImport } from './routes/_app/$org/settings'
 import { Route as AppOrgVehicleIndexRouteImport } from './routes/_app/$org/$vehicle/index'
-import { Route as AppOrgVehicleDashboardRouteImport } from './routes/_app/$org/$vehicle/dashboard'
 import { Route as AppOrgVehicleLiveRouteImport } from './routes/_app/$org/$vehicle/live'
 import { Route as AppOrgVehicleQueriesRouteImport } from './routes/_app/$org/$vehicle/queries'
 import { Route as AppOrgVehicleSignalsRouteImport } from './routes/_app/$org/$vehicle/signals'
@@ -37,6 +36,8 @@ import { Route as AppOrgDevicesIndexRouteImport } from './routes/_app/$org/devic
 import { Route as AppOrgDevicesDeviceRouteImport } from './routes/_app/$org/devices/$device'
 import { Route as AppOrgVehiclesIndexRouteImport } from './routes/_app/$org/vehicles/index'
 import { Route as AppOrgVehiclesVehicleRouteImport } from './routes/_app/$org/vehicles/$vehicle'
+import { Route as AppOrgVehicleDashboardsIndexRouteImport } from './routes/_app/$org/$vehicle/dashboards/index'
+import { Route as AppOrgVehicleDashboardsDashboardRouteImport } from './routes/_app/$org/$vehicle/dashboards/$dashboard'
 import { Route as AppOrgVehicleSessionsIndexRouteImport } from './routes/_app/$org/$vehicle/sessions/index'
 import { Route as AppOrgVehicleSessionsSessionRouteImport } from './routes/_app/$org/$vehicle/sessions/$session'
 import { Route as AppOrgCanDatabasesDatabaseIndexRouteImport } from './routes/_app/$org/can-databases/$database/index'
@@ -130,11 +131,6 @@ const AppOrgVehicleIndexRoute = AppOrgVehicleIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppOrgVehicleRoute,
 } as any)
-const AppOrgVehicleDashboardRoute = AppOrgVehicleDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AppOrgVehicleRoute,
-} as any)
 const AppOrgVehicleLiveRoute = AppOrgVehicleLiveRouteImport.update({
   id: '/live',
   path: '/live',
@@ -180,6 +176,18 @@ const AppOrgVehiclesVehicleRoute = AppOrgVehiclesVehicleRouteImport.update({
   path: '/vehicles/$vehicle',
   getParentRoute: () => AppOrgRoute,
 } as any)
+const AppOrgVehicleDashboardsIndexRoute =
+  AppOrgVehicleDashboardsIndexRouteImport.update({
+    id: '/dashboards/',
+    path: '/dashboards/',
+    getParentRoute: () => AppOrgVehicleRoute,
+  } as any)
+const AppOrgVehicleDashboardsDashboardRoute =
+  AppOrgVehicleDashboardsDashboardRouteImport.update({
+    id: '/dashboards/$dashboard',
+    path: '/dashboards/$dashboard',
+    getParentRoute: () => AppOrgVehicleRoute,
+  } as any)
 const AppOrgVehicleSessionsIndexRoute =
   AppOrgVehicleSessionsIndexRouteImport.update({
     id: '/sessions/',
@@ -221,7 +229,6 @@ export interface FileRoutesByFullPath {
   '/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org/': typeof AppOrgIndexRoute
-  '/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
   '/$org/$vehicle/live': typeof AppOrgVehicleLiveRoute
   '/$org/$vehicle/queries': typeof AppOrgVehicleQueriesRoute
   '/$org/$vehicle/signals': typeof AppOrgVehicleSignalsRoute
@@ -232,7 +239,9 @@ export interface FileRoutesByFullPath {
   '/$org/can-databases/': typeof AppOrgCanDatabasesIndexRoute
   '/$org/devices/': typeof AppOrgDevicesIndexRoute
   '/$org/vehicles/': typeof AppOrgVehiclesIndexRoute
+  '/$org/$vehicle/dashboards/$dashboard': typeof AppOrgVehicleDashboardsDashboardRoute
   '/$org/$vehicle/sessions/$session': typeof AppOrgVehicleSessionsSessionRoute
+  '/$org/$vehicle/dashboards/': typeof AppOrgVehicleDashboardsIndexRoute
   '/$org/$vehicle/sessions/': typeof AppOrgVehicleSessionsIndexRoute
   '/$org/can-databases/$database/': typeof AppOrgCanDatabasesDatabaseIndexRoute
   '/$org/can-databases/$database/proposals/$proposal': typeof AppOrgCanDatabasesDatabaseProposalsProposalRoute
@@ -251,7 +260,6 @@ export interface FileRoutesByTo {
   '/welcome': typeof AuthWelcomeRoute
   '/$org/settings': typeof AppOrgSettingsRoute
   '/$org': typeof AppOrgIndexRoute
-  '/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
   '/$org/$vehicle/live': typeof AppOrgVehicleLiveRoute
   '/$org/$vehicle/queries': typeof AppOrgVehicleQueriesRoute
   '/$org/$vehicle/signals': typeof AppOrgVehicleSignalsRoute
@@ -262,7 +270,9 @@ export interface FileRoutesByTo {
   '/$org/can-databases': typeof AppOrgCanDatabasesIndexRoute
   '/$org/devices': typeof AppOrgDevicesIndexRoute
   '/$org/vehicles': typeof AppOrgVehiclesIndexRoute
+  '/$org/$vehicle/dashboards/$dashboard': typeof AppOrgVehicleDashboardsDashboardRoute
   '/$org/$vehicle/sessions/$session': typeof AppOrgVehicleSessionsSessionRoute
+  '/$org/$vehicle/dashboards': typeof AppOrgVehicleDashboardsIndexRoute
   '/$org/$vehicle/sessions': typeof AppOrgVehicleSessionsIndexRoute
   '/$org/can-databases/$database': typeof AppOrgCanDatabasesDatabaseIndexRoute
   '/$org/can-databases/$database/proposals/$proposal': typeof AppOrgCanDatabasesDatabaseProposalsProposalRoute
@@ -286,7 +296,6 @@ export interface FileRoutesById {
   '/_app/$org/$vehicle': typeof AppOrgVehicleRouteWithChildren
   '/_app/$org/settings': typeof AppOrgSettingsRoute
   '/_app/$org/': typeof AppOrgIndexRoute
-  '/_app/$org/$vehicle/dashboard': typeof AppOrgVehicleDashboardRoute
   '/_app/$org/$vehicle/live': typeof AppOrgVehicleLiveRoute
   '/_app/$org/$vehicle/queries': typeof AppOrgVehicleQueriesRoute
   '/_app/$org/$vehicle/signals': typeof AppOrgVehicleSignalsRoute
@@ -297,7 +306,9 @@ export interface FileRoutesById {
   '/_app/$org/can-databases/': typeof AppOrgCanDatabasesIndexRoute
   '/_app/$org/devices/': typeof AppOrgDevicesIndexRoute
   '/_app/$org/vehicles/': typeof AppOrgVehiclesIndexRoute
+  '/_app/$org/$vehicle/dashboards/$dashboard': typeof AppOrgVehicleDashboardsDashboardRoute
   '/_app/$org/$vehicle/sessions/$session': typeof AppOrgVehicleSessionsSessionRoute
+  '/_app/$org/$vehicle/dashboards/': typeof AppOrgVehicleDashboardsIndexRoute
   '/_app/$org/$vehicle/sessions/': typeof AppOrgVehicleSessionsIndexRoute
   '/_app/$org/can-databases/$database/': typeof AppOrgCanDatabasesDatabaseIndexRoute
   '/_app/$org/can-databases/$database/proposals/$proposal': typeof AppOrgCanDatabasesDatabaseProposalsProposalRoute
@@ -320,7 +331,6 @@ export interface FileRouteTypes {
     | '/$org/$vehicle'
     | '/$org/settings'
     | '/$org/'
-    | '/$org/$vehicle/dashboard'
     | '/$org/$vehicle/live'
     | '/$org/$vehicle/queries'
     | '/$org/$vehicle/signals'
@@ -331,7 +341,9 @@ export interface FileRouteTypes {
     | '/$org/can-databases/'
     | '/$org/devices/'
     | '/$org/vehicles/'
+    | '/$org/$vehicle/dashboards/$dashboard'
     | '/$org/$vehicle/sessions/$session'
+    | '/$org/$vehicle/dashboards/'
     | '/$org/$vehicle/sessions/'
     | '/$org/can-databases/$database/'
     | '/$org/can-databases/$database/proposals/$proposal'
@@ -350,7 +362,6 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/$org/settings'
     | '/$org'
-    | '/$org/$vehicle/dashboard'
     | '/$org/$vehicle/live'
     | '/$org/$vehicle/queries'
     | '/$org/$vehicle/signals'
@@ -361,7 +372,9 @@ export interface FileRouteTypes {
     | '/$org/can-databases'
     | '/$org/devices'
     | '/$org/vehicles'
+    | '/$org/$vehicle/dashboards/$dashboard'
     | '/$org/$vehicle/sessions/$session'
+    | '/$org/$vehicle/dashboards'
     | '/$org/$vehicle/sessions'
     | '/$org/can-databases/$database'
     | '/$org/can-databases/$database/proposals/$proposal'
@@ -384,7 +397,6 @@ export interface FileRouteTypes {
     | '/_app/$org/$vehicle'
     | '/_app/$org/settings'
     | '/_app/$org/'
-    | '/_app/$org/$vehicle/dashboard'
     | '/_app/$org/$vehicle/live'
     | '/_app/$org/$vehicle/queries'
     | '/_app/$org/$vehicle/signals'
@@ -395,7 +407,9 @@ export interface FileRouteTypes {
     | '/_app/$org/can-databases/'
     | '/_app/$org/devices/'
     | '/_app/$org/vehicles/'
+    | '/_app/$org/$vehicle/dashboards/$dashboard'
     | '/_app/$org/$vehicle/sessions/$session'
+    | '/_app/$org/$vehicle/dashboards/'
     | '/_app/$org/$vehicle/sessions/'
     | '/_app/$org/can-databases/$database/'
     | '/_app/$org/can-databases/$database/proposals/$proposal'
@@ -539,13 +553,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgVehicleIndexRouteImport
       parentRoute: typeof AppOrgVehicleRoute
     }
-    '/_app/$org/$vehicle/dashboard': {
-      id: '/_app/$org/$vehicle/dashboard'
-      path: '/dashboard'
-      fullPath: '/$org/$vehicle/dashboard'
-      preLoaderRoute: typeof AppOrgVehicleDashboardRouteImport
-      parentRoute: typeof AppOrgVehicleRoute
-    }
     '/_app/$org/$vehicle/live': {
       id: '/_app/$org/$vehicle/live'
       path: '/live'
@@ -609,6 +616,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgVehiclesVehicleRouteImport
       parentRoute: typeof AppOrgRoute
     }
+    '/_app/$org/$vehicle/dashboards/': {
+      id: '/_app/$org/$vehicle/dashboards/'
+      path: '/dashboards'
+      fullPath: '/$org/$vehicle/dashboards/'
+      preLoaderRoute: typeof AppOrgVehicleDashboardsIndexRouteImport
+      parentRoute: typeof AppOrgVehicleRoute
+    }
+    '/_app/$org/$vehicle/dashboards/$dashboard': {
+      id: '/_app/$org/$vehicle/dashboards/$dashboard'
+      path: '/dashboards/$dashboard'
+      fullPath: '/$org/$vehicle/dashboards/$dashboard'
+      preLoaderRoute: typeof AppOrgVehicleDashboardsDashboardRouteImport
+      parentRoute: typeof AppOrgVehicleRoute
+    }
     '/_app/$org/$vehicle/sessions/': {
       id: '/_app/$org/$vehicle/sessions/'
       path: '/sessions'
@@ -641,24 +662,26 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppOrgVehicleRouteChildren {
-  AppOrgVehicleDashboardRoute: typeof AppOrgVehicleDashboardRoute
   AppOrgVehicleLiveRoute: typeof AppOrgVehicleLiveRoute
   AppOrgVehicleQueriesRoute: typeof AppOrgVehicleQueriesRoute
   AppOrgVehicleSignalsRoute: typeof AppOrgVehicleSignalsRoute
   AppOrgVehicleVideosRoute: typeof AppOrgVehicleVideosRoute
   AppOrgVehicleIndexRoute: typeof AppOrgVehicleIndexRoute
+  AppOrgVehicleDashboardsDashboardRoute: typeof AppOrgVehicleDashboardsDashboardRoute
   AppOrgVehicleSessionsSessionRoute: typeof AppOrgVehicleSessionsSessionRoute
+  AppOrgVehicleDashboardsIndexRoute: typeof AppOrgVehicleDashboardsIndexRoute
   AppOrgVehicleSessionsIndexRoute: typeof AppOrgVehicleSessionsIndexRoute
 }
 
 const AppOrgVehicleRouteChildren: AppOrgVehicleRouteChildren = {
-  AppOrgVehicleDashboardRoute: AppOrgVehicleDashboardRoute,
   AppOrgVehicleLiveRoute: AppOrgVehicleLiveRoute,
   AppOrgVehicleQueriesRoute: AppOrgVehicleQueriesRoute,
   AppOrgVehicleSignalsRoute: AppOrgVehicleSignalsRoute,
   AppOrgVehicleVideosRoute: AppOrgVehicleVideosRoute,
   AppOrgVehicleIndexRoute: AppOrgVehicleIndexRoute,
+  AppOrgVehicleDashboardsDashboardRoute: AppOrgVehicleDashboardsDashboardRoute,
   AppOrgVehicleSessionsSessionRoute: AppOrgVehicleSessionsSessionRoute,
+  AppOrgVehicleDashboardsIndexRoute: AppOrgVehicleDashboardsIndexRoute,
   AppOrgVehicleSessionsIndexRoute: AppOrgVehicleSessionsIndexRoute,
 }
 
