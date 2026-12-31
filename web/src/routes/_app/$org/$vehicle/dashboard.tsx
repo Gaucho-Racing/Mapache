@@ -12,7 +12,15 @@ import { devicesQuery } from '@/lib/core'
 import { sessionsQuery, sessionTitle } from '@/lib/sessions'
 import { vehicleSignalsQuery } from '@/lib/signals'
 import { decode, encode, timezones, type Timeframe } from '@/lib/timeframe'
-import { exampleWidgets, gridGap, newWidgetId, normalizeWidget, rowHeight, type Widget } from '@/lib/widgets'
+import {
+  exampleWidgets,
+  gridColumns,
+  gridGap,
+  newWidgetId,
+  normalizeWidget,
+  rowHeight,
+  type Widget,
+} from '@/lib/widgets'
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 
@@ -33,12 +41,23 @@ function DashboardPage() {
 
 const storageKey = (vehicleId: string) => `mapache.dashboard.${vehicleId}`
 
+type Layout = { columns: number; widgets: Widget[] }
+
+const isLayout = (v: unknown): v is Layout =>
+  !!v &&
+  typeof v === 'object' &&
+  'widgets' in v &&
+  Array.isArray(v.widgets) &&
+  'columns' in v &&
+  typeof v.columns === 'number'
+
 function loadWidgets(vehicleId: string): Widget[] {
   try {
     const saved = localStorage.getItem(storageKey(vehicleId))
     if (saved) {
       const parsed: unknown = JSON.parse(saved)
-      if (Array.isArray(parsed)) return (parsed as Widget[]).map(normalizeWidget)
+      if (Array.isArray(parsed)) return (parsed as Widget[]).map((w) => normalizeWidget(w, 12))
+      if (isLayout(parsed)) return parsed.widgets.map((w) => normalizeWidget(w, parsed.columns))
     }
   } catch {
     // A corrupt layout falls back to the examples.
@@ -50,7 +69,7 @@ const blankWidget = (): Widget => ({
   id: newWidgetId(),
   title: '',
   kind: 'timeseries',
-  width: 6,
+  width: 4,
   height: 5,
   queries: [{ name: 'a', expr: '' }],
 })
@@ -66,7 +85,8 @@ function Dashboard() {
   const [editing, setEditing] = useState<Widget | null>(null)
 
   useEffect(() => {
-    localStorage.setItem(storageKey(vehicle.id), JSON.stringify(widgets))
+    const layout: Layout = { columns: gridColumns, widgets }
+    localStorage.setItem(storageKey(vehicle.id), JSON.stringify(layout))
   }, [vehicle.id, widgets])
 
   const sessionPages = useInfiniteQuery(sessionsQuery(org.id, vehicle.id))
@@ -194,10 +214,10 @@ function Dashboard() {
             </Button>
           </div>
         ) : !tf ? null : (
-          <div ref={grid} className="relative grid auto-rows-[56px] grid-cols-1 gap-4 md:grid-cols-12">
+          <div ref={grid} className="relative grid auto-rows-[56px] grid-cols-1 gap-4 md:grid-cols-8">
             {overlayRows > 0 && (
-              <div aria-hidden className="absolute inset-x-0 top-0 hidden auto-rows-[56px] grid-cols-12 gap-4 md:grid">
-                {Array.from({ length: overlayRows * 12 }, (_, i) => (
+              <div aria-hidden className="absolute inset-x-0 top-0 hidden auto-rows-[56px] grid-cols-8 gap-4 md:grid">
+                {Array.from({ length: overlayRows * gridColumns }, (_, i) => (
                   <div key={i} className="rounded-md border border-dashed border-border bg-muted/30" />
                 ))}
               </div>

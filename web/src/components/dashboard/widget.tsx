@@ -25,7 +25,17 @@ import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
 import { cn } from '@/lib/utils'
-import { maxRows, minRows, minWidth, reduce, reducers, severityOf, type Severity, type Widget } from '@/lib/widgets'
+import {
+  gridColumns,
+  maxRows,
+  minRows,
+  minWidth,
+  reduce,
+  reducers,
+  severityOf,
+  type Severity,
+  type Widget,
+} from '@/lib/widgets'
 
 const severityLabels: Record<Severity, string> = {
   good: 'Good',
@@ -108,8 +118,8 @@ export function WidgetCard({
     const move = (ev: PointerEvent) => {
       next = {
         width:
-          cols === 12
-            ? clamp(Math.round((start.w + ev.clientX - start.x + gap) / (col + gap)), minWidth, 12)
+          cols === gridColumns
+            ? clamp(Math.round((start.w + ev.clientX - start.x + gap) / (col + gap)), minWidth, gridColumns)
             : widget.width,
         height: clamp(Math.round((start.h + ev.clientY - start.y + rowGap) / (row + rowGap)), minRows, maxRows),
       }
@@ -134,13 +144,11 @@ export function WidgetCard({
     <div
       data-widget={widget.id}
       className={cn(
-        'group/widget relative col-span-1 md:[grid-column:span_var(--md)] xl:[grid-column:span_var(--xl)]',
+        'group/widget relative col-span-1 md:[grid-column:span_var(--span)]',
         dragging && 'rounded-xl opacity-50 ring-2 ring-hud',
         resizing && 'rounded-xl ring-2 ring-hud',
       )}
-      style={
-        { '--md': shown.width <= 6 ? 6 : 12, '--xl': shown.width, gridRow: `span ${shown.height}` } as CSSProperties
-      }
+      style={{ '--span': shown.width, gridRow: `span ${shown.height}` } as CSSProperties}
     >
       <Panel
         title={widget.title || 'Untitled'}
