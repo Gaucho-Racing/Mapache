@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { useWidth } from '@/components/charts/scale'
-import { nearestIndex } from '@/hooks/use-cursor'
 import type { Plot } from '@/components/query/charts'
 import { formatInstant } from '@/lib/timeframe'
 
@@ -17,6 +16,7 @@ export function RouteMap({
   format,
   cursor,
   onCursor,
+  window,
 }: {
   plot: Plot
   height: number
@@ -25,6 +25,7 @@ export function RouteMap({
   format: (v: number) => string
   cursor?: number | null
   onCursor?: (ms: number | null) => void
+  window?: [number, number] | null
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [localHover, setLocalHover] = useState<Point | null>(null)
@@ -63,18 +64,7 @@ export function RouteMap({
       Number.isFinite(v) ? Math.min(6, Math.floor(((v - vmin) / (vmax - vmin || 1)) * 7)) : -1
 
     const gap = plot.stepMs * 6
-    const runs: { bin: number; d: string }[] = []
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1]
-      const b = points[i]
-      if (b.t - a.t > gap) continue
-      const k = bin(b.v)
-      const last = runs[runs.length - 1]
-      const seg = `${b.x.toFixed(1)},${b.y.toFixed(1)}`
-      if (last && last.bin === k && last.d.endsWith(`${a.x.toFixed(1)},${a.y.toFixed(1)}`)) last.d += ` L${seg}`
-      else runs.push({ bin: k, d: `M${a.x.toFixed(1)},${a.y.toFixed(1)} L${seg}` })
-    }
-    return { points, runs, vmin, vmax, colored: finite.length > 0 }
+    return { points, runs: runsOf(points, gap, bin), bin, gap, vmin, vmax, colored: finite.length > 0 }
   }, [lat, lon, color, plot.x, plot.stepMs, width, height])
 
   function onMove(e: React.MouseEvent<SVGSVGElement>) {
@@ -96,8 +86,19 @@ export function RouteMap({
   }
 
   const times = useMemo(() => route?.points.map((p) => p.t) ?? [], [route])
-  const at = synced && cursor !== null && route ? nearestIndex(times, cursor, plot.stepMs * 6) : null
-  const hover = synced ? (at === null ? null : route!.points[at]) : localHover
+  const hover = synced
+    ? cursor === null || !route
+      ? null
+      : pointAt(route.points, times, cursor, route.gap)
+    : localHover
+  const inWindow =
+    route && window
+      ? runsOf(
+          route.points.filter((p) => p.t >= window[0] - route.gap && p.t <= window[1] + route.gap),
+          route.gap,
+          route.bin,
+        )
+      : null
   const first = route?.points[0]
   const last = route?.points[route.points.length - 1]
 
@@ -118,17 +119,24 @@ export function RouteMap({
             onMouseMove={onMove}
             onMouseLeave={() => (synced ? onCursor(null) : setLocalHover(null))}
           >
-            {route.runs.map((r, i) => (
-              <path
-                key={i}
-                d={r.d}
-                fill="none"
-                stroke={r.bin < 0 ? 'var(--muted-foreground)' : ramp[r.bin]}
-                strokeWidth={3}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ))}
+            {[route.runs, inWindow].map(
+              (runs, layer) =>
+                runs && (
+                  <g key={layer} opacity={layer === 0 && inWindow ? 0.2 : 1}>
+                    {runs.map((r, i) => (
+                      <path
+                        key={i}
+                        d={r.d}
+                        fill="none"
+                        stroke={r.bin < 0 ? 'var(--muted-foreground)' : ramp[r.bin]}
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                  </g>
+                ),
+            )}
             {first && (
               <circle cx={first.x} cy={first.y} r={5} className="fill-panel stroke-foreground" strokeWidth={2} />
             )}
@@ -187,4 +195,39 @@ export function RouteMap({
       </div>
     </div>
   )
+}
+
+function runsOf(points: Point[], gap: number, bin: (v: number) => number) {
+  const runs: { bin: number; d: string }[] = []
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    if (b.t - a.t > gap) continue
+    const k = bin(b.v)
+    const last = runs[runs.length - 1]
+    const seg = `${b.x.toFixed(1)},${b.y.toFixed(1)}`
+    if (last && last.bin === k && last.d.endsWith(`${a.x.toFixed(1)},${a.y.toFixed(1)}`)) last.d += ` L${seg}`
+    else runs.push({ bin: k, d: `M${a.x.toFixed(1)},${a.y.toFixed(1)} L${seg}` })
+  }
+  return runs
+}
+
+// pointAt places the cursor between the two fixes around it, so the marker
+// glides along the route instead of jumping from fix to fix.
+function pointAt(points: Point[], times: number[], t: number, gap: number): Point | null {
+  if (points.length === 0 || t < times[0] - gap || t > times[times.length - 1] + gap) return null
+  let lo = 0
+  let hi = times.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (times[mid] <= t) lo = mid
+    else hi = mid
+  }
+  const a = points[lo]
+  const b = points[hi]
+  if (t <= a.t || b.t - a.t > gap) return t - a.t <= b.t - t ? a : b
+  if (t >= b.t) return b
+  const f = (t - a.t) / (b.t - a.t)
+  const v = Number.isFinite(a.v) && Number.isFinite(b.v) ? a.v + (b.v - a.v) * f : a.v
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, v, t }
 }

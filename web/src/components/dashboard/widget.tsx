@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useCursorTime } from '@/hooks/use-cursor'
+import { cursorTime, followWindow, useCursorState } from '@/hooks/use-cursor'
 import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
@@ -34,6 +34,8 @@ const severityLabels: Record<Severity, string> = {
   serious: 'Serious',
   critical: 'Critical',
 }
+
+const emptyPlot: Plot = { x: [], series: [], stepMs: 0 }
 
 const queryRanges = new Set(['1m', '5m', '15m', '1h', '6h', '24h', '7d'])
 
@@ -188,7 +190,9 @@ export function WidgetCard({
           onPointerDown={onDragStart}
           className="flex h-full cursor-grab touch-none flex-col justify-center overflow-hidden rounded-xl border bg-panel px-3 shadow-xs active:cursor-grabbing"
         >
-          <CompactBody widget={shown} data={data} />
+          <WithReplay plot={data.plot ?? emptyPlot}>
+            {(p) => <CompactBody widget={shown} data={{ ...data, plot: data.plot && p }} />}
+          </WithReplay>
           <div className="absolute top-1 right-2.5">{menu}</div>
         </section>
       ) : (
@@ -349,23 +353,59 @@ export function WidgetBody({
         </WithCursor>
       )
     case 'value':
-      return <Values plot={plot} widget={widget} height={height} format={format} unitFor={unitFor} />
+      return (
+        <WithReplay plot={plot}>
+          {(p) => <Values plot={p} widget={widget} height={height} format={format} unitFor={unitFor} />}
+        </WithReplay>
+      )
     case 'bars':
-      return <Bars plot={plot} widget={widget} height={height} format={format} unitFor={unitFor} />
+      return (
+        <WithReplay plot={plot}>
+          {(p) => <Bars plot={p} widget={widget} height={height} format={format} unitFor={unitFor} />}
+        </WithReplay>
+      )
     case 'table':
       return (
         <div className="overflow-auto" style={{ height }}>
-          <Summary plot={plot} widget={widget} format={format} unitFor={unitFor} />
+          <WithReplay plot={plot}>
+            {(p) => <Summary plot={p} widget={widget} format={format} unitFor={unitFor} />}
+          </WithReplay>
         </div>
       )
   }
 }
 
-type CursorProps = { cursor?: number | null; onCursor?: (ms: number | null) => void }
+type CursorProps = {
+  cursor?: number | null
+  onCursor?: (ms: number | null) => void
+  window?: [number, number] | null
+}
 
 function WithCursor({ children }: { children: (cursor: CursorProps) => ReactNode }) {
-  const [time, store] = useCursorTime()
-  return children(store ? { cursor: time, onCursor: (ms) => store.set({ hover: ms }) } : {})
+  const [state, store] = useCursorState()
+  if (!store) return children({})
+  return children({
+    cursor: cursorTime(state),
+    onCursor: (ms) => store.set({ hover: ms }),
+    window: followWindow(state),
+  })
+}
+
+// WithReplay treats the playhead as the present: summaries only see readings
+// up to it, and inside the follow window when one is set.
+function WithReplay({ plot, children }: { plot: Plot; children: (plot: Plot) => ReactNode }) {
+  const [state] = useCursorState()
+  return children(asOf(plot, state.playhead, followWindow(state)))
+}
+
+function asOf(plot: Plot, at: number | null, window: [number, number] | null): Plot {
+  if (at === null) return plot
+  const start = window ? window[0] : -Infinity
+  const keep = plot.x.map((t) => t <= at && t + plot.stepMs > start)
+  return {
+    ...plot,
+    series: plot.series.map((s) => ({ ...s, values: s.values.map((v, i) => (keep[i] ? v : Number.NaN)) })),
+  }
 }
 
 function Centered({ height, children }: { height: number; children: ReactNode }) {

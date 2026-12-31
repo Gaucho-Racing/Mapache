@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } 
 import { linear, tickFormat, timeTicks, useWidth } from '@/components/charts/scale'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { cursorTime, useCursorState, type CursorStore } from '@/hooks/use-cursor'
+import { cursorTime, followWindow, useCursorState, type CursorStore } from '@/hooks/use-cursor'
 import { request } from '@/lib/api'
 import { formatCompact } from '@/lib/format'
 import { vehicleQueryPath, type SQLResult } from '@/lib/query'
-import { encode, resolve, zoneOf, type Timeframe } from '@/lib/timeframe'
+import { durationToken, encode, resolve, zoneOf, type Timeframe } from '@/lib/timeframe'
 import { cn } from '@/lib/utils'
 
 const buckets = [
@@ -16,6 +16,14 @@ const buckets = [
   3_600_000, 7_200_000, 10_800_000, 21_600_000, 43_200_000, 86_400_000,
 ]
 const speeds = [1, 2, 5, 10, 30, 60]
+const follows: { ms: number | null; label: string }[] = [
+  { ms: null, label: 'Whole range' },
+  { ms: 30_000, label: '30 seconds' },
+  { ms: 60_000, label: '1 minute' },
+  { ms: 120_000, label: '2 minutes' },
+  { ms: 300_000, label: '5 minutes' },
+  { ms: 600_000, label: '10 minutes' },
+]
 const BARS = 34
 const AXIS = 14
 
@@ -142,12 +150,41 @@ export function Timeline({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          title="Charts follow a window around the playhead while replaying"
+          className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted"
+        >
+          <span className="text-muted-foreground">Follow</span>
+          <span className="font-mono tabular-nums">{state.follow === null ? 'all' : durationToken(state.follow)}</span>
+          <ChevronDown className="size-3.5 text-muted-foreground" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-40">
+          {follows.map((f) => (
+            <DropdownMenuItem
+              key={f.label}
+              onSelect={() => store?.set({ follow: f.ms })}
+              className={cn(f.ms === state.follow && 'bg-muted font-medium')}
+            >
+              {f.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <span className="w-28 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
         {time !== null ? clock.format(time) : data ? `${formatCompact(data.total)} signals` : ''}
       </span>
       <div className="min-w-0 flex-1">
         {data && store ? (
-          <Bars data={data} store={store} time={time} playhead={state.playhead} playing={state.playing} tz={tz} />
+          <Bars
+            data={data}
+            store={store}
+            time={time}
+            playhead={state.playhead}
+            playing={state.playing}
+            window={followWindow(state)}
+            tz={tz}
+          />
         ) : (
           <div style={{ height: BARS + AXIS }} />
         )}
@@ -162,6 +199,7 @@ function Bars({
   time,
   playhead,
   playing,
+  window,
   tz,
 }: {
   data: Counts
@@ -169,6 +207,7 @@ function Bars({
   time: number | null
   playhead: number | null
   playing: boolean
+  window: [number, number] | null
   tz: string
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
@@ -206,6 +245,16 @@ function Bars({
                 className={cn('fill-series-1', playhead !== null && t > playhead && 'opacity-35')}
               />
             ) : null,
+          )}
+          {window && (
+            <rect
+              x={Math.max(0, sx(window[0]))}
+              y={0}
+              width={Math.max(0, Math.min(width, sx(window[1])) - Math.max(0, sx(window[0])))}
+              height={BARS}
+              rx={3}
+              className="fill-hud/15 stroke-hud/50"
+            />
           )}
           <line x1={0} x2={width} y1={BARS} y2={BARS} className="stroke-chart-axis" />
           {ticks.map((t) => (

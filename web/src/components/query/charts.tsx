@@ -15,6 +15,7 @@ export function Charts({
   fit = false,
   cursor,
   onCursor,
+  window,
 }: {
   plot: Plot
   timeZone?: string
@@ -23,15 +24,17 @@ export function Charts({
   fit?: boolean
   cursor?: number | null
   onCursor?: (ms: number | null) => void
+  window?: [number, number] | null
 }) {
   const [localHover, setLocalHover] = useState<number | null>(null)
+  const [lo, hi] = window ? sliceOf(plot.x, window) : [0, plot.x.length]
+  const x = window ? plot.x.slice(lo, hi) : plot.x
   const synced = cursor !== undefined && onCursor !== undefined
-  const hover = synced ? (cursor === null ? null : nearestIndex(plot.x, cursor, plot.stepMs)) : localHover
-  const setHover = synced ? (i: number | null) => onCursor(i === null ? null : plot.x[i]) : setLocalHover
+  const hover = synced ? (cursor === null ? null : nearestIndex(x, cursor, plot.stepMs)) : localHover
+  const setHover = synced ? (i: number | null) => onCursor(i === null ? null : x[i]) : setLocalHover
   const groups: Plot['series'][] = []
   for (let i = 0; i < plot.series.length; i += 4) groups.push(plot.series.slice(i, i + 4))
-  const from = plot.x[0]
-  const to = plot.x[plot.x.length - 1]
+  const [from, to] = window ?? [plot.x[0], plot.x[plot.x.length - 1]]
   return (
     <div className="space-y-4">
       {groups.map((group, gi) => {
@@ -39,16 +42,16 @@ export function Charts({
           key: s.name,
           label: s.label,
           color: seriesColors[i],
-          values: s.values,
+          values: window ? s.values.slice(lo, hi) : s.values,
         }))
         const domain = domainOf(group.flatMap((s) => s.values))
-        if (!domain || plot.x.length < 2) {
+        if (!domain || x.length < 2) {
           return <Empty key={gi}>No readings in this range for {group.map((s) => s.name).join(', ')}.</Empty>
         }
         return (
           <LineChart
             key={gi}
-            x={plot.x}
+            x={x}
             series={lines}
             domain={domain}
             unit=""
@@ -68,9 +71,21 @@ export function Charts({
             ticks={timeTicks}
             hover={hover}
             onHover={setHover}
+            xDomain={window ?? undefined}
+            cursorX={synced ? cursor : undefined}
           />
         )
       })}
     </div>
   )
+}
+
+// sliceOf is the index range covering a window, with one sample either side
+// so lines run to the window's edges.
+function sliceOf(xs: number[], [from, to]: [number, number]): [number, number] {
+  let lo = 0
+  while (lo < xs.length && xs[lo] < from) lo++
+  let hi = lo
+  while (hi < xs.length && xs[hi] <= to) hi++
+  return [Math.max(0, lo - 1), Math.min(xs.length, hi + 1)]
 }

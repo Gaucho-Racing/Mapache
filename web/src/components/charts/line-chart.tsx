@@ -22,6 +22,12 @@ type LineChartProps = {
   // x ranges to dim, such as data outside the span being inspected.
   dim?: [number, number][]
   ticks?: (min: number, max: number, count: number) => number[]
+  // The x span to draw, when it differs from the data's own span; lines are
+  // clipped to it.
+  xDomain?: [number, number]
+  // A time between samples to draw the crosshair at, so a moving cursor
+  // glides rather than stepping from point to point.
+  cursorX?: number | null
 }
 
 const PAD = { top: 10, right: 12, left: 40 }
@@ -42,10 +48,13 @@ export function LineChart({
   onSelect,
   dim = [],
   ticks = niceTicks,
+  xDomain,
+  cursorX,
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [localHover, setLocalHover] = useState<number | null>(null)
   const gradientId = useId()
+  const clipId = useId()
   const hover = controlledHover !== undefined ? controlledHover : localHover
   const setHover = onHover ?? setLocalHover
 
@@ -54,18 +63,18 @@ export function LineChart({
   const innerHeight = height - PAD.top - bottom
   const baseline = PAD.top + innerHeight
   const last = x.length - 1
-  const sx = linear([x[0], x[last]], [PAD.left, PAD.left + innerWidth])
+  const [x0, x1] = xDomain ?? [x[0], x[last]]
+  const sx = linear([x0, x1], [PAD.left, PAD.left + innerWidth])
   const sy = linear(domain, [baseline, PAD.top])
   const yTicks = niceTicks(domain[0], domain[1], 4).filter((t) => t >= domain[0] && t <= domain[1])
-  const xTicks = ticks(x[0], x[last], Math.max(2, Math.floor(innerWidth / 110))).filter(
-    (t) => t >= x[0] && t <= x[last],
-  )
+  const xTicks = ticks(x0, x1, Math.max(2, Math.floor(innerWidth / 110))).filter((t) => t >= x0 && t <= x1)
   const single = series.length === 1
 
   const indexAt = (e: React.PointerEvent<SVGRectElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const ratio = (e.clientX - box.left) / box.width
-    return Math.min(last, Math.max(0, Math.round(ratio * last)))
+    if (!xDomain) return Math.min(last, Math.max(0, Math.round(ratio * last)))
+    return nearest(x, x0 + ratio * (x1 - x0))
   }
   const onMove = (e: React.PointerEvent<SVGRectElement>) => {
     const i = indexAt(e)
@@ -94,6 +103,16 @@ export function LineChart({
   const points = (values: number[], run: number[]) =>
     run.map((i) => `${sx(x[i]).toFixed(1)},${sy(values[i]).toFixed(1)}`).join(' ')
   const marker = hover ?? last
+  const crossAt = cursorX != null && hover !== null ? cursorX : hover !== null ? x[hover] : null
+  const valueAt = (values: number[], i: number) => {
+    if (cursorX == null || hover === null) return values[i]
+    const j = x[i] <= cursorX ? i : i - 1
+    if (j < 0 || j >= last) return values[i]
+    const a = values[j]
+    const b = values[j + 1]
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return values[i]
+    return a + ((b - a) * (cursorX - x[j])) / (x[j + 1] - x[j] || 1)
+  }
   const readout = (v: number) =>
     Number.isFinite(v) ? `${formatValue ? formatValue(v) : v.toFixed(decimals)} ${unit}` : '—'
 
@@ -119,6 +138,9 @@ export function LineChart({
             aria-label={series.map((s) => s.label).join(', ')}
           >
             <defs>
+              <clipPath id={clipId}>
+                <rect x={PAD.left} y={0} width={innerWidth} height={baseline + 6} />
+              </clipPath>
               {single && (
                 <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
                   <stop offset="0%" stopColor={series[0].color} stopOpacity={0.28} />
@@ -163,50 +185,52 @@ export function LineChart({
                 className="fill-muted/60"
               />
             ))}
-            {single &&
-              runs(series[0].values).map((run) => (
-                <polygon
-                  key={run[0]}
-                  points={`${sx(x[run[0]])},${baseline} ${points(series[0].values, run)} ${sx(x[run[run.length - 1]])},${baseline}`}
-                  fill={`url(#${CSS.escape(gradientId)})`}
+            <g clipPath={xDomain ? `url(#${CSS.escape(clipId)})` : undefined}>
+              {single &&
+                runs(series[0].values).map((run) => (
+                  <polygon
+                    key={run[0]}
+                    points={`${sx(x[run[0]])},${baseline} ${points(series[0].values, run)} ${sx(x[run[run.length - 1]])},${baseline}`}
+                    fill={`url(#${CSS.escape(gradientId)})`}
+                  />
+                ))}
+              {series.flatMap((s) =>
+                runs(s.values).map((run) => (
+                  <polyline
+                    key={`${s.key}-${run[0]}`}
+                    points={points(s.values, run)}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                )),
+              )}
+              {crossAt !== null && (
+                <line
+                  x1={sx(crossAt)}
+                  x2={sx(crossAt)}
+                  y1={PAD.top}
+                  y2={baseline}
+                  className="stroke-hud"
+                  strokeWidth={1}
                 />
-              ))}
-            {series.flatMap((s) =>
-              runs(s.values).map((run) => (
-                <polyline
-                  key={`${s.key}-${run[0]}`}
-                  points={points(s.values, run)}
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-              )),
-            )}
-            {hover !== null && (
-              <line
-                x1={sx(x[hover])}
-                x2={sx(x[hover])}
-                y1={PAD.top}
-                y2={baseline}
-                className="stroke-hud"
-                strokeWidth={1}
-              />
-            )}
-            {series
-              .filter((s) => Number.isFinite(s.values[marker]))
-              .map((s) => (
-                <circle
-                  key={s.key}
-                  cx={sx(x[marker])}
-                  cy={sy(s.values[marker])}
-                  r={4}
-                  fill={s.color}
-                  className="stroke-panel"
-                  strokeWidth={2}
-                />
-              ))}
+              )}
+              {series
+                .filter((s) => Number.isFinite(valueAt(s.values, marker)))
+                .map((s) => (
+                  <circle
+                    key={s.key}
+                    cx={sx(crossAt ?? x[marker])}
+                    cy={sy(valueAt(s.values, marker))}
+                    r={4}
+                    fill={s.color}
+                    className="stroke-panel"
+                    strokeWidth={2}
+                  />
+                ))}
+            </g>
             <rect
               x={PAD.left}
               y={PAD.top}
@@ -223,7 +247,7 @@ export function LineChart({
         {hover !== null && (
           <div
             className="pointer-events-none absolute top-0 z-10 min-w-28 rounded-md border bg-popover px-2.5 py-1.5 shadow-lg"
-            style={sx(x[hover]) > width / 2 ? { right: width - sx(x[hover]) + 10 } : { left: sx(x[hover]) + 10 }}
+            style={sx(crossAt!) > width / 2 ? { right: width - sx(crossAt!) + 10 } : { left: sx(crossAt!) + 10 }}
           >
             <div className="mb-0.5 font-mono text-[11px] text-muted-foreground">{formatX(x[hover])}</div>
             {series.map((s) => (
@@ -238,4 +262,15 @@ export function LineChart({
       </div>
     </div>
   )
+}
+
+function nearest(xs: number[], t: number) {
+  let lo = 0
+  let hi = xs.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (xs[mid] <= t) lo = mid
+    else hi = mid
+  }
+  return t - xs[lo] <= xs[hi] - t ? lo : hi
 }

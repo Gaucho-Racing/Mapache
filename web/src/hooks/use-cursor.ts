@@ -5,6 +5,9 @@ export type CursorState = {
   playhead: number | null
   playing: boolean
   speed: number
+  // follow is the span of the window charts show around the playhead during
+  // a replay; null shows the whole range.
+  follow: number | null
 }
 
 export type CursorStore = {
@@ -17,7 +20,7 @@ export type CursorStore = {
 // so a moving pointer or a running replay re-renders only the components that
 // draw the cursor, not every widget's queries.
 export function createCursor(): CursorStore {
-  let state: CursorState = { hover: null, playhead: null, playing: false, speed: 10 }
+  let state: CursorState = { hover: null, playhead: null, playing: false, speed: 10, follow: null }
   const listeners = new Set<() => void>()
   return {
     get: () => state,
@@ -35,7 +38,7 @@ export function createCursor(): CursorStore {
 export const CursorContext = createContext<CursorStore | null>(null)
 
 const noop = () => () => {}
-const empty: CursorState = { hover: null, playhead: null, playing: false, speed: 10 }
+const empty: CursorState = { hover: null, playhead: null, playing: false, speed: 10, follow: null }
 const getEmpty = () => empty
 
 export function useCursorState(): [CursorState, CursorStore | null] {
@@ -45,6 +48,13 @@ export function useCursorState(): [CursorState, CursorStore | null] {
 }
 
 export const cursorTime = (s: CursorState) => (s.playing ? s.playhead : (s.hover ?? s.playhead))
+
+// followWindow is the span charts show while replaying: the follow window
+// centered on the playhead, or null for the whole range.
+export function followWindow(s: CursorState): [number, number] | null {
+  if (s.playhead === null || s.follow === null) return null
+  return [s.playhead - s.follow / 2, s.playhead + s.follow / 2]
+}
 
 export function useCursorTime(): [number | null, CursorStore | null] {
   const [state, store] = useCursorState()
