@@ -27,7 +27,9 @@ export function Panel({
   return (
     <section id={id} className={cn('flex flex-col overflow-hidden rounded-xl border bg-panel shadow-xs', className)}>
       <header {...headerProps} className={cn('flex h-11 shrink-0 items-center gap-2.5 px-4', headerProps?.className)}>
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="min-w-0 truncate text-sm font-semibold" title={title}>
+          {title}
+        </h2>
         {channel && <span className="font-mono text-[11px] text-subtle-foreground">{channel}</span>}
         <div className="ml-auto flex items-center gap-3">
           {meta && <span className="font-mono text-[11px] text-muted-foreground">{meta}</span>}

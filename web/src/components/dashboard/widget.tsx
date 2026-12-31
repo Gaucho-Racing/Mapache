@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { RouteMap } from '@/components/dashboard/route-map'
+import { MapView } from '@/components/dashboard/map-view'
 import { StatusIcon } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
 import { Charts, type Plot } from '@/components/query/charts'
@@ -138,7 +138,7 @@ export function WidgetCard({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${widget.title} options`}
-        className="-mr-1.5 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
+        className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
       >
         <Ellipsis className="size-4" />
       </DropdownMenuTrigger>
@@ -198,7 +198,7 @@ export function WidgetCard({
       ) : (
         <Panel
           title={widget.title || 'Untitled'}
-          channel={widget.kind === 'timeseries' || widget.kind === 'route' ? widget.unit : undefined}
+          channel={widget.kind === 'timeseries' || widget.kind === 'map' ? widget.unit : undefined}
           className="h-full"
           bodyClassName="relative min-h-0"
           headerProps={{ onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }}
@@ -209,13 +209,13 @@ export function WidgetCard({
               <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
             ) : undefined
           }
-          actions={menu}
         >
           <div ref={body} className="absolute inset-x-4 top-0 bottom-4">
             {bodyHeight > 0 && <WidgetBody widget={shown} data={data} tz={tz} height={bodyHeight} />}
           </div>
         </Panel>
       )}
+      {shown.height > 1 && <div className="absolute top-2 right-2.5 rounded-md bg-panel">{menu}</div>}
       <span
         role="separator"
         aria-label={`Resize ${widget.title}`}
@@ -337,12 +337,13 @@ export function WidgetBody({
           )}
         </WithCursor>
       )
-    case 'route':
+    case 'map':
       return (
-        <WithCursor plot={plot} route>
+        <WithCursor plot={plot} map>
           {(p, cursor) => (
-            <RouteMap
+            <MapView
               plot={p}
+              mapStyle={widget.mapStyle}
               height={Math.max(60, height - 24)}
               unit={widget.unit}
               tz={tz}
@@ -383,14 +384,14 @@ type CursorProps = {
 
 // WithCursor shares the dashboard cursor. While following a replay, charts
 // show the follow window around the playhead and only readings up to it; the
-// route highlights the stretch already driven inside the window.
+// map zooms to the stretch already driven inside the window.
 function WithCursor({
   plot,
-  route,
+  map,
   children,
 }: {
   plot: Plot
-  route?: boolean
+  map?: boolean
   children: (plot: Plot, cursor: CursorProps) => ReactNode
 }) {
   const [state, store] = useCursorState()
@@ -398,7 +399,7 @@ function WithCursor({
   const window = followWindow(state)
   const cursor: CursorProps = { cursor: cursorTime(state), onCursor: (ms) => store.set({ hover: ms }) }
   if (!window || state.playhead === null) return children(plot, cursor)
-  if (route) return children(plot, { ...cursor, window: [window[0], state.playhead] })
+  if (map) return children(plot, { ...cursor, window: [window[0], state.playhead] })
   return children(asOf(plot, state.playhead, window[0]), { ...cursor, window })
 }
 
@@ -463,11 +464,11 @@ function Values({ plot, widget, height, format, unitFor }: ViewProps) {
               !single && (tight ? 'px-3 py-1.5' : 'px-4 py-3'),
             )}
           >
-            <div className="flex items-center gap-2">
-              {mapped && severity && <StatusIcon severity={severity} className="size-6" />}
+            <div className="flex min-w-0 items-center gap-2">
+              {mapped && severity && <StatusIcon severity={severity} className="size-6 shrink-0" />}
               <span
                 className={cn(
-                  'font-display font-semibold tabular-nums',
+                  'truncate font-display font-semibold tabular-nums',
                   single && height >= 110 ? 'text-5xl' : tight ? 'text-2xl' : 'text-3xl',
                 )}
               >
@@ -475,10 +476,12 @@ function Values({ plot, widget, height, format, unitFor }: ViewProps) {
               </span>
               {!mapped && unit && <span className="self-end pb-1 text-sm text-muted-foreground">{unit}</span>}
             </div>
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="min-h-4">{captionOf(single && s.label === widget.title ? null : s.label, reducer)}</span>
+            <div className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
+              <span className="min-h-4 truncate">
+                {captionOf(single && s.label === widget.title ? null : s.label, reducer)}
+              </span>
               {severity && !mapped && (
-                <span className="flex items-center gap-1.5 font-medium text-foreground">
+                <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground">
                   <StatusIcon severity={severity} className="size-3.5" />
                   {severityLabels[severity]}
                 </span>
@@ -492,7 +495,8 @@ function Values({ plot, widget, height, format, unitFor }: ViewProps) {
 }
 
 function captionOf(label: string | null, reducer: string) {
-  const parts = [label, reducer === 'last' ? null : reducers.find((r) => r.value === reducer)?.label.toLowerCase()]
+  const name = reducers.find((r) => r.value === reducer)?.label.toLowerCase()
+  const parts = [label, reducer === 'last' || label?.toLowerCase() === name ? null : name]
   const text = parts.filter(Boolean).join(' · ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }

@@ -16,7 +16,7 @@ import { useWidgetData } from '@/hooks/use-widget-data'
 import { catalogQuery } from '@/lib/query'
 import { plainQueries, resolveDraft, type Draft } from '@/lib/query-drafts'
 import type { Timeframe } from '@/lib/timeframe'
-import { reducers, widgetKinds, type Reducer, type Severity, type Widget } from '@/lib/widgets'
+import { mapStyles, reducers, widgetKinds, type Reducer, type Severity, type Widget } from '@/lib/widgets'
 
 const severities: { value: Severity; label: string }[] = [
   { value: 'good', label: 'Good' },
@@ -110,7 +110,7 @@ function Editor({
             <Field
               label="Queries"
               hint={
-                widget.kind === 'route'
+                widget.kind === 'map'
                   ? 'The first two visible queries are latitude and longitude; a third colors the route.'
                   : 'Hide a query to use it only inside formulas.'
               }
@@ -210,7 +210,7 @@ function Editor({
                         onChange={(e) => patch({ labels: setKey(widget.labels, name, e.target.value) })}
                         placeholder={`Label for ${name}`}
                       />
-                      {widget.kind !== 'timeseries' && widget.kind !== 'route' && (
+                      {widget.kind !== 'timeseries' && widget.kind !== 'map' && (
                         <Input
                           value={widget.units?.[name] ?? ''}
                           onChange={(e) => patch({ units: setKey(widget.units, name, e.target.value) })}
@@ -221,6 +221,17 @@ function Editor({
                     </div>
                   ))}
                 </div>
+              </Field>
+            )}
+
+            {widget.kind === 'map' && (
+              <Field label="Map style">
+                <Segmented
+                  value={widget.mapStyle ?? 'track'}
+                  options={mapStyles}
+                  onChange={(mapStyle) => patch({ mapStyle })}
+                  label="Map style"
+                />
               </Field>
             )}
 

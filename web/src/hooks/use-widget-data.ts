@@ -22,7 +22,7 @@ export type WidgetData = {
   live: LiveStatus | null
 }
 
-const pointsFor = (w: Widget) => (w.kind === 'route' ? 600 : w.kind === 'timeseries' ? 400 : 300)
+const pointsFor = (w: Widget) => (w.kind === 'map' ? 600 : w.kind === 'timeseries' ? 400 : 300)
 
 type Replay = { from: number; to: number; grain: number }
 
@@ -98,7 +98,7 @@ export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, 
   const queries: MetricQuery[] = widget.kind === 'note' ? [] : widget.queries.filter((q) => q.expr.trim())
   const interval = widget.interval || undefined
   const following = useReplay()
-  const replay = widget.kind === 'route' ? null : following
+  const replay = widget.kind === 'map' ? null : following
   const streaming = isLive(tf) && queries.length > 0 && !replay
   const range: Timeframe = replay ? { kind: 'absolute', from: replay.from, to: replay.to } : tf
   const points = replay

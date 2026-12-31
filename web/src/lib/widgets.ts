@@ -1,6 +1,7 @@
 import type { MetricQuery } from '@/lib/query'
 
-export type WidgetKind = 'timeseries' | 'value' | 'bars' | 'table' | 'route' | 'note'
+export type WidgetKind = 'timeseries' | 'value' | 'bars' | 'table' | 'map' | 'note'
+export type MapStyle = 'track' | 'streets' | 'satellite'
 export type Reducer = 'last' | 'avg' | 'min' | 'max' | 'sum'
 export type Severity = 'good' | 'warning' | 'serious' | 'critical'
 export type Threshold = { at: number; severity: Severity }
@@ -23,6 +24,7 @@ export type Widget = {
   labels?: Record<string, string>
   units?: Record<string, string>
   text?: string
+  mapStyle?: MapStyle
 }
 
 export const widgetKinds: { value: WidgetKind; label: string }[] = [
@@ -30,8 +32,14 @@ export const widgetKinds: { value: WidgetKind; label: string }[] = [
   { value: 'value', label: 'Value' },
   { value: 'bars', label: 'Bars' },
   { value: 'table', label: 'Table' },
-  { value: 'route', label: 'Route' },
+  { value: 'map', label: 'Map' },
   { value: 'note', label: 'Note' },
+]
+
+export const mapStyles: { value: MapStyle; label: string }[] = [
+  { value: 'track', label: 'Track only' },
+  { value: 'streets', label: 'Streets' },
+  { value: 'satellite', label: 'Satellite' },
 ]
 
 export const reducers: { value: Reducer; label: string }[] = [
@@ -69,7 +77,8 @@ const legacyRows: Record<string, number> = { sm: 3, md: 5, lg: 7 }
 // normalizeWidget upgrades layouts saved before heights were grid rows,
 // whether they used named sizes or pixels, and rescales widths saved on a
 // grid with a different number of columns.
-export function normalizeWidget(w: Widget, savedColumns = gridColumns): Widget {
+export function normalizeWidget(saved: Widget, savedColumns = gridColumns): Widget {
+  const w: Widget = (saved.kind as string) === 'route' ? { ...saved, kind: 'map' } : saved
   const raw: unknown = w.height
   const rows =
     typeof raw === 'string'
@@ -128,15 +137,22 @@ export const newWidgetId = () => `w${Date.now().toString(36)}${Math.random().toS
 
 const mph = 2.23694
 
+const feet = 3.28084
+const speed1s = 'phone.gps.speed.rollup(avg, 1s).fill(linear)'
+
+const tile = (w: Omit<Widget, 'kind' | 'width' | 'height'> & { width?: number }): Widget => ({
+  kind: 'value',
+  width: 1,
+  height: 2,
+  ...w,
+})
+
 // exampleWidgets is a starter dashboard built on what a phone records on a
 // drive: GPS, phone health and weather.
 export const exampleWidgets: Widget[] = [
-  {
+  tile({
     id: 'top-speed',
     title: 'Top speed',
-    kind: 'value',
-    width: 2,
-    height: 3,
     reducer: 'max',
     unit: 'mph',
     decimals: 0,
@@ -144,44 +160,74 @@ export const exampleWidgets: Widget[] = [
       { name: 'a', expr: 'max:phone.gps.speed', hidden: true },
       { name: 'b', expr: `$a * ${mph}` },
     ],
-    labels: { b: 'Top speed' },
-  },
-  {
+    labels: { b: 'Max' },
+  }),
+  tile({
+    id: 'avg-speed',
+    title: 'Avg speed',
+    reducer: 'last',
+    unit: 'mph',
+    decimals: 0,
+    queries: [
+      { name: 'a', expr: speed1s, hidden: true },
+      { name: 'b', expr: `integral($a) / integral($a > 0.5) * ${mph}` },
+    ],
+    labels: { b: 'While moving' },
+  }),
+  tile({
     id: 'distance',
     title: 'Distance',
-    kind: 'value',
-    width: 2,
-    height: 3,
     reducer: 'last',
     unit: 'mi',
     decimals: 2,
     queries: [
-      { name: 'a', expr: 'phone.gps.speed.rollup(avg, 1s).fill(linear)', hidden: true },
+      { name: 'a', expr: speed1s, hidden: true },
       { name: 'b', expr: 'integral($a) / 1609.34' },
     ],
-    labels: { b: 'Distance' },
-  },
-  {
+    labels: { b: 'Driven' },
+  }),
+  tile({
     id: 'moving-time',
     title: 'Moving time',
-    kind: 'value',
-    width: 2,
-    height: 3,
     reducer: 'last',
     unit: 'min',
     decimals: 1,
     queries: [
-      { name: 'a', expr: 'phone.gps.speed.rollup(avg, 1s).fill(linear)', hidden: true },
+      { name: 'a', expr: speed1s, hidden: true },
       { name: 'b', expr: 'integral($a > 0.5) / 60' },
     ],
-    labels: { b: 'Moving time' },
-  },
-  {
+    labels: { b: 'Above 1 mph' },
+  }),
+  tile({
+    id: 'climb',
+    title: 'Climb',
+    reducer: 'last',
+    unit: 'ft',
+    decimals: 0,
+    queries: [
+      { name: 'a', expr: 'ewma(phone.gps.altitude.rollup(avg, 1s).fill(linear), 10s)', hidden: true },
+      { name: 'b', expr: `cumsum(clamp_min(diff($a), 0)) * ${feet}` },
+    ],
+    labels: { b: 'Total ascent' },
+  }),
+  tile({
+    id: 'battery',
+    title: 'Battery',
+    reducer: 'last',
+    unit: '%',
+    decimals: 0,
+    queries: [{ name: 'a', expr: 'last:phone.battery.level' }],
+    labels: { a: 'Phone' },
+    thresholds: [
+      { at: 0, severity: 'critical' },
+      { at: 20, severity: 'warning' },
+      { at: 40, severity: 'good' },
+    ],
+  }),
+  tile({
     id: 'thermal',
-    title: 'Phone thermal state',
-    kind: 'value',
     width: 2,
-    height: 3,
+    title: 'Thermal state',
     reducer: 'max',
     decimals: 0,
     queries: [{ name: 'a', expr: 'max:phone.thermal.state' }],
@@ -193,13 +239,13 @@ export const exampleWidgets: Widget[] = [
       { at: 2, severity: 'serious' },
       { at: 3, severity: 'critical' },
     ],
-  },
+  }),
   {
     id: 'speed',
     title: 'Speed',
     kind: 'timeseries',
     width: 5,
-    height: 7,
+    height: 6,
     unit: 'mph',
     queries: [
       { name: 'a', expr: 'avg:phone.gps.speed', hidden: true },
@@ -209,11 +255,12 @@ export const exampleWidgets: Widget[] = [
     labels: { b: 'Speed', c: '30 s average' },
   },
   {
-    id: 'route',
-    title: 'Route by speed',
-    kind: 'route',
+    id: 'map',
+    title: 'Map',
+    kind: 'map',
+    mapStyle: 'streets',
     width: 3,
-    height: 7,
+    height: 6,
     unit: 'mph',
     decimals: 0,
     queries: [
@@ -224,24 +271,43 @@ export const exampleWidgets: Widget[] = [
     ],
   },
   {
-    id: 'accel',
-    title: 'Longitudinal acceleration',
+    id: 'g-forces',
+    title: 'G-forces',
     kind: 'timeseries',
     width: 4,
     height: 5,
     unit: 'g',
     queries: [
-      { name: 'a', expr: 'derivative(ewma(avg:phone.gps.speed.fill(linear), 5s))', hidden: true },
-      { name: 'b', expr: '$a / 9.81' },
+      { name: 'v', expr: speed1s, hidden: true },
+      { name: 'c', expr: 'phone.gps.course.rollup(avg, 1s).fill(last)', hidden: true },
+      { name: 'turn', expr: 'diff($c)', hidden: true },
+      { name: 'lon', expr: 'ewma(derivative($v), 3s) / 9.81' },
+      {
+        name: 'lat',
+        expr: 'clamp(ewma(if($v > 3, $v * ($turn - 360 * round($turn / 360)) * 0.0174533, 0), 3s) / 9.81, -1.5, 1.5)',
+      },
     ],
-    labels: { b: 'Longitudinal g' },
+    labels: { lon: 'Braking and acceleration', lat: 'Cornering' },
+  },
+  {
+    id: 'elevation',
+    title: 'Elevation',
+    kind: 'timeseries',
+    width: 4,
+    height: 5,
+    unit: 'ft',
+    queries: [
+      { name: 'a', expr: `avg:phone.gps.altitude * ${feet}` },
+      { name: 'b', expr: `p95:phone.gps.altitude_accuracy * ${feet}` },
+    ],
+    labels: { a: 'Elevation', b: 'Vertical accuracy (p95)' },
   },
   {
     id: 'speed-bands',
     title: 'Time by speed',
-    kind: 'bars',
     width: 4,
-    height: 5,
+    height: 4,
+    kind: 'bars',
     reducer: 'avg',
     unit: '%',
     decimals: 0,
@@ -256,24 +322,69 @@ export const exampleWidgets: Widget[] = [
     labels: { stopped: 'Stopped', slow: 'Under 25 mph', mid: '25 to 45 mph', fast: '45 mph and up' },
   },
   {
-    id: 'elevation',
-    title: 'Elevation',
-    kind: 'timeseries',
+    id: 'heading',
+    title: 'Direction of travel',
     width: 4,
-    height: 5,
-    unit: 'ft',
+    height: 4,
+    kind: 'bars',
+    reducer: 'avg',
+    unit: '%',
+    decimals: 0,
     queries: [
-      { name: 'a', expr: 'avg:phone.gps.altitude * 3.28084' },
-      { name: 'b', expr: 'p95:phone.gps.altitude_accuracy * 3.28084' },
+      { name: 'c', expr: 'avg:phone.gps.course', hidden: true },
+      { name: 'n', expr: '100 * ($c >= 315 || $c < 45)' },
+      { name: 'e', expr: '100 * ($c >= 45 && $c < 135)' },
+      { name: 's', expr: '100 * ($c >= 135 && $c < 225)' },
+      { name: 'w', expr: '100 * ($c >= 225 && $c < 315)' },
     ],
-    labels: { a: 'Elevation', b: 'Vertical accuracy (p95)' },
+    labels: { n: 'North', e: 'East', s: 'South', w: 'West' },
+  },
+  {
+    id: 'conditions',
+    title: 'Conditions',
+    width: 5,
+    height: 2,
+    kind: 'value',
+    reducer: 'last',
+    decimals: 0,
+    queries: [
+      { name: 'temp', expr: 'last:weather.temperature * 9 / 5 + 32' },
+      { name: 'feels', expr: 'last:weather.apparent_temperature * 9 / 5 + 32' },
+      { name: 'humidity', expr: 'last:weather.humidity' },
+      { name: 'clouds', expr: 'last:weather.cloud_cover' },
+    ],
+    labels: { temp: 'Temperature', feels: 'Feels like', humidity: 'Humidity', clouds: 'Cloud cover' },
+    units: { temp: '°F', feels: '°F', humidity: '%', clouds: '%' },
+  },
+  tile({
+    id: 'gps-fix',
+    title: 'GPS fix',
+    reducer: 'last',
+    unit: 'm',
+    decimals: 0,
+    queries: [{ name: 'a', expr: 'avg:phone.gps.accuracy' }],
+    labels: { a: '' },
+    thresholds: [
+      { at: 0, severity: 'good' },
+      { at: 10, severity: 'warning' },
+      { at: 25, severity: 'serious' },
+    ],
+  }),
+  {
+    id: 'about',
+    title: 'About this dashboard',
+    width: 2,
+    height: 2,
+    kind: 'note',
+    queries: [],
+    text: 'Built from what the Mapache app records on a phone. Press play on the timeline to replay a drive.',
   },
   {
     id: 'cpu',
     title: 'Mapache app CPU',
-    kind: 'timeseries',
     width: 4,
     height: 5,
+    kind: 'timeseries',
     unit: '%',
     interval: '10s',
     queries: [
@@ -285,9 +396,9 @@ export const exampleWidgets: Widget[] = [
   {
     id: 'phone-health',
     title: 'Phone health',
-    kind: 'table',
     width: 4,
     height: 5,
+    kind: 'table',
     columns: ['min', 'avg', 'max', 'last'],
     decimals: 1,
     queries: [
@@ -299,22 +410,5 @@ export const exampleWidgets: Widget[] = [
     ],
     labels: { cpu: 'App CPU', mem: 'App memory', storage: 'Free storage', battery: 'Battery', gps: 'GPS accuracy' },
     units: { cpu: '%', mem: 'MB', storage: 'GB', battery: '%', gps: 'm' },
-  },
-  {
-    id: 'conditions',
-    title: 'Conditions',
-    kind: 'value',
-    width: 4,
-    height: 3,
-    reducer: 'last',
-    decimals: 0,
-    queries: [
-      { name: 'temp', expr: 'last:weather.temperature * 9 / 5 + 32' },
-      { name: 'feels', expr: 'last:weather.apparent_temperature * 9 / 5 + 32' },
-      { name: 'humidity', expr: 'last:weather.humidity' },
-      { name: 'clouds', expr: 'last:weather.cloud_cover' },
-    ],
-    labels: { temp: 'Temperature', feels: 'Feels like', humidity: 'Humidity', clouds: 'Cloud cover' },
-    units: { temp: '°F', feels: '°F', humidity: '%', clouds: '%' },
   },
 ]
