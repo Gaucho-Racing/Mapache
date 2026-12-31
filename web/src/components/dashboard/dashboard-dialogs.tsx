@@ -42,7 +42,7 @@ export function NewDashboardDialog({
           <DialogTitle>{shown ? 'Duplicate dashboard' : 'New dashboard'}</DialogTitle>
           <DialogDescription>Everyone in the organization can open and edit it, on any vehicle.</DialogDescription>
         </DialogHeader>
-        {open && <NewDashboardForm copy={shown} onDone={() => onOpenChange(false)} onCreated={onCreated} />}
+        <NewDashboardForm copy={shown} onDone={() => onOpenChange(false)} onCreated={onCreated} />
       </DialogContent>
     </Dialog>
   )

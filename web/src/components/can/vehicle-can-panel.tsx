@@ -18,6 +18,7 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
+import { useWhileOpen } from '@/hooks/use-while-open'
 import {
   canBusesQuery,
   canDatabaseQuery,
@@ -320,18 +321,19 @@ function BusDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const shown = useWhileOpen(open, bus)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{bus ? `Rename ${bus.name}` : 'Add a CAN bus'}</DialogTitle>
+          <DialogTitle>{shown ? `Rename ${shown.name}` : 'Add a CAN bus'}</DialogTitle>
           <DialogDescription>
-            {bus
+            {shown
               ? 'Only the name changes. Devices keep sending its frames with the same bus number.'
               : 'Devices send each frame with the number of the bus it came from.'}
           </DialogDescription>
         </DialogHeader>
-        {open && <BusForm org={org} vehicle={vehicle} buses={buses} bus={bus} onDone={() => onOpenChange(false)} />}
+        <BusForm org={org} vehicle={vehicle} buses={buses} bus={shown} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

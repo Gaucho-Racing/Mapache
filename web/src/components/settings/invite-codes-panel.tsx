@@ -159,7 +159,7 @@ function CreateCodeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        {open && <CreateCodeForm org={org} onDone={() => onOpenChange(false)} />}
+        <CreateCodeForm org={org} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
