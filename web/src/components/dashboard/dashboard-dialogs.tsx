@@ -104,13 +104,13 @@ function NewDashboardForm({
 type Template = { value: Exclude<Start, 'copy'>; name: string; description: string; widgets: Widget[] }
 
 const templates: Template[] = [
-  { value: 'blank', name: 'Blank', description: 'An empty grid to build on.', widgets: [] },
   {
     value: 'example',
     name: 'Example',
     description: 'Speed, map, video, G-forces and phone health from phone signals.',
     widgets: exampleWidgets,
   },
+  { value: 'blank', name: 'Blank', description: 'An empty grid to build on.', widgets: [] },
 ]
 
 function TemplateTile({
