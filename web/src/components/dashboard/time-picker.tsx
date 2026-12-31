@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Globe, Pause, Play } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Clock, Globe, Pause, Play } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { useState } from 'react'
 import { LiveDot } from '@/components/dashboard/status'
@@ -59,9 +59,7 @@ export function TimePicker({
           <Button variant="outline" size="sm" className="h-8 max-w-[22rem] gap-2 px-2.5">
             {streaming ? <LiveDot className="size-1.5" /> : <Clock className="text-muted-foreground" />}
             <span className="truncate">{text}</span>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {zoneAbbreviation(tz, resolve(value).to)}
-            </span>
+            <span className="text-muted-foreground">{zoneAbbreviation(tz, resolve(value).to)}</span>
             <ChevronDown className="text-muted-foreground" />
           </Button>
         </PopoverPrimitive.Trigger>
@@ -81,13 +79,15 @@ export function TimePicker({
                       key={s.id}
                       type="button"
                       onClick={() => pick({ kind: 'absolute', from: s.from, to: s.to })}
-                      className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted"
+                      className={cn(
+                        'flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted',
+                        session?.id === s.id && 'bg-muted font-medium',
+                      )}
                     >
                       <span className="min-w-0 flex-1 truncate">{s.name}</span>
                       <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
                         {formatInstant(s.from, tz)} · {formatDuration((s.to - s.from) / 1000)}
                       </span>
-                      {session?.id === s.id && <Check className="size-3.5 shrink-0" />}
                     </button>
                   ))}
                 </div>
@@ -99,17 +99,18 @@ export function TimePicker({
                 <DropdownMenu>
                   <DropdownMenuTrigger className="ml-auto flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted">
                     {timezones.find((z) => z.value === tz)?.label ?? tz}
-                    <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                      {zoneAbbreviation(tz)}
-                    </span>
+                    <span className="font-normal text-muted-foreground">{zoneAbbreviation(tz)}</span>
                     <ChevronDown className="size-3.5 text-muted-foreground" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     {timezones.map((z) => (
-                      <DropdownMenuItem key={z.value} onSelect={() => onTzChange(z.value)}>
+                      <DropdownMenuItem
+                        key={z.value}
+                        onSelect={() => onTzChange(z.value)}
+                        className={cn(z.value === tz && 'bg-muted font-medium')}
+                      >
                         <span className="flex-1">{z.label}</span>
-                        <span className="font-mono text-[11px] text-muted-foreground">{zoneAbbreviation(z.value)}</span>
-                        {z.value === tz && <Check />}
+                        <span className="font-normal text-muted-foreground">{zoneAbbreviation(z.value)}</span>
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
