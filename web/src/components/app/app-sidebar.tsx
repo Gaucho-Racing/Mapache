@@ -4,7 +4,6 @@ import { useState } from 'react'
 import {
   Activity,
   Car,
-  Check,
   ChevronsUpDown,
   Cpu,
   Database,
@@ -205,10 +204,9 @@ function UserMenu() {
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-xs text-muted-foreground">Organizations</DropdownMenuLabel>
             {orgs.map((org) => (
-              <DropdownMenuItem key={org.id} onSelect={() => switchTo(org.slug)}>
+              <DropdownMenuItem key={org.id} selected={org.id === current.id} onSelect={() => switchTo(org.slug)}>
                 <OrgMark name={org.name} logoURL={org.logo_url} />
                 <span className="flex-1 truncate">{org.name}</span>
-                {org.id === current.id && <Check className="stroke-3" />}
               </DropdownMenuItem>
             ))}
             <DropdownMenuItem className="text-muted-foreground" onSelect={() => setCreating(true)}>

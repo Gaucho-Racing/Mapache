@@ -1,4 +1,3 @@
-import { Check } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { qualityLabel, type QualityState } from '@/lib/quality'
@@ -179,9 +178,8 @@ export function QualityMenu({ state, onSelect }: QualityMenuProps) {
         className="w-40"
       >
         {items.map((o) => (
-          <DropdownMenuItem key={o.level} onSelect={() => onSelect(o.level)}>
+          <DropdownMenuItem key={o.level} selected={o.level === state.selected} onSelect={() => onSelect(o.level)}>
             <span className="flex-1">{o.label}</span>
-            {o.level === state.selected && <Check className="stroke-3" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BitLayout } from '@/components/can/bit-layout'
 import { SignalExplorer } from '@/components/can/signal-explorer'
@@ -379,7 +379,12 @@ function MuxPicker({
               <p className="px-2 py-1.5 text-sm text-muted-foreground">No values match.</p>
             ) : (
               visible.map((o) => (
-                <DropdownMenuItem key={o.value} onSelect={() => onChange(o.value)} className="items-start">
+                <DropdownMenuItem
+                  key={o.value}
+                  selected={o.value === value}
+                  onSelect={() => onChange(o.value)}
+                  className="items-start"
+                >
                   <span className="pt-px font-mono text-xs">{o.label}</span>
                   <span className="min-w-0 flex-1">
                     {o.description && <span className="block truncate">{o.description}</span>}
@@ -387,7 +392,6 @@ function MuxPicker({
                       {summarize(o.signals, q)}
                     </span>
                   </span>
-                  {o.value === value && <Check className="stroke-3" />}
                 </DropdownMenuItem>
               ))
             )}

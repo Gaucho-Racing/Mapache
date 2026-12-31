@@ -1,4 +1,4 @@
-import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import { Monitor, Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useTheme, type Theme } from '@/lib/theme'
@@ -21,10 +21,9 @@ export function ThemeToggle() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {options.map(({ value, label, icon: Icon }) => (
-          <DropdownMenuItem key={value} onSelect={() => setTheme(value)}>
+          <DropdownMenuItem key={value} selected={theme === value} onSelect={() => setTheme(value)}>
             <Icon />
             <span className="flex-1">{label}</span>
-            {theme === value && <Check className="stroke-3" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

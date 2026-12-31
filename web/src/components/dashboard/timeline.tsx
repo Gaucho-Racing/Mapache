@@ -145,7 +145,8 @@ export function Timeline({
                 <DropdownMenuItem
                   key={s}
                   onSelect={() => store?.set({ speed: s })}
-                  className={cn('font-mono tabular-nums', s === state.speed && 'bg-muted font-medium')}
+                  selected={s === state.speed}
+                  className="font-mono tabular-nums"
                 >
                   {s}× speed
                 </DropdownMenuItem>

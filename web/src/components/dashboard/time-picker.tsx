@@ -22,7 +22,7 @@ import {
   zoneAbbreviation,
   type Timeframe,
 } from '@/lib/timeframe'
-import { cn } from '@/lib/utils'
+import { cn, selectedRow } from '@/lib/utils'
 
 export type SessionRange = { id: string; name: string; from: number; to: number }
 
@@ -79,7 +79,7 @@ export function TimePicker({
                       onClick={() => pick({ kind: 'absolute', from: s.from, to: s.to })}
                       className={cn(
                         'flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted',
-                        session?.id === s.id && 'bg-muted font-medium',
+                        session?.id === s.id && selectedRow,
                       )}
                     >
                       <span className="min-w-0 flex-1 truncate">{s.name}</span>
@@ -102,11 +102,7 @@ export function TimePicker({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     {timezones.map((z) => (
-                      <DropdownMenuItem
-                        key={z.value}
-                        onSelect={() => onTzChange(z.value)}
-                        className={cn(z.value === tz && 'bg-muted font-medium')}
-                      >
+                      <DropdownMenuItem key={z.value} onSelect={() => onTzChange(z.value)} selected={z.value === tz}>
                         <span className="flex-1">{z.label}</span>
                         <span className="font-normal text-muted-foreground">{zoneAbbreviation(z.value)}</span>
                       </DropdownMenuItem>
@@ -154,7 +150,7 @@ function Relative({ value, onPick }: { value: Timeframe; onPick: (tf: Timeframe)
               onClick={() => onPick({ kind: 'relative', ms })}
               className={cn(
                 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted',
-                active && 'bg-muted font-medium',
+                active && selectedRow,
               )}
             >
               <span className="w-9 font-mono text-[11px] text-muted-foreground">{durationToken(ms)}</span>
