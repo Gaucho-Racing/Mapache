@@ -1,6 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { Copy, Ellipsis, LoaderCircle, Pencil, SquareArrowOutUpRight, Trash2, TriangleAlert } from 'lucide-react'
-import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { RouteMap } from '@/components/dashboard/route-map'
 import { StatusIcon } from '@/components/dashboard/status'
 import { Panel } from '@/components/hud/panel'
@@ -18,7 +25,7 @@ import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
 import { cn } from '@/lib/utils'
-import { maxHeight, minHeight, minWidth, reduce, reducers, severityOf, type Severity, type Widget } from '@/lib/widgets'
+import { maxRows, minRows, minWidth, reduce, reducers, severityOf, type Severity, type Widget } from '@/lib/widgets'
 
 const severityLabels: Record<Severity, string> = {
   good: 'Good',
@@ -33,6 +40,19 @@ type Size = { width: number; height: number }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
+function useHeight<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => setHeight(Math.floor(entry.contentRect.height)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, height] as const
+}
+
 export function WidgetCard({
   orgId,
   vehicleId,
@@ -42,6 +62,7 @@ export function WidgetCard({
   dragging,
   onDragStart,
   onResize,
+  onResizing,
   onEdit,
   onDuplicate,
   onDelete,
@@ -54,6 +75,7 @@ export function WidgetCard({
   dragging: boolean
   onDragStart: (e: ReactPointerEvent<HTMLElement>) => void
   onResize: (size: Size) => void
+  onResizing: (active: boolean) => void
   onEdit: () => void
   onDuplicate: () => void
   onDelete: () => void
@@ -61,6 +83,7 @@ export function WidgetCard({
   const [resizing, setResizing] = useState<Size | null>(null)
   const shown = resizing ? { ...widget, ...resizing } : widget
   const data = useWidgetData(orgId, vehicleId, widget, tf)
+  const [body, bodyHeight] = useHeight<HTMLDivElement>()
   const range = tf.kind === 'relative' ? durationToken(tf.ms).replace(/^1d$/, '24h') : null
 
   function startResize(e: ReactPointerEvent<HTMLElement>) {
@@ -73,10 +96,14 @@ export function WidgetCard({
     const cols = style.gridTemplateColumns.split(' ').length
     const gap = parseFloat(style.columnGap) || 0
     const col = (grid.clientWidth - gap * (cols - 1)) / cols
-    const start = { x: e.clientX, y: e.clientY, w: item.getBoundingClientRect().width, h: widget.height }
+    const row = parseFloat(style.gridAutoRows) || 56
+    const rowGap = parseFloat(style.rowGap) || 0
+    const box = item.getBoundingClientRect()
+    const start = { x: e.clientX, y: e.clientY, w: box.width, h: box.height }
     let next: Size = { width: widget.width, height: widget.height }
     document.body.style.cursor = 'nwse-resize'
     document.body.classList.add('select-none')
+    onResizing(true)
 
     const move = (ev: PointerEvent) => {
       next = {
@@ -84,7 +111,7 @@ export function WidgetCard({
           cols === 12
             ? clamp(Math.round((start.w + ev.clientX - start.x + gap) / (col + gap)), minWidth, 12)
             : widget.width,
-        height: clamp(Math.round((start.h + ev.clientY - start.y) / 10) * 10, minHeight, maxHeight),
+        height: clamp(Math.round((start.h + ev.clientY - start.y + rowGap) / (row + rowGap)), minRows, maxRows),
       }
       setResizing(next)
     }
@@ -95,6 +122,7 @@ export function WidgetCard({
       document.body.style.cursor = ''
       document.body.classList.remove('select-none')
       setResizing(null)
+      onResizing(false)
       if (next.width !== widget.width || next.height !== widget.height) onResize(next)
     }
     window.addEventListener('pointermove', move)
@@ -110,12 +138,15 @@ export function WidgetCard({
         dragging && 'rounded-xl opacity-50 ring-2 ring-hud',
         resizing && 'rounded-xl ring-2 ring-hud',
       )}
-      style={{ '--md': shown.width <= 6 ? 6 : 12, '--xl': shown.width } as CSSProperties}
+      style={
+        { '--md': shown.width <= 6 ? 6 : 12, '--xl': shown.width, gridRow: `span ${shown.height}` } as CSSProperties
+      }
     >
       <Panel
         title={widget.title || 'Untitled'}
         channel={widget.kind === 'timeseries' || widget.kind === 'route' ? widget.unit : undefined}
         className="h-full"
+        bodyClassName="relative min-h-0"
         headerProps={{ onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }}
         meta={
           data.live && data.live !== 'live' ? (
@@ -165,7 +196,9 @@ export function WidgetCard({
           </DropdownMenu>
         }
       >
-        <WidgetBody widget={shown} data={data} tz={tz} />
+        <div ref={body} className="absolute inset-x-4 top-0 bottom-4">
+          {bodyHeight > 0 && <WidgetBody widget={shown} data={data} tz={tz} height={bodyHeight} />}
+        </div>
       </Panel>
       <span
         role="separator"
@@ -184,8 +217,17 @@ export function WidgetCard({
   )
 }
 
-export function WidgetBody({ widget, data, tz }: { widget: Widget; data: WidgetData; tz: string }) {
-  const height = widget.height
+export function WidgetBody({
+  widget,
+  data,
+  tz,
+  height,
+}: {
+  widget: Widget
+  data: WidgetData
+  tz: string
+  height: number
+}) {
   const decimals = widget.decimals
   const format = (v: number) =>
     !Number.isFinite(v)
@@ -196,7 +238,7 @@ export function WidgetBody({ widget, data, tz }: { widget: Widget; data: WidgetD
 
   if (widget.kind === 'note') {
     return (
-      <div className="overflow-auto text-sm whitespace-pre-wrap text-muted-foreground" style={{ minHeight: height }}>
+      <div className="overflow-auto text-sm whitespace-pre-wrap text-muted-foreground" style={{ height }}>
         {widget.text || 'Empty note.'}
       </div>
     )
@@ -230,11 +272,12 @@ export function WidgetBody({ widget, data, tz }: { widget: Widget; data: WidgetD
           plot={plot}
           timeZone={tz === 'local' ? undefined : tz}
           height={height}
+          fit
           formatValue={(v) => `${format(v)}${widget.unit ? ` ${widget.unit}` : ''}`}
         />
       )
     case 'route':
-      return <RouteMap plot={plot} height={height} unit={widget.unit} tz={tz} format={format} />
+      return <RouteMap plot={plot} height={Math.max(60, height - 24)} unit={widget.unit} tz={tz} format={format} />
     case 'value':
       return <Values plot={plot} widget={widget} height={height} format={format} unitFor={unitFor} />
     case 'bars':
@@ -252,7 +295,7 @@ function Centered({ height, children }: { height: number; children: ReactNode })
   return (
     <div
       className="flex items-center justify-center gap-2 px-4 text-center text-sm text-muted-foreground"
-      style={{ minHeight: height }}
+      style={{ height }}
     >
       {children}
     </div>
@@ -274,7 +317,7 @@ function Values({ plot, widget, height, format, unitFor }: ViewProps) {
     <div
       className={cn('grid h-full', !single && 'gap-px overflow-hidden rounded-lg border bg-border')}
       style={{
-        minHeight: height - 16,
+        height,
         gridTemplateColumns: `repeat(${Math.min(plot.series.length, 4)}, minmax(0, 1fr))`,
       }}
     >
@@ -319,7 +362,7 @@ function Bars({ plot, widget, height, format, unitFor }: ViewProps) {
   const rows = plot.series.map((s) => ({ ...s, v: reduce(s.values, reducer) }))
   const top = widget.unit === '%' ? 100 : Math.max(0, ...rows.map((r) => (Number.isFinite(r.v) ? r.v : 0)))
   return (
-    <div className="flex flex-col justify-center gap-3" style={{ minHeight: height }}>
+    <div className="flex flex-col justify-center gap-3 overflow-y-auto" style={{ height }}>
       {rows.map((r) => (
         <div key={r.name} className="group grid grid-cols-[minmax(6rem,10rem)_1fr_4.5rem] items-center gap-3 text-sm">
           <span className="truncate text-muted-foreground group-hover:text-foreground">{r.label}</span>

@@ -12,7 +12,7 @@ import { devicesQuery } from '@/lib/core'
 import { sessionsQuery, sessionTitle } from '@/lib/sessions'
 import { vehicleSignalsQuery } from '@/lib/signals'
 import { decode, encode, timezones, type Timeframe } from '@/lib/timeframe'
-import { exampleWidgets, newWidgetId, normalizeWidget, type Widget } from '@/lib/widgets'
+import { exampleWidgets, gridGap, newWidgetId, normalizeWidget, rowHeight, type Widget } from '@/lib/widgets'
 import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 
@@ -51,7 +51,7 @@ const blankWidget = (): Widget => ({
   title: '',
   kind: 'timeseries',
   width: 6,
-  height: 240,
+  height: 5,
   queries: [{ name: 'a', expr: '' }],
 })
 
@@ -103,6 +103,11 @@ function Dashboard() {
   }
   const [drag, setDrag] = useState<{ id: string; title: string; x: number; y: number } | null>(null)
   const swap = useRef({ target: null as string | null, at: 0 })
+  const grid = useRef<HTMLDivElement>(null)
+  const [overlayRows, setOverlayRows] = useState(0)
+
+  const showGrid = (active: boolean) =>
+    setOverlayRows(active && grid.current ? Math.ceil(grid.current.offsetHeight / (rowHeight + gridGap)) + 6 : 0)
 
   // startDrag reorders live while the pointer passes over other widgets. A
   // short pause after each move keeps widgets of different sizes from
@@ -116,6 +121,7 @@ function Dashboard() {
       if (!started) {
         if (Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < 5) return
         started = true
+        showGrid(true)
         document.body.style.cursor = 'grabbing'
         document.body.classList.add('select-none')
       }
@@ -147,6 +153,7 @@ function Dashboard() {
       document.body.classList.remove('select-none')
       swap.current = { target: null, at: 0 }
       setDrag(null)
+      showGrid(false)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
@@ -187,7 +194,14 @@ function Dashboard() {
             </Button>
           </div>
         ) : !tf ? null : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div ref={grid} className="relative grid auto-rows-[56px] grid-cols-1 gap-4 md:grid-cols-12">
+            {overlayRows > 0 && (
+              <div aria-hidden className="absolute inset-x-0 top-0 hidden auto-rows-[56px] grid-cols-12 gap-4 md:grid">
+                {Array.from({ length: overlayRows * 12 }, (_, i) => (
+                  <div key={i} className="rounded-md border border-dashed border-border bg-muted/30" />
+                ))}
+              </div>
+            )}
             {widgets.map((w, i) => (
               <WidgetCard
                 key={w.id}
@@ -198,6 +212,7 @@ function Dashboard() {
                 tz={tz}
                 dragging={drag?.id === w.id}
                 onDragStart={(e) => startDrag(e, w)}
+                onResizing={showGrid}
                 onResize={(size) => setWidgets((ws) => ws.map((x) => (x.id === w.id ? { ...x, ...size } : x)))}
                 onEdit={() => setEditing(w)}
                 onDuplicate={() =>

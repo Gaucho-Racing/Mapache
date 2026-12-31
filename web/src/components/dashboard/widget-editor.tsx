@@ -71,10 +71,7 @@ function Editor({
     return () => clearTimeout(timer)
   }, [dirty, rows])
 
-  const preview = useMemo(
-    () => ({ ...widget, queries: committed, height: Math.min(widget.height, 220) }),
-    [widget, committed],
-  )
+  const preview = useMemo(() => ({ ...widget, queries: committed }), [widget, committed])
   const data = useWidgetData(orgId, vehicleId, preview, tf)
   const patch = (p: Partial<Widget>) => setWidget((w) => ({ ...w, ...p }))
   const visible = rows.filter((q) => !q.hidden).map((q) => q.name)
@@ -90,7 +87,7 @@ function Editor({
       <div className="shrink-0 border-b bg-background px-6 py-4">
         <div className="rounded-xl border bg-panel p-4">
           <p className="mb-3 text-sm font-semibold">{widget.title || 'Untitled'}</p>
-          <WidgetBody widget={preview} data={data} tz={tz} />
+          <WidgetBody widget={preview} data={data} tz={tz} height={220} />
         </div>
       </div>
 

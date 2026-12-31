@@ -11,11 +11,13 @@ export function Charts({
   timeZone,
   height = 280,
   formatValue = formatNumber,
+  fit = false,
 }: {
   plot: Plot
   timeZone?: string
   height?: number
   formatValue?: (v: number) => string
+  fit?: boolean
 }) {
   const [hover, setHover] = useState<number | null>(null)
   const groups: Plot['series'][] = []
@@ -42,7 +44,16 @@ export function Charts({
             series={lines}
             domain={domain}
             unit=""
-            height={groups.length > 1 ? Math.round(height * 0.72) : height}
+            height={
+              fit
+                ? Math.max(
+                    60,
+                    Math.floor((height - 16 * (groups.length - 1)) / groups.length) - (group.length > 1 ? 24 : 0),
+                  )
+                : groups.length > 1
+                  ? Math.round(height * 0.72)
+                  : height
+            }
             formatX={tickFormat(from, to, timeZone)}
             formatY={formatAxis}
             formatValue={formatValue}

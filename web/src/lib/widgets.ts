@@ -11,6 +11,7 @@ export type Widget = {
   kind: WidgetKind
   queries: MetricQuery[]
   width: number
+  // height is in grid rows.
   height: number
   interval?: string
   unit?: string
@@ -42,16 +43,27 @@ export const reducers: { value: Reducer; label: string }[] = [
 ]
 
 export const minWidth = 2
-export const minHeight = 100
-export const maxHeight = 900
+export const minRows = 2
+export const maxRows = 16
+export const rowHeight = 56
+export const gridGap = 16
 
-const legacyHeights: Record<string, number> = { sm: 150, md: 240, lg: 380 }
+const legacyRows: Record<string, number> = { sm: 3, md: 5, lg: 7 }
 
-// normalizeWidget upgrades layouts saved before widgets had free sizes.
+// normalizeWidget upgrades layouts saved before heights were grid rows,
+// whether they used named sizes or pixels.
 export function normalizeWidget(w: Widget): Widget {
-  const height = typeof w.height === 'number' ? w.height : (legacyHeights[w.height as string] ?? 240)
+  const raw: unknown = w.height
+  const rows =
+    typeof raw === 'string'
+      ? (legacyRows[raw] ?? 5)
+      : typeof raw === 'number' && raw > maxRows
+        ? Math.round((raw + 60 + gridGap) / (rowHeight + gridGap))
+        : typeof raw === 'number'
+          ? raw
+          : 5
   const width = Number.isFinite(w.width) ? Math.min(12, Math.max(minWidth, Math.round(w.width))) : 6
-  return { ...w, width, height }
+  return { ...w, width, height: Math.min(maxRows, Math.max(minRows, Math.round(rows))) }
 }
 
 export function reduce(values: number[], reducer: Reducer) {
@@ -102,7 +114,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Top speed',
     kind: 'value',
     width: 3,
-    height: 150,
+    height: 3,
     reducer: 'max',
     unit: 'mph',
     decimals: 0,
@@ -117,7 +129,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Distance',
     kind: 'value',
     width: 3,
-    height: 150,
+    height: 3,
     reducer: 'last',
     unit: 'mi',
     decimals: 2,
@@ -132,7 +144,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Moving time',
     kind: 'value',
     width: 3,
-    height: 150,
+    height: 3,
     reducer: 'last',
     unit: 'min',
     decimals: 1,
@@ -147,7 +159,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Phone thermal state',
     kind: 'value',
     width: 3,
-    height: 150,
+    height: 3,
     reducer: 'max',
     decimals: 0,
     queries: [{ name: 'a', expr: 'max:phone.thermal.state' }],
@@ -165,7 +177,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Speed',
     kind: 'timeseries',
     width: 8,
-    height: 380,
+    height: 7,
     unit: 'mph',
     queries: [
       { name: 'a', expr: 'avg:phone.gps.speed', hidden: true },
@@ -179,7 +191,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Route by speed',
     kind: 'route',
     width: 4,
-    height: 380,
+    height: 7,
     unit: 'mph',
     decimals: 0,
     queries: [
@@ -194,7 +206,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Longitudinal acceleration',
     kind: 'timeseries',
     width: 6,
-    height: 240,
+    height: 5,
     unit: 'g',
     queries: [
       { name: 'a', expr: 'derivative(ewma(avg:phone.gps.speed.fill(linear), 5s))', hidden: true },
@@ -207,7 +219,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Time by speed',
     kind: 'bars',
     width: 6,
-    height: 240,
+    height: 5,
     reducer: 'avg',
     unit: '%',
     decimals: 0,
@@ -226,7 +238,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Elevation',
     kind: 'timeseries',
     width: 6,
-    height: 240,
+    height: 5,
     unit: 'ft',
     queries: [
       { name: 'a', expr: 'avg:phone.gps.altitude * 3.28084' },
@@ -239,7 +251,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Mapache app CPU',
     kind: 'timeseries',
     width: 6,
-    height: 240,
+    height: 5,
     unit: '%',
     interval: '10s',
     queries: [
@@ -253,7 +265,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Phone health',
     kind: 'table',
     width: 6,
-    height: 240,
+    height: 5,
     columns: ['min', 'avg', 'max', 'last'],
     decimals: 1,
     queries: [
@@ -271,7 +283,7 @@ export const exampleWidgets: Widget[] = [
     title: 'Conditions',
     kind: 'value',
     width: 6,
-    height: 150,
+    height: 3,
     reducer: 'last',
     decimals: 0,
     queries: [
