@@ -25,17 +25,7 @@ import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
 import { cn } from '@/lib/utils'
-import {
-  gridColumns,
-  maxRows,
-  minRows,
-  minWidth,
-  reduce,
-  reducers,
-  severityOf,
-  type Severity,
-  type Widget,
-} from '@/lib/widgets'
+import { gridColumns, maxRows, minSize, reduce, reducers, severityOf, type Severity, type Widget } from '@/lib/widgets'
 
 const severityLabels: Record<Severity, string> = {
   good: 'Good',
@@ -110,6 +100,7 @@ export function WidgetCard({
     const rowGap = parseFloat(style.rowGap) || 0
     const box = item.getBoundingClientRect()
     const start = { x: e.clientX, y: e.clientY, w: box.width, h: box.height }
+    const min = minSize(widget)
     let next: Size = { width: widget.width, height: widget.height }
     document.body.style.cursor = 'nwse-resize'
     document.body.classList.add('select-none')
@@ -119,9 +110,9 @@ export function WidgetCard({
       next = {
         width:
           cols === gridColumns
-            ? clamp(Math.round((start.w + ev.clientX - start.x + gap) / (col + gap)), minWidth, gridColumns)
+            ? clamp(Math.round((start.w + ev.clientX - start.x + gap) / (col + gap)), min.width, gridColumns)
             : widget.width,
-        height: clamp(Math.round((start.h + ev.clientY - start.y + rowGap) / (row + rowGap)), minRows, maxRows),
+        height: clamp(Math.round((start.h + ev.clientY - start.y + rowGap) / (row + rowGap)), min.height, maxRows),
       }
       setResizing(next)
     }
@@ -140,6 +131,47 @@ export function WidgetCard({
     window.addEventListener('pointercancel', end)
   }
 
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${widget.title} options`}
+        className="-mr-1.5 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
+      >
+        <Ellipsis className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem onSelect={onEdit}>
+          <Pencil />
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDuplicate}>
+          <Copy />
+          Duplicate
+        </DropdownMenuItem>
+        {widget.kind !== 'note' && (
+          <DropdownMenuItem asChild>
+            <Link
+              to="/$org/$vehicle/queries"
+              from="/$org/$vehicle/dashboard"
+              search={{
+                queries: widget.queries,
+                ...(range && queryRanges.has(range) ? { range: range as '15m' } : {}),
+              }}
+            >
+              <SquareArrowOutUpRight />
+              Open in Queries
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   return (
     <div
       data-widget={widget.id}
@@ -150,64 +182,35 @@ export function WidgetCard({
       )}
       style={{ '--span': shown.width, gridRow: `span ${shown.height}` } as CSSProperties}
     >
-      <Panel
-        title={widget.title || 'Untitled'}
-        channel={widget.kind === 'timeseries' || widget.kind === 'route' ? widget.unit : undefined}
-        className="h-full"
-        bodyClassName="relative min-h-0"
-        headerProps={{ onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }}
-        meta={
-          data.live && data.live !== 'live' ? (
-            <LiveBadge status={data.live} />
-          ) : data.loading ? (
-            <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
-          ) : undefined
-        }
-        actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={`${widget.title} options`}
-              className="-mr-1.5 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:opacity-100"
-            >
-              <Ellipsis className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onSelect={onEdit}>
-                <Pencil />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onDuplicate}>
-                <Copy />
-                Duplicate
-              </DropdownMenuItem>
-              {widget.kind !== 'note' && (
-                <DropdownMenuItem asChild>
-                  <Link
-                    to="/$org/$vehicle/queries"
-                    from="/$org/$vehicle/dashboard"
-                    search={{
-                      queries: widget.queries,
-                      ...(range && queryRanges.has(range) ? { range: range as '15m' } : {}),
-                    }}
-                  >
-                    <SquareArrowOutUpRight />
-                    Open in Queries
-                  </Link>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                <Trash2 />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      >
-        <div ref={body} className="absolute inset-x-4 top-0 bottom-4">
-          {bodyHeight > 0 && <WidgetBody widget={shown} data={data} tz={tz} height={bodyHeight} />}
-        </div>
-      </Panel>
+      {shown.height === 1 ? (
+        <section
+          onPointerDown={onDragStart}
+          className="flex h-full cursor-grab touch-none flex-col justify-center overflow-hidden rounded-xl border bg-panel px-3 shadow-xs active:cursor-grabbing"
+        >
+          <CompactBody widget={shown} data={data} />
+          <div className="absolute top-1 right-2.5">{menu}</div>
+        </section>
+      ) : (
+        <Panel
+          title={widget.title || 'Untitled'}
+          channel={widget.kind === 'timeseries' || widget.kind === 'route' ? widget.unit : undefined}
+          className="h-full"
+          bodyClassName="relative min-h-0"
+          headerProps={{ onPointerDown: onDragStart, className: 'cursor-grab active:cursor-grabbing touch-none' }}
+          meta={
+            data.live && data.live !== 'live' ? (
+              <LiveBadge status={data.live} />
+            ) : data.loading ? (
+              <LoaderCircle className="size-3.5 animate-spin" aria-label="Loading" />
+            ) : undefined
+          }
+          actions={menu}
+        >
+          <div ref={body} className="absolute inset-x-4 top-0 bottom-4">
+            {bodyHeight > 0 && <WidgetBody widget={shown} data={data} tz={tz} height={bodyHeight} />}
+          </div>
+        </Panel>
+      )}
       <span
         role="separator"
         aria-label={`Resize ${widget.title}`}
@@ -225,6 +228,52 @@ export function WidgetCard({
   )
 }
 
+function formatterFor(widget: Widget) {
+  const decimals = widget.decimals
+  return (v: number) =>
+    !Number.isFinite(v)
+      ? '–'
+      : decimals === undefined
+        ? formatNumber(v)
+        : v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+}
+
+function CompactBody({ widget, data }: { widget: Widget; data: WidgetData }) {
+  const title = <p className="truncate pr-6 text-xs text-muted-foreground">{widget.title || 'Untitled'}</p>
+  if (widget.kind === 'note') {
+    return <p className="truncate text-sm">{widget.text || widget.title || 'Empty note.'}</p>
+  }
+  const series = data.plot?.series[0]
+  if (data.problem || !series) {
+    return (
+      <>
+        {title}
+        <span className="flex items-center gap-1.5 text-sm text-muted-foreground" title={data.problem?.message}>
+          {data.problem ? <TriangleAlert className="size-3.5 text-status-critical" /> : null}
+          {data.problem ? 'Query failed' : data.loading ? 'Loading…' : '–'}
+        </span>
+      </>
+    )
+  }
+  const v = reduce(series.values, widget.reducer ?? 'last')
+  const mapped = Number.isFinite(v) ? widget.mapping?.[String(Math.round(v))] : undefined
+  const severity = severityOf(v, widget.thresholds)
+  const unit = widget.units?.[series.name] ?? widget.unit
+  return (
+    <>
+      {title}
+      <div className="flex min-w-0 items-center gap-1.5">
+        {severity && <StatusIcon severity={severity} className="size-3.5" />}
+        <span className="truncate font-display text-lg leading-6 font-semibold tabular-nums">
+          {mapped ?? formatterFor(widget)(v)}
+        </span>
+        {!mapped && unit && <span className="shrink-0 text-xs text-muted-foreground">{unit}</span>}
+        {severity && !mapped && <span className="sr-only">{severityLabels[severity]}</span>}
+      </div>
+    </>
+  )
+}
+
 export function WidgetBody({
   widget,
   data,
@@ -236,13 +285,7 @@ export function WidgetBody({
   tz: string
   height: number
 }) {
-  const decimals = widget.decimals
-  const format = (v: number) =>
-    !Number.isFinite(v)
-      ? '–'
-      : decimals === undefined
-        ? formatNumber(v)
-        : v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  const format = formatterFor(widget)
 
   if (widget.kind === 'note') {
     return (
@@ -321,6 +364,7 @@ type ViewProps = {
 function Values({ plot, widget, height, format, unitFor }: ViewProps) {
   const reducer = widget.reducer ?? 'last'
   const single = plot.series.length === 1
+  const tight = height < 90
   return (
     <div
       className={cn('grid h-full', !single && 'gap-px overflow-hidden rounded-lg border bg-border')}
@@ -335,10 +379,22 @@ function Values({ plot, widget, height, format, unitFor }: ViewProps) {
         const severity = severityOf(v, widget.thresholds)
         const unit = unitFor(s.name)
         return (
-          <div key={s.name} className={cn('flex flex-col justify-center gap-2 bg-panel', !single && 'px-4 py-3')}>
+          <div
+            key={s.name}
+            className={cn(
+              'flex flex-col justify-center bg-panel',
+              tight ? 'gap-0.5' : 'gap-2',
+              !single && (tight ? 'px-3 py-1.5' : 'px-4 py-3'),
+            )}
+          >
             <div className="flex items-center gap-2">
               {mapped && severity && <StatusIcon severity={severity} className="size-6" />}
-              <span className={cn('font-display font-semibold tabular-nums', single ? 'text-5xl' : 'text-3xl')}>
+              <span
+                className={cn(
+                  'font-display font-semibold tabular-nums',
+                  single && height >= 110 ? 'text-5xl' : tight ? 'text-2xl' : 'text-3xl',
+                )}
+              >
                 {mapped ?? format(v)}
               </span>
               {!mapped && unit && <span className="self-end pb-1 text-sm text-muted-foreground">{unit}</span>}

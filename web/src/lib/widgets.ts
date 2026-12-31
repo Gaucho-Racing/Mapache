@@ -43,11 +43,26 @@ export const reducers: { value: Reducer; label: string }[] = [
 ]
 
 export const gridColumns = 8
-export const minWidth = 2
-export const minRows = 2
 export const maxRows = 16
 export const rowHeight = 56
 export const gridGap = 16
+
+// minSize is the smallest footprint a widget stays readable at: a single
+// stat or a note fits one cell, charts and tables need room for axes and rows.
+export function minSize(w: Pick<Widget, 'kind' | 'queries'>): { width: number; height: number } {
+  switch (w.kind) {
+    case 'value': {
+      const shown = w.queries.filter((q) => !q.hidden).length
+      return shown <= 1 ? { width: 1, height: 1 } : { width: Math.min(gridColumns, shown), height: 2 }
+    }
+    case 'note':
+      return { width: 1, height: 1 }
+    case 'bars':
+      return { width: 2, height: 2 }
+    default:
+      return { width: 2, height: 3 }
+  }
+}
 
 const legacyRows: Record<string, number> = { sm: 3, md: 5, lg: 7 }
 
@@ -64,10 +79,13 @@ export function normalizeWidget(w: Widget, savedColumns = gridColumns): Widget {
         : typeof raw === 'number'
           ? raw
           : 5
-  const width = Number.isFinite(w.width)
-    ? Math.min(gridColumns, Math.max(minWidth, Math.round((w.width * gridColumns) / savedColumns)))
-    : gridColumns / 2
-  return { ...w, width, height: Math.min(maxRows, Math.max(minRows, Math.round(rows))) }
+  const min = minSize(w)
+  const width = Number.isFinite(w.width) ? Math.round((w.width * gridColumns) / savedColumns) : gridColumns / 2
+  return {
+    ...w,
+    width: Math.min(gridColumns, Math.max(min.width, width)),
+    height: Math.min(maxRows, Math.max(min.height, Math.round(rows))),
+  }
 }
 
 export function reduce(values: number[], reducer: Reducer) {

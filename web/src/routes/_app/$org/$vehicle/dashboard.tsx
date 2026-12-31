@@ -117,7 +117,8 @@ function Dashboard() {
   const setTz = (next: string) =>
     navigate({ search: (prev) => ({ ...prev, tz: next === 'local' ? undefined : next }), replace: true })
 
-  const save = (w: Widget) => {
+  const save = (edited: Widget) => {
+    const w = normalizeWidget(edited)
     setWidgets((ws) => (ws.some((x) => x.id === w.id) ? ws.map((x) => (x.id === w.id ? w : x)) : [...ws, w]))
     setEditing(null)
   }
