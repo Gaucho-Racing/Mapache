@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { formatClock, linear, niceTicks, useWidth } from './scale'
 
 export type LineSeries = { key: string; label: string; color: string; values: number[] }
@@ -74,6 +74,43 @@ export function LineChart({
   const xTicks = ticks(x0, x1, Math.max(2, Math.floor(innerWidth / 110))).filter((t) => t >= x0 && t <= x1)
   const single = series.length === 1
 
+  // Lines are laid out once per dataset in milliseconds from the first sample
+  // and placed with a transform, so a sliding window, a resize or a moving
+  // cursor never rebuilds them.
+  const origin = x[0]
+  const lines = useMemo(() => {
+    const y = linear(domain, [baseline, PAD.top])
+    const points = (values: number[], run: number[]) =>
+      run.map((i) => `${x[i] - origin},${y(values[i]).toFixed(1)}`).join(' ')
+    return (
+      <>
+        {single &&
+          runsOf(series[0].values).map((run) => (
+            <polygon
+              key={run[0]}
+              points={`${x[run[0]] - origin},${baseline} ${points(series[0].values, run)} ${x[run[run.length - 1]] - origin},${baseline}`}
+              fill={`url(#${CSS.escape(gradientId)})`}
+            />
+          ))}
+        {series.flatMap((s) =>
+          runsOf(s.values).map((run) => (
+            <polyline
+              key={`${s.key}-${run[0]}`}
+              points={points(s.values, run)}
+              fill="none"
+              stroke={s.color}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )),
+        )}
+      </>
+    )
+  }, [x, origin, series, domain, baseline, single, gradientId])
+  const kx = innerWidth / (x1 - x0 || 1)
+
   const indexAt = (e: React.PointerEvent<SVGRectElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const ratio = (e.clientX - box.left) / box.width
@@ -91,21 +128,6 @@ export function LineChart({
     onSelect(indexAt(e))
   }
 
-  const runs = (values: number[]) => {
-    const out: number[][] = []
-    let run: number[] = []
-    values.forEach((v, i) => {
-      if (Number.isFinite(v)) run.push(i)
-      else if (run.length) {
-        out.push(run)
-        run = []
-      }
-    })
-    if (run.length) out.push(run)
-    return out
-  }
-  const points = (values: number[], run: number[]) =>
-    run.map((i) => `${sx(x[i]).toFixed(1)},${sy(values[i]).toFixed(1)}`).join(' ')
   const marker = hover ?? last
   const crossAt = cursorX != null && hover !== null ? cursorX : hover !== null ? x[hover] : null
   const valueAt = (values: number[], i: number) => {
@@ -191,27 +213,7 @@ export function LineChart({
               />
             ))}
             <g clipPath={xDomain ? `url(#${CSS.escape(clipId)})` : undefined}>
-              {single &&
-                runs(series[0].values).map((run) => (
-                  <polygon
-                    key={run[0]}
-                    points={`${sx(x[run[0]])},${baseline} ${points(series[0].values, run)} ${sx(x[run[run.length - 1]])},${baseline}`}
-                    fill={`url(#${CSS.escape(gradientId)})`}
-                  />
-                ))}
-              {series.flatMap((s) =>
-                runs(s.values).map((run) => (
-                  <polyline
-                    key={`${s.key}-${run[0]}`}
-                    points={points(s.values, run)}
-                    fill="none"
-                    stroke={s.color}
-                    strokeWidth={2}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                )),
-              )}
+              <g transform={`translate(${sx(origin)} 0) scale(${kx} 1)`}>{lines}</g>
               {future !== undefined && future < x1 && (
                 <>
                   <rect
@@ -287,6 +289,20 @@ export function LineChart({
       </div>
     </div>
   )
+}
+
+function runsOf(values: number[]) {
+  const out: number[][] = []
+  let run: number[] = []
+  values.forEach((v, i) => {
+    if (Number.isFinite(v)) run.push(i)
+    else if (run.length) {
+      out.push(run)
+      run = []
+    }
+  })
+  if (run.length) out.push(run)
+  return out
 }
 
 function nearest(xs: number[], t: number) {

@@ -186,14 +186,30 @@ function Bars({
   const [ref, width] = useWidth<HTMLDivElement>()
   const [inside, setInside] = useState(false)
   const sx = linear([data.from, data.to], [0, width])
-  const max = Math.max(1, ...data.n)
-  const sy = linear([0, max], [BARS, 2])
-  const step = sx(data.from + data.bucket) - sx(data.from)
-  const gap = step > 6 ? 2 : step > 3 ? 1 : 0
   const format = tickFormat(data.from, data.to, zoneOf(tz))
   const ticks = timeTicks(data.from, data.to, Math.max(2, Math.floor(width / 120))).filter(
     (t) => t >= data.from && t <= data.to,
   )
+  const played = playhead === null ? Infinity : Math.floor((playhead - data.x[0]) / data.bucket)
+  const bars = useMemo(() => {
+    const sx = linear([data.from, data.to], [0, width])
+    const sy = linear([0, Math.max(1, ...data.n)], [BARS, 2])
+    const step = sx(data.from + data.bucket) - sx(data.from)
+    const gap = step > 6 ? 2 : step > 3 ? 1 : 0
+    return data.x.map((t, i) =>
+      data.n[i] > 0 ? (
+        <rect
+          key={t}
+          x={sx(t) + gap / 2}
+          y={sy(data.n[i])}
+          width={Math.max(1, step - gap)}
+          height={BARS - sy(data.n[i])}
+          rx={Math.min(2, Math.max(0, (step - gap) / 2))}
+          className={cn('fill-series-1', i > played && 'opacity-35')}
+        />
+      ) : null,
+    )
+  }, [data, width, played])
   const hoverIndex = time === null ? -1 : Math.floor((time - data.x[0]) / data.bucket)
 
   const timeAt = (e: ReactPointerEvent<SVGRectElement>) => {
@@ -206,19 +222,7 @@ function Bars({
     <div ref={ref} className="relative" style={{ height: BARS + AXIS }}>
       {width > 0 && (
         <svg width={width} height={BARS + AXIS} className="overflow-visible" role="img" aria-label="Signals over time">
-          {data.x.map((t, i) =>
-            data.n[i] > 0 ? (
-              <rect
-                key={t}
-                x={sx(t) + gap / 2}
-                y={sy(data.n[i])}
-                width={Math.max(1, step - gap)}
-                height={BARS - sy(data.n[i])}
-                rx={Math.min(2, Math.max(0, (step - gap) / 2))}
-                className={cn('fill-series-1', playhead !== null && t > playhead && 'opacity-35')}
-              />
-            ) : null,
-          )}
+          {bars}
           {window && playhead !== null && (
             <>
               <rect

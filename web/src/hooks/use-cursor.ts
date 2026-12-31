@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react'
+import { createContext, useContext, useRef, useSyncExternalStore } from 'react'
 
 export type CursorState = {
   hover: number | null
@@ -21,15 +21,24 @@ export type CursorStore = {
 
 // createCursor holds the dashboard's shared time cursor outside React state,
 // so a moving pointer or a running replay re-renders only the components that
-// draw the cursor, not every widget's queries.
+// draw the cursor, not every widget's queries. Pointers report far more often
+// than the screen refreshes, so hover-only changes notify once per frame.
 export function createCursor(): CursorStore {
   let state: CursorState = { hover: null, playhead: null, playing: false, speed: 10, follow: null }
   const listeners = new Set<() => void>()
+  let frame = 0
+  const notify = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+    for (const l of listeners) l()
+  }
   return {
     get: () => state,
     set: (patch) => {
       state = { ...state, ...patch }
-      for (const l of listeners) l()
+      const hoverOnly = Object.keys(patch).every((k) => k === 'hover')
+      if (!hoverOnly) notify()
+      else if (!frame) frame = requestAnimationFrame(notify)
     },
     subscribe: (listener) => {
       listeners.add(listener)
@@ -50,16 +59,28 @@ export function useCursorState(): [CursorState, CursorStore | null] {
   return [state, store]
 }
 
+// useCursorSelector re-renders only when the selected slice changes, so a
+// widget that shows a summary as of the playhead skips the frames where the
+// playhead stays inside the same bucket.
+export function useCursorSelector<T>(select: (s: CursorState) => T, equal: (a: T, b: T) => boolean = Object.is): T {
+  const store = useContext(CursorContext)
+  const last = useRef<{ value: T } | null>(null)
+  const snapshot = () => {
+    const value = select(store?.get() ?? empty)
+    if (last.current && equal(last.current.value, value)) return last.current.value
+    last.current = { value }
+    return value
+  }
+  return useSyncExternalStore(store?.subscribe ?? noop, snapshot)
+}
+
+export const useCursorStore = () => useContext(CursorContext)
+
 export const cursorTime = (s: CursorState) => s.hover
 
 export function followWindow(s: CursorState): [number, number] | null {
   if (s.playhead === null || s.follow === null) return null
   return [s.playhead - s.follow.before, s.playhead + s.follow.after]
-}
-
-export function useCursorTime(): [number | null, CursorStore | null] {
-  const [state, store] = useCursorState()
-  return [cursorTime(state), store]
 }
 
 export function nearestIndex(xs: number[], t: number, stepMs: number) {

@@ -17,7 +17,7 @@ export type LiveStatus = 'connecting' | 'live' | 'reconnecting' | 'failed'
 export type LiveSpec = { queries: MetricQuery[]; window: string; interval?: string; points?: number }
 
 export type LiveHandlers = {
-  onFrame: (update: (prev: LiveFrame | null) => LiveFrame | null) => void
+  onFrame: (frame: LiveFrame) => void
   onStatus: (status: LiveStatus) => void
   onProblem: (problem: QueryProblem | null) => void
 }
@@ -72,7 +72,25 @@ function applyUpdate(prev: LiveFrame, msg: FrameMessage): LiveFrame {
   return { ...prev, startMs: msg.window_start_ms, series, lag: msg.lag ?? prev.lag }
 }
 
-type Subscription = { spec: LiveSpec; handlers: LiveHandlers }
+type Subscription = { spec: LiveSpec; handlers: LiveHandlers; frame: LiveFrame | null }
+
+// Frames for every live query are applied as they arrive but handed to React
+// at most once per animation frame, all together, so a fast stream renders
+// at the screen's rate and a hidden tab keeps only each query's latest frame.
+const pending = new Set<Subscription>()
+let flushFrame = 0
+
+function deliver(sub: Subscription) {
+  pending.add(sub)
+  if (!flushFrame) flushFrame = requestAnimationFrame(flush)
+}
+
+function flush() {
+  flushFrame = 0
+  const subs = [...pending]
+  pending.clear()
+  for (const sub of subs) if (sub.frame) sub.handlers.onFrame(sub.frame)
+}
 
 // Connection carries up to eight live queries over one WebSocket, which is
 // the server's limit per connection, and resubscribes them all on reconnect.
@@ -103,7 +121,10 @@ class Connection {
   }
 
   remove(id: string) {
-    if (!this.subs.delete(id)) return
+    const sub = this.subs.get(id)
+    if (!sub) return
+    this.subs.delete(id)
+    pending.delete(sub)
     if (this.ready) this.send({ type: 'unsubscribe', id })
     if (this.subs.size === 0) this.idle = setTimeout(() => this.close(), idleCloseMs)
   }
@@ -173,9 +194,11 @@ class Connection {
     } else if (msg.type === 'snapshot') {
       sub.handlers.onStatus('live')
       sub.handlers.onProblem(null)
-      sub.handlers.onFrame(() => snapshot(msg))
-    } else {
-      sub.handlers.onFrame((prev) => (prev ? applyUpdate(prev, msg) : prev))
+      sub.frame = snapshot(msg)
+      deliver(sub)
+    } else if (sub.frame) {
+      sub.frame = applyUpdate(sub.frame, msg)
+      deliver(sub)
     }
   }
 }
@@ -200,7 +223,7 @@ export function subscribeLive(orgId: string, vehicleId: string, spec: LiveSpec, 
     pool.push(conn)
   }
   const id = `q${nextId++}`
-  conn.add(id, { spec, handlers })
+  conn.add(id, { spec, handlers, frame: null })
   const owner = conn
   return () => owner.remove(id)
 }

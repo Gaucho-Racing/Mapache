@@ -24,17 +24,18 @@ export type WidgetData = {
 
 const pointsFor = (w: Widget) => (w.kind === 'map' ? 600 : w.kind === 'timeseries' ? 400 : 300)
 
-type Replay = { from: number; to: number; grain: number; after: number }
+type Replay = { from: number; to: number; chunk: number; after: number }
 
-// replayKey snaps a following replay to a grain so widgets re-query a few
-// times a second rather than every frame. The query runs up to the next grain
-// boundary past the playhead and readings beyond the playhead are trimmed on
-// the client, so the window's start is off by at most one grain.
+// replayKey splits a following replay into chunks, each fetched once with
+// enough before it to cover the follow window from any playhead inside it.
+// Widgets trim what they get to the window on the client, so each widget
+// queries about once every few seconds of screen time at any speed.
 function replayKey(s: CursorState | undefined) {
   if (!s || s.playhead === null || !s.follow) return ''
-  const grain = Math.round(Math.max(s.follow.before / 40, s.playing ? s.speed * 250 : 0, 100))
-  const to = Math.ceil(s.playhead / grain) * grain
-  return `${to - s.follow.before}:${to}:${grain}:${s.follow.after}`
+  const grain = Math.max(s.follow.before / 40, s.playing ? s.speed * 250 : 0, 100)
+  const chunk = Math.round(grain * 8)
+  const base = Math.floor(s.playhead / chunk) * chunk
+  return `${base - s.follow.before}:${base + chunk}:${chunk}:${s.follow.after}`
 }
 
 const noop = () => () => {}
@@ -63,8 +64,8 @@ function useReplay(): Replay | null {
   )
   return useMemo(() => {
     if (!key) return null
-    const [from, to, grain, after] = key.split(':').map(Number)
-    return { from, to, grain, after }
+    const [from, to, chunk, after] = key.split(':').map(Number)
+    return { from, to, chunk, after }
   }, [key])
 }
 
@@ -90,6 +91,11 @@ function metricsOptions(
       })
     },
     staleTime: replay ? Infinity : 30_000,
+    // A replay walks through a new window every few hundred milliseconds;
+    // keeping each for the default five minutes would pile thousands up.
+    gcTime: replay ? 15_000 : 5 * 60_000,
+    // Results are replaced wholesale, so diffing large arrays buys nothing.
+    structuralSharing: false,
     retry: false,
   }
 }
@@ -122,8 +128,8 @@ export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, 
     if (!replay || qs.length === 0) return
     const next: Timeframe = {
       kind: 'absolute',
-      from: replay.from + replay.grain,
-      to: replay.to + replay.grain + ahead,
+      from: replay.from + replay.chunk,
+      to: replay.to + replay.chunk + ahead,
     }
     void client.prefetchQuery(metricsOptions(orgId, vehicleId, qs, interval, points, next, true))
   }, [client, orgId, vehicleId, signature, interval, points, replay, ahead])

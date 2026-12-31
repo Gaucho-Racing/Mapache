@@ -14,6 +14,7 @@ const TILE = 512
 const MAX_ZOOM = 18
 const MIN_SPAN_METERS = 400
 const EARTH_METERS = 40_075_016
+const UNITS = 10_000
 
 // Positions are kept in Web Mercator world units (0..1 on both axes), the
 // projection Mapbox draws in, so the drawn route always lines up with the
@@ -122,20 +123,48 @@ export function MapView({
         fixes.push({ mx: mercX(o), my: mercY(a), v: color?.values[i] ?? Number.NaN, t: plot.x[i] })
     }
     if (fixes.length < 2) return null
-    const finite = fixes.map((f) => f.v).filter(Number.isFinite)
-    const vmin = finite.length ? Math.min(...finite) : 0
-    const vmax = finite.length ? Math.max(...finite) : 0
+    let [vmin, vmax, ox, oy, ex, ey] = [Infinity, -Infinity, Infinity, Infinity, -Infinity, -Infinity]
+    for (const f of fixes) {
+      if (Number.isFinite(f.v)) {
+        vmin = Math.min(vmin, f.v)
+        vmax = Math.max(vmax, f.v)
+      }
+      ox = Math.min(ox, f.mx)
+      oy = Math.min(oy, f.my)
+      ex = Math.max(ex, f.mx)
+      ey = Math.max(ey, f.my)
+    }
+    const colored = vmin !== Infinity
     const bin = (v: number) =>
-      Number.isFinite(v) ? Math.min(6, Math.floor(((v - vmin) / (vmax - vmin || 1)) * 7)) : -1
-    return { fixes, times: fixes.map((f) => f.t), bin, gap: plot.stepMs * 6, vmin, vmax, colored: finite.length > 0 }
+      colored && Number.isFinite(v) ? Math.min(6, Math.floor(((v - vmin) / (vmax - vmin || 1)) * 7)) : -1
+    const units = UNITS / Math.max(ex - ox, ey - oy, 1e-12)
+    const points: Point[] = fixes.map((f) => ({ x: (f.mx - ox) * units, y: (f.my - oy) * units, v: f.v, t: f.t }))
+    const gap = plot.stepMs * 6
+    return {
+      fixes,
+      points,
+      times: fixes.map((f) => f.t),
+      runs: runsOf(points, gap, bin),
+      bin,
+      gap,
+      origin: { x: ox, y: oy },
+      units,
+      vmin: colored ? vmin : 0,
+      vmax: colored ? vmax : 0,
+      colored,
+    }
   }, [lat, lon, color, plot.x, plot.stepMs])
 
-  const shown = useMemo(() => {
-    if (!route || !window) return null
-    return route.fixes.filter((f) => f.t >= window[0] - route.gap && f.t <= window[1] + route.gap)
-  }, [route, window])
+  // The window slides every frame, but the fixes inside it only change when
+  // it crosses one, so everything derived from them is keyed on that span.
+  const span = route && window ? spanOf(route.times, window[0] - route.gap, window[1] + route.gap) : ''
+  const highlight = useMemo(() => {
+    if (!route || !span) return null
+    const [i0, i1] = span.split(':').map(Number)
+    return { fixes: route.fixes.slice(i0, i1), runs: runsOf(route.points.slice(i0, i1), route.gap, route.bin) }
+  }, [route, span])
 
-  const focus = shown && shown.length > 0 ? shown : route?.fixes
+  const focus = highlight && highlight.fixes.length > 0 ? highlight.fixes : route?.fixes
   const targetKey = useMemo(() => {
     const c = focus ? fit(focus, width, height) : null
     return c ? `${c.cx}:${c.cy}:${c.zoom}` : ''
@@ -147,22 +176,29 @@ export function MapView({
   }, [targetKey])
   const camera = useEased(target)
 
-  const project = (f: Fix): Point => {
-    const scale = TILE * 2 ** camera!.zoom
-    return { x: width / 2 + (f.mx - camera!.cx) * scale, y: height / 2 + (f.my - camera!.cy) * scale, v: f.v, t: f.t }
-  }
-  const points = route && camera ? route.fixes.map(project) : []
-  const highlighted = shown && camera ? shown.map(project) : null
+  const view =
+    route && camera
+      ? (() => {
+          const scale = TILE * 2 ** camera.zoom
+          return {
+            k: scale / route.units,
+            tx: width / 2 + (route.origin.x - camera.cx) * scale,
+            ty: height / 2 + (route.origin.y - camera.cy) * scale,
+          }
+        })()
+      : null
+  const toScreen = (p: Point | null | undefined): Point | null =>
+    p && view ? { ...p, x: view.tx + p.x * view.k, y: view.ty + p.y * view.k } : null
 
   function onMove(e: React.MouseEvent<SVGSVGElement>) {
-    if (!route) return
+    if (!route || !view) return
     const box = e.currentTarget.getBoundingClientRect()
-    const mx = e.clientX - box.left
-    const my = e.clientY - box.top
+    const ux = (e.clientX - box.left - view.tx) / view.k
+    const uy = (e.clientY - box.top - view.ty) / view.k
     let best: Point | null = null
-    let bestD = 24 * 24
-    for (const p of points) {
-      const d = (p.x - mx) ** 2 + (p.y - my) ** 2
+    let bestD = (24 / view.k) ** 2
+    for (const p of route.points) {
+      const d = (p.x - ux) ** 2 + (p.y - uy) ** 2
       if (d < bestD) {
         bestD = d
         best = p
@@ -172,17 +208,52 @@ export function MapView({
     else setLocalHover(best)
   }
 
-  const hover = synced
-    ? cursor === null || !route || !camera
-      ? null
-      : pointAt(points, route.times, cursor, route.gap)
-    : localHover
-  const car = route && camera && now != null && now !== cursor ? pointAt(points, route.times, now, route.gap) : null
-  const first = points[0]
-  const last = points[points.length - 1]
-  const layers = route
-    ? [runsOf(points, route.gap, route.bin), highlighted && runsOf(highlighted, route.gap, route.bin)]
-    : []
+  const hover = toScreen(
+    synced ? (cursor == null || !route ? null : pointAt(route.points, route.times, cursor, route.gap)) : localHover,
+  )
+  const car =
+    route && now != null && now !== cursor ? toScreen(pointAt(route.points, route.times, now, route.gap)) : null
+  const first = toScreen(route?.points[0])
+  const last = toScreen(route?.points[route.points.length - 1])
+  const layers = useMemo(
+    () =>
+      route
+        ? [route.runs, highlight?.runs].map(
+            (runs, layer) =>
+              runs && (
+                <g key={layer} opacity={layer === 0 && highlight ? 0.3 : 1}>
+                  {basemap &&
+                    runs.map((r, i) => (
+                      <path
+                        key={`c${i}`}
+                        d={r.d}
+                        fill="none"
+                        className="stroke-panel"
+                        strokeOpacity={0.8}
+                        strokeWidth={6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ))}
+                  {runs.map((r, i) => (
+                    <path
+                      key={i}
+                      d={r.d}
+                      fill="none"
+                      stroke={r.bin < 0 ? 'var(--muted-foreground)' : ramp[r.bin]}
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </g>
+              ),
+          )
+        : null,
+    [route, highlight, basemap],
+  )
 
   return (
     <div className="space-y-2">
@@ -203,37 +274,7 @@ export function MapView({
               onMouseMove={onMove}
               onMouseLeave={() => (synced ? onCursor(null) : setLocalHover(null))}
             >
-              {layers.map(
-                (runs, layer) =>
-                  runs && (
-                    <g key={layer} opacity={layer === 0 && highlighted ? 0.3 : 1}>
-                      {basemap &&
-                        runs.map((r, i) => (
-                          <path
-                            key={`c${i}`}
-                            d={r.d}
-                            fill="none"
-                            className="stroke-panel"
-                            strokeOpacity={0.8}
-                            strokeWidth={6}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        ))}
-                      {runs.map((r, i) => (
-                        <path
-                          key={i}
-                          d={r.d}
-                          fill="none"
-                          stroke={r.bin < 0 ? 'var(--muted-foreground)' : ramp[r.bin]}
-                          strokeWidth={3}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      ))}
-                    </g>
-                  ),
-              )}
+              {view && <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>{layers}</g>}
               {first && (
                 <circle cx={first.x} cy={first.y} r={5} className="fill-panel stroke-foreground" strokeWidth={2} />
               )}
@@ -375,6 +416,14 @@ function runsOf(points: Point[], gap: number, bin: (v: number) => number) {
     else runs.push({ bin: k, d: `M${a.x.toFixed(1)},${a.y.toFixed(1)} L${seg}` })
   }
   return runs
+}
+
+function spanOf(times: number[], from: number, to: number) {
+  let i0 = 0
+  while (i0 < times.length && times[i0] < from) i0++
+  let i1 = i0
+  while (i1 < times.length && times[i1] <= to) i1++
+  return `${i0}:${i1}`
 }
 
 // pointAt places the cursor between the two fixes around it, so the marker

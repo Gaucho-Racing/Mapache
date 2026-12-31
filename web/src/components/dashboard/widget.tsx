@@ -1,7 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { Copy, Ellipsis, LoaderCircle, Pencil, SquareArrowOutUpRight, Trash2, TriangleAlert } from 'lucide-react'
 import {
+  useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -22,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { cursorTime, followWindow, useCursorState } from '@/hooks/use-cursor'
+import { cursorTime, followWindow, useCursorSelector, useCursorStore } from '@/hooks/use-cursor'
 import { useWidgetData, type WidgetData } from '@/hooks/use-widget-data'
 import { formatNumber } from '@/lib/chart-format'
 import { durationToken, type Timeframe } from '@/lib/timeframe'
@@ -394,9 +396,16 @@ type CursorProps = {
   now?: number | null
 }
 
+type CursorView = { hover: number | null; now: number | null; window: [number, number] | null }
+
+const sameView = (a: CursorView, b: CursorView) =>
+  a.hover === b.hover && a.now === b.now && a.window?.[0] === b.window?.[0] && a.window?.[1] === b.window?.[1]
+
 // WithCursor shares the hover cursor between widgets. While following a
 // replay, charts show the follow window around the playhead with what comes
 // after it dimmed, and the map zooms to the stretch driven inside the window.
+// Charts that aren't following ignore the playhead, so a replay doesn't
+// re-render them every frame.
 function WithCursor({
   plot,
   map,
@@ -406,33 +415,45 @@ function WithCursor({
   map?: boolean
   children: (plot: Plot, cursor: CursorProps) => ReactNode
 }) {
-  const [state, store] = useCursorState()
+  const store = useCursorStore()
+  const view = useCursorSelector((s): CursorView => {
+    const window = followWindow(s)
+    const now = map || window ? s.playhead : null
+    return { hover: cursorTime(s), now, window: window && map ? [window[0], s.playhead!] : window }
+  }, sameView)
+  const onCursor = useCallback((ms: number | null) => store?.set({ hover: ms }), [store])
   if (!store) return children(plot, {})
-  const window = followWindow(state)
-  const cursor: CursorProps = {
-    cursor: cursorTime(state),
-    onCursor: (ms) => store.set({ hover: ms }),
-    now: state.playhead,
-  }
-  if (!window || state.playhead === null) return children(plot, cursor)
-  if (map) return children(plot, { ...cursor, window: [window[0], state.playhead] })
-  return children(plot, { ...cursor, window })
+  return children(plot, { cursor: view.hover, onCursor, now: view.now, window: view.window })
 }
 
 // WithReplay treats the playhead as the present: summaries only see readings
-// up to it, and from the start of the follow window when one is set.
+// up to it, and from the start of the follow window when one is set. It only
+// re-renders when the playhead crosses into another bucket.
 function WithReplay({ plot, children }: { plot: Plot; children: (plot: Plot) => ReactNode }) {
-  const [state] = useCursorState()
-  const window = followWindow(state)
-  return children(state.playhead === null ? plot : asOf(plot, state.playhead, window ? window[0] : -Infinity))
+  const cut = useCursorSelector((s) => {
+    if (s.playhead === null) return ''
+    const window = followWindow(s)
+    return cutOf(plot, s.playhead, window ? window[0] : -Infinity)
+  })
+  const shown = useMemo(() => {
+    if (!cut) return plot
+    const [lo, hi] = cut.split(':').map(Number)
+    return {
+      ...plot,
+      x: plot.x.slice(lo, hi),
+      series: plot.series.map((s) => ({ ...s, values: s.values.slice(lo, hi) })),
+    }
+  }, [plot, cut])
+  return children(shown)
 }
 
-function asOf(plot: Plot, at: number, start: number): Plot {
-  const keep = plot.x.map((t) => t <= at && t + plot.stepMs > start)
-  return {
-    ...plot,
-    series: plot.series.map((s) => ({ ...s, values: s.values.map((v, i) => (keep[i] ? v : Number.NaN)) })),
-  }
+function cutOf(plot: Plot, at: number, start: number) {
+  const xs = plot.x
+  let lo = 0
+  while (lo < xs.length && xs[lo] + plot.stepMs <= start) lo++
+  let hi = xs.length
+  while (hi > lo && xs[hi - 1] > at) hi--
+  return `${lo}:${hi}`
 }
 
 function Centered({ height, children }: { height: number; children: ReactNode }) {
