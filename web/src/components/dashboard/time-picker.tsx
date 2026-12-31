@@ -182,19 +182,7 @@ function Relative({ value, onPick }: { value: Timeframe; onPick: (tf: Timeframe)
           className="h-8"
         />
       </form>
-      <p className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
-        {text.trim() && parsed ? (
-          `Past ${durationLabel(parsed)}${parsed > maxLiveMs ? ', updates every 30 s' : ', live'}`
-        ) : text.trim() ? (
-          'Try a number and a unit, like 90m'
-        ) : (
-          <span className="flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-status-good" />
-            Live; longer ranges refresh every 30 s
-          </span>
-        )}
-      </p>
-      <div className="mt-1">
+      <div className="mt-2">
         {quickRanges.map((token) => {
           const ms = parseDuration(token)!
           const active = value.kind === 'relative' && value.ms === ms
@@ -210,7 +198,7 @@ function Relative({ value, onPick }: { value: Timeframe; onPick: (tf: Timeframe)
             >
               <span className="w-9 font-mono text-[11px] text-muted-foreground">{durationToken(ms)}</span>
               <span className="flex-1">Past {durationLabel(ms)}</span>
-              {ms <= maxLiveMs && <span className="size-1.5 rounded-full bg-status-good" aria-label="Live" />}
+              {ms <= maxLiveMs && <span className="size-1.5 shrink-0 rounded-full bg-status-good" aria-label="Live" />}
             </button>
           )
         })}
