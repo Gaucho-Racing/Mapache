@@ -9,7 +9,7 @@
   <dt>Device</dt><dd><a href="{{base}}/entities/{{$v.DeviceID}}">{{$v.DeviceName}}</a></dd>
   <dt>Format</dt><dd class="mono">{{$v.Codec}} {{$v.Width}}×{{$v.Height}}</dd>
   <dt>Started</dt><dd>{{ts $v.StartedAt}} <span class="muted">· device clock</span></dd>
-  <dt>Ended</dt><dd>{{with $v.EndedAt}}{{ts .}}{{else}}<span class="muted">still recording</span>{{end}}</dd>
+  <dt>Ended</dt><dd>{{with $v.EndedAt}}{{ts .}}{{if $v.TimedOutAt}} <span class="muted">· timed out at the last uploaded segment</span>{{end}}{{else}}<span class="muted">still recording</span>{{end}}</dd>
   <dt>Length</dt><dd class="mono">{{$v.Length}}</dd>
   <dt>Init segment</dt><dd>{{with $v.InitUploadedAt}}uploaded <span title="{{ts .}}">{{ago .}}</span>{{with $v.InitSize}} <span class="muted">· {{bytes .}}</span>{{end}}{{else}}<span class="muted">not uploaded</span>{{end}}</dd>
   <dt>Segments</dt><dd>{{$v.Uploaded}} of {{$v.Segments}} uploaded <span class="muted">· {{bytes $v.UploadedBytes}}</span></dd>

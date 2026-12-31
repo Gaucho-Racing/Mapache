@@ -26,6 +26,7 @@ type Video struct {
 	Height         int
 	StartedAt      time.Time
 	EndedAt        *time.Time
+	TimedOutAt     *time.Time
 	InitSize       *int64
 	InitUploadedAt *time.Time
 	CreatedAt      time.Time
@@ -135,7 +136,7 @@ func (v Video) Length() time.Duration {
 	return (time.Duration(v.DurationUS) * time.Microsecond).Round(time.Second)
 }
 
-var VideoStatuses = []string{"recording", "finished", "pending", "transcoding", "transcode failed"}
+var VideoStatuses = []string{"recording", "finished", "timed out", "pending", "transcoding", "transcode failed"}
 
 type VideoFilter struct {
 	OrgID     string
@@ -146,7 +147,7 @@ type VideoFilter struct {
 
 const videoSelect = `
 	SELECT mv.id, mv.org_id, o.name AS org_name, mv.vehicle_id, v.name AS vehicle_name, v.slug AS vehicle_slug,
-		mv.device_id, d.name AS device_name, mv.codec, mv.width, mv.height, mv.started_at, mv.ended_at,
+		mv.device_id, d.name AS device_name, mv.codec, mv.width, mv.height, mv.started_at, mv.ended_at, mv.timed_out_at,
 		mv.init_size, mv.init_uploaded_at, mv.created_at, mv.updated_at,
 		coalesce(s.segments, 0) AS segments, coalesce(s.uploaded, 0) AS uploaded,
 		coalesce(s.uploaded_bytes, 0) AS uploaded_bytes, coalesce(s.duration_us, 0) AS duration_us,
@@ -179,6 +180,7 @@ func ListVideos(ctx context.Context, f VideoFilter, page int) ([]Video, bool, er
 			AND (@status = ''
 				OR (@status = 'recording' AND mv.ended_at IS NULL)
 				OR (@status = 'finished' AND mv.ended_at IS NOT NULL)
+				OR (@status = 'timed out' AND mv.timed_out_at IS NOT NULL)
 				OR (@status = 'pending' AND (mv.init_uploaded_at IS NULL OR coalesce(s.uploaded, 0) < coalesce(s.segments, 0)))
 				OR (@status = 'transcoding' AND coalesce(s.transcoded, 0) + coalesce(s.transcode_failed, 0) < coalesce(s.uploaded, 0))
 				OR (@status = 'transcode failed' AND coalesce(s.transcode_failed, 0) > 0))

@@ -25,6 +25,7 @@ type video struct {
 	Codec            string     `json:"codec"`
 	StartedAt        time.Time  `json:"started_at"`
 	EndedAt          *time.Time `json:"ended_at"`
+	TimedOutAt       *time.Time `json:"timed_out_at"`
 	InitUploadedAt   *time.Time `json:"init_uploaded_at"`
 	Recording        bool       `json:"recording"`
 	SegmentsUploaded int        `json:"segments_uploaded"`
@@ -276,4 +277,76 @@ func TestVideoAccess(t *testing.T) {
 
 	elsewhere := createOrg(t, outsider)
 	call(t, http.MethodGet, videosPath(elsewhere)+"/"+v.ID, nil, outsider.Token).expect(t, http.StatusNotFound)
+}
+
+// idle makes a video look untouched for longer than media waits, which the
+// API cannot do.
+func idle(t *testing.T, v video) {
+	t.Helper()
+	if _, err := db.Exec(`UPDATE media.videos SET updated_at = now() - interval '2 hours' WHERE id = $1`, v.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIdleVideosEnd(t *testing.T) {
+	o, _, _, key, owner := connectedDevice(t)
+	getVideo := func(v video) (video, int) {
+		var got video
+		r := call(t, http.MethodGet, videosPath(o)+"/"+v.ID, nil, owner.Token)
+		if r.Status == http.StatusOK {
+			r.decode(t, &got)
+		}
+		return got, r.Status
+	}
+
+	empty := createVideo(t, key.APIKey)
+	requestSegment(t, key.APIKey, empty, 0, 5).expect(t, http.StatusOK)
+	idle(t, empty)
+
+	stalled := createVideo(t, key.APIKey)
+	uploadInit(t, key.APIKey, stalled, []byte("ftyp-init"))
+	uploadSegment(t, key.APIKey, stalled, 0, []byte("segment-zero"))
+	uploadSegment(t, key.APIKey, stalled, 1, []byte("segment-one"))
+	requestSegment(t, key.APIKey, stalled, 2, 10).expect(t, http.StatusOK)
+	idle(t, stalled)
+
+	active := createVideo(t, key.APIKey)
+	uploadInit(t, key.APIKey, active, []byte("ftyp-init"))
+
+	waitFor(t, "idle videos to end", 30*time.Second, func() (bool, error) {
+		_, emptyStatus := getVideo(empty)
+		got, _ := getVideo(stalled)
+		return emptyStatus == http.StatusNotFound && got.EndedAt != nil, nil
+	})
+
+	got, _ := getVideo(stalled)
+	wantEnd := time.UnixMicro(videoStartUS + 20_000_000)
+	if got.Recording || got.TimedOutAt == nil || !got.EndedAt.Equal(wantEnd) {
+		t.Errorf("timed out video = %+v, want ended at %s", got, wantEnd)
+	}
+	if !strings.Contains(playlist(t, o, stalled, owner.Token), "#EXT-X-ENDLIST") {
+		t.Error("a timed out video's playlist never ends")
+	}
+	if a, _ := getVideo(active); !a.Recording || a.EndedAt != nil {
+		t.Errorf("an active video ended: %+v", a)
+	}
+
+	// A segment backfilled after the timeout extends the video.
+	uploadSegment(t, key.APIKey, stalled, 2, []byte("segment-two"))
+	if got, _ = getVideo(stalled); !got.EndedAt.Equal(time.UnixMicro(videoStartUS + 30_000_000)) {
+		t.Errorf("backfilled segment left ended_at at %s", got.EndedAt)
+	}
+
+	// The device's own finish replaces the end media chose.
+	var finished video
+	call(t, http.MethodPost, "/api/media/videos/"+stalled.ID+"/finish", map[string]any{"ended_at_us": videoStartUS + 35_000_000}, key.APIKey).
+		expect(t, http.StatusOK).decode(t, &finished)
+	if finished.TimedOutAt != nil || !finished.EndedAt.Equal(time.UnixMicro(videoStartUS+35_000_000)) {
+		t.Errorf("finish after timeout = %+v", finished)
+	}
+	call(t, http.MethodPost, "/api/media/videos/"+stalled.ID+"/finish", map[string]any{"ended_at_us": videoStartUS + 40_000_000}, key.APIKey).
+		expect(t, http.StatusOK).decode(t, &finished)
+	if !finished.EndedAt.Equal(time.UnixMicro(videoStartUS + 35_000_000)) {
+		t.Errorf("a second finish moved the end to %s", finished.EndedAt)
+	}
 }
