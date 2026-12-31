@@ -324,10 +324,10 @@ export function WidgetBody({
   switch (widget.kind) {
     case 'timeseries':
       return (
-        <WithCursor>
-          {(cursor) => (
+        <WithCursor plot={plot}>
+          {(p, cursor) => (
             <Charts
-              plot={plot}
+              plot={p}
               timeZone={tz === 'local' ? undefined : tz}
               height={height}
               fit
@@ -339,10 +339,10 @@ export function WidgetBody({
       )
     case 'route':
       return (
-        <WithCursor>
-          {(cursor) => (
+        <WithCursor plot={plot} route>
+          {(p, cursor) => (
             <RouteMap
-              plot={plot}
+              plot={p}
               height={Math.max(60, height - 24)}
               unit={widget.unit}
               tz={tz}
@@ -381,26 +381,36 @@ type CursorProps = {
   window?: [number, number] | null
 }
 
-function WithCursor({ children }: { children: (cursor: CursorProps) => ReactNode }) {
+// WithCursor shares the dashboard cursor. While following a replay, charts
+// show the follow window around the playhead and only readings up to it; the
+// route highlights the stretch already driven inside the window.
+function WithCursor({
+  plot,
+  route,
+  children,
+}: {
+  plot: Plot
+  route?: boolean
+  children: (plot: Plot, cursor: CursorProps) => ReactNode
+}) {
   const [state, store] = useCursorState()
-  if (!store) return children({})
-  return children({
-    cursor: cursorTime(state),
-    onCursor: (ms) => store.set({ hover: ms }),
-    window: followWindow(state),
-  })
+  if (!store) return children(plot, {})
+  const window = followWindow(state)
+  const cursor: CursorProps = { cursor: cursorTime(state), onCursor: (ms) => store.set({ hover: ms }) }
+  if (!window || state.playhead === null) return children(plot, cursor)
+  if (route) return children(plot, { ...cursor, window: [window[0], state.playhead] })
+  return children(asOf(plot, state.playhead, window[0]), { ...cursor, window })
 }
 
 // WithReplay treats the playhead as the present: summaries only see readings
-// up to it, and inside the follow window when one is set.
+// up to it, and from the start of the follow window when one is set.
 function WithReplay({ plot, children }: { plot: Plot; children: (plot: Plot) => ReactNode }) {
   const [state] = useCursorState()
-  return children(asOf(plot, state.playhead, followWindow(state)))
+  const window = followWindow(state)
+  return children(state.playhead === null ? plot : asOf(plot, state.playhead, window ? window[0] : -Infinity))
 }
 
-function asOf(plot: Plot, at: number | null, window: [number, number] | null): Plot {
-  if (at === null) return plot
-  const start = window ? window[0] : -Infinity
+function asOf(plot: Plot, at: number, start: number): Plot {
   const keep = plot.x.map((t) => t <= at && t + plot.stepMs > start)
   return {
     ...plot,

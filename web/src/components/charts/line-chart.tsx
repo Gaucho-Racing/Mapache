@@ -110,6 +110,7 @@ export function LineChart({
     if (j < 0 || j >= last) return values[i]
     const a = values[j]
     const b = values[j + 1]
+    if (Number.isFinite(a) && !Number.isFinite(b)) return a
     if (!Number.isFinite(a) || !Number.isFinite(b)) return values[i]
     return a + ((b - a) * (cursorX - x[j])) / (x[j + 1] - x[j] || 1)
   }
@@ -249,11 +250,11 @@ export function LineChart({
             className="pointer-events-none absolute top-0 z-10 min-w-28 rounded-md border bg-popover px-2.5 py-1.5 shadow-lg"
             style={sx(crossAt!) > width / 2 ? { right: width - sx(crossAt!) + 10 } : { left: sx(crossAt!) + 10 }}
           >
-            <div className="mb-0.5 font-mono text-[11px] text-muted-foreground">{formatX(x[hover])}</div>
+            <div className="mb-0.5 font-mono text-[11px] text-muted-foreground">{formatX(crossAt ?? x[hover])}</div>
             {series.map((s) => (
               <div key={s.key} className="flex items-center gap-2 text-xs">
                 <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
-                <span className="font-mono font-semibold tabular-nums">{readout(s.values[hover])}</span>
+                <span className="font-mono font-semibold tabular-nums">{readout(valueAt(s.values, hover))}</span>
                 {!single && <span className="text-muted-foreground">{s.label}</span>}
               </div>
             ))}

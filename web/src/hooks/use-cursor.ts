@@ -5,10 +5,13 @@ export type CursorState = {
   playhead: number | null
   playing: boolean
   speed: number
-  // follow is the span of the window charts show around the playhead during
-  // a replay; null shows the whole range.
-  follow: number | null
+  follow: Follow | null
 }
+
+// Follow makes a replay behave like live data: widgets evaluate their queries
+// over [playhead - before, playhead], and charts leave after of empty axis
+// ahead of the playhead.
+export type Follow = { before: number; after: number }
 
 export type CursorStore = {
   get: () => CursorState
@@ -49,11 +52,9 @@ export function useCursorState(): [CursorState, CursorStore | null] {
 
 export const cursorTime = (s: CursorState) => (s.playing ? s.playhead : (s.hover ?? s.playhead))
 
-// followWindow is the span charts show while replaying: the follow window
-// centered on the playhead, or null for the whole range.
 export function followWindow(s: CursorState): [number, number] | null {
   if (s.playhead === null || s.follow === null) return null
-  return [s.playhead - s.follow / 2, s.playhead + s.follow / 2]
+  return [s.playhead - s.follow.before, s.playhead + s.follow.after]
 }
 
 export function useCursorTime(): [number | null, CursorStore | null] {

@@ -1,6 +1,7 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Plot } from '@/components/query/charts'
+import { CursorContext, type CursorState } from '@/hooks/use-cursor'
 import { useLiveQuery, type LiveStatus } from '@/hooks/use-live-query'
 import { request } from '@/lib/api'
 import {
@@ -23,17 +24,63 @@ export type WidgetData = {
 
 const pointsFor = (w: Widget) => (w.kind === 'route' ? 600 : w.kind === 'timeseries' ? 400 : 300)
 
-export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, tf: Timeframe): WidgetData {
-  const queries: MetricQuery[] = widget.kind === 'note' ? [] : widget.queries.filter((q) => q.expr.trim())
-  const interval = widget.interval || undefined
-  const points = pointsFor(widget)
-  const streaming = isLive(tf) && queries.length > 0
-  const encoded = encode(tf)
+type Replay = { from: number; to: number; grain: number }
 
-  const history = useQuery({
-    queryKey: ['query', orgId, vehicleId, 'widget', queries, interval, points, encoded] as const,
+// replayKey snaps a following replay to a grain so widgets re-query a few
+// times a second rather than every frame. The query runs up to the next grain
+// boundary past the playhead and readings beyond the playhead are trimmed on
+// the client, so the window's start is off by at most one grain.
+function replayKey(s: CursorState | undefined) {
+  if (!s || s.playhead === null || !s.follow) return ''
+  const grain = Math.round(Math.max(s.follow.before / 40, s.playing ? s.speed * 250 : 0, 100))
+  const to = Math.ceil(s.playhead / grain) * grain
+  return `${to - s.follow.before}:${to}:${grain}`
+}
+
+const noop = () => () => {}
+
+function useThrottled<T>(value: T, ms: number) {
+  const [shown, setShown] = useState(value)
+  const last = useRef(0)
+  useEffect(() => {
+    const id = setTimeout(
+      () => {
+        last.current = performance.now()
+        setShown(value)
+      },
+      Math.max(0, last.current + ms - performance.now()),
+    )
+    return () => clearTimeout(id)
+  }, [value, ms])
+  return shown
+}
+
+function useReplay(): Replay | null {
+  const store = useContext(CursorContext)
+  const key = useThrottled(
+    useSyncExternalStore(store?.subscribe ?? noop, () => replayKey(store?.get())),
+    150,
+  )
+  return useMemo(() => {
+    if (!key) return null
+    const [from, to, grain] = key.split(':').map(Number)
+    return { from, to, grain }
+  }, [key])
+}
+
+function metricsOptions(
+  orgId: string,
+  vehicleId: string,
+  queries: MetricQuery[],
+  interval: string | undefined,
+  points: number,
+  range: Timeframe,
+  replay: boolean,
+) {
+  return {
+    queryKey: ['query', orgId, vehicleId, 'widget', queries, interval, points, encode(range)] as const,
     queryFn: () => {
-      const { from, to } = resolve(tf)
+      const { from, to } = resolve(range)
       return request<MetricsResult>('POST', `${vehicleQueryPath(orgId, vehicleId)}/metrics`, {
         queries,
         from: new Date(from).toISOString(),
@@ -42,12 +89,37 @@ export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, 
         points,
       })
     },
-    enabled: !streaming && queries.length > 0,
-    refetchInterval: tf.kind === 'relative' && tf.live ? 30_000 : false,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
+    staleTime: replay ? Infinity : 30_000,
     retry: false,
+  }
+}
+
+export function useWidgetData(orgId: string, vehicleId: string, widget: Widget, tf: Timeframe): WidgetData {
+  const queries: MetricQuery[] = widget.kind === 'note' ? [] : widget.queries.filter((q) => q.expr.trim())
+  const interval = widget.interval || undefined
+  const following = useReplay()
+  const replay = widget.kind === 'route' ? null : following
+  const streaming = isLive(tf) && queries.length > 0 && !replay
+  const range: Timeframe = replay ? { kind: 'absolute', from: replay.from, to: replay.to } : tf
+  const points = replay
+    ? Math.min(pointsFor(widget), Math.max(2, Math.round((replay.to - replay.from) / 1000)))
+    : pointsFor(widget)
+  const client = useQueryClient()
+
+  const history = useQuery({
+    ...metricsOptions(orgId, vehicleId, queries, interval, points, range, replay !== null),
+    enabled: !streaming && queries.length > 0,
+    refetchInterval: !replay && tf.kind === 'relative' && tf.live ? 30_000 : false,
+    placeholderData: keepPreviousData,
   })
+
+  const signature = JSON.stringify(queries)
+  useEffect(() => {
+    const qs: MetricQuery[] = JSON.parse(signature)
+    if (!replay || qs.length === 0) return
+    const next: Timeframe = { kind: 'absolute', from: replay.from + replay.grain, to: replay.to + replay.grain }
+    void client.prefetchQuery(metricsOptions(orgId, vehicleId, qs, interval, points, next, true))
+  }, [client, orgId, vehicleId, signature, interval, points, replay])
 
   const stream = useLiveQuery(
     orgId,
