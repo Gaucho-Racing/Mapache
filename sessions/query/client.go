@@ -1,6 +1,6 @@
-// Package signals reads a vehicle's data through the signals service's
+// Package query reads a vehicle's data through the query service's
 // internal routes.
-package signals
+package query
 
 import (
 	"context"
@@ -76,7 +76,7 @@ func (c *Client) get(ctx context.Context, orgID, vehicleID, what string, q url.V
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("signals %s: %w", what, err)
+		return fmt.Errorf("query %s: %w", what, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -84,10 +84,10 @@ func (c *Client) get(ctx context.Context, orgID, vehicleID, what string, q url.V
 			Message string `json:"message"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&body)
-		return fmt.Errorf("signals %s answered %d: %s", what, resp.StatusCode, body.Message)
+		return fmt.Errorf("query %s answered %d: %s", what, resp.StatusCode, body.Message)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("decode signals %s: %w", what, err)
+		return fmt.Errorf("decode query %s: %w", what, err)
 	}
 	return nil
 }

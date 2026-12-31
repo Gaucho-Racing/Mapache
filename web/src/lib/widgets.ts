@@ -139,7 +139,7 @@ export const newWidgetId = () => `w${Date.now().toString(36)}${Math.random().toS
 const mph = 2.23694
 
 const feet = 3.28084
-const speed1s = 'phone.gps.speed.rollup(avg, 1s).fill(linear)'
+const speed1s = 'mapache.speed.rollup(avg, 1s).fill(linear)'
 
 const tile = (w: Omit<Widget, 'kind' | 'width' | 'height'> & { width?: number }): Widget => ({
   kind: 'value',
@@ -158,7 +158,7 @@ export const exampleWidgets: Widget[] = [
     unit: 'mph',
     decimals: 0,
     queries: [
-      { name: 'a', expr: 'max:phone.gps.speed', hidden: true },
+      { name: 'a', expr: 'max:mapache.speed', hidden: true },
       { name: 'b', expr: `$a * ${mph}` },
     ],
     labels: { b: 'Max' },
@@ -206,7 +206,7 @@ export const exampleWidgets: Widget[] = [
     unit: 'ft',
     decimals: 0,
     queries: [
-      { name: 'a', expr: 'ewma(phone.gps.altitude.rollup(avg, 1s).fill(linear), 10s)', hidden: true },
+      { name: 'a', expr: 'ewma(mapache.location.altitude.rollup(avg, 1s).fill(linear), 10s)', hidden: true },
       { name: 'b', expr: `cumsum(clamp_min(diff($a), 0)) * ${feet}` },
     ],
     labels: { b: 'Total ascent' },
@@ -249,7 +249,7 @@ export const exampleWidgets: Widget[] = [
     height: 6,
     unit: 'mph',
     queries: [
-      { name: 'a', expr: 'avg:phone.gps.speed', hidden: true },
+      { name: 'a', expr: 'avg:mapache.speed', hidden: true },
       { name: 'b', expr: `$a * ${mph}` },
       { name: 'c', expr: 'ewma($b, 30s)' },
     ],
@@ -265,9 +265,9 @@ export const exampleWidgets: Widget[] = [
     unit: 'mph',
     decimals: 0,
     queries: [
-      { name: 'lat', expr: 'avg:phone.gps.latitude' },
-      { name: 'lon', expr: 'avg:phone.gps.longitude' },
-      { name: 's', expr: 'avg:phone.gps.speed', hidden: true },
+      { name: 'lat', expr: 'avg:mapache.location.latitude' },
+      { name: 'lon', expr: 'avg:mapache.location.longitude' },
+      { name: 's', expr: 'avg:mapache.speed', hidden: true },
       { name: 'mph', expr: `$s * ${mph}` },
     ],
   },
@@ -288,7 +288,7 @@ export const exampleWidgets: Widget[] = [
     unit: 'g',
     queries: [
       { name: 'v', expr: speed1s, hidden: true },
-      { name: 'c', expr: 'phone.gps.course.rollup(avg, 1s).fill(last)', hidden: true },
+      { name: 'c', expr: 'mapache.location.heading.rollup(avg, 1s).fill(last)', hidden: true },
       { name: 'turn', expr: 'diff($c)', hidden: true },
       { name: 'lon', expr: 'ewma(derivative($v), 3s) / 9.81' },
       {
@@ -306,7 +306,7 @@ export const exampleWidgets: Widget[] = [
     kind: 'timeseries',
     unit: 'ft',
     queries: [
-      { name: 'a', expr: `avg:phone.gps.altitude * ${feet}` },
+      { name: 'a', expr: `avg:mapache.location.altitude * ${feet}` },
       { name: 'b', expr: `p95:phone.gps.altitude_accuracy * ${feet}` },
     ],
     labels: { a: 'Elevation', b: 'Vertical accuracy (p95)' },
@@ -339,7 +339,7 @@ export const exampleWidgets: Widget[] = [
     unit: '%',
     decimals: 0,
     queries: [
-      { name: 'a', expr: 'avg:phone.gps.speed', hidden: true },
+      { name: 'a', expr: 'avg:mapache.speed', hidden: true },
       { name: 'm', expr: `$a * ${mph}`, hidden: true },
       { name: 'stopped', expr: '100 * ($m < 2)' },
       { name: 'slow', expr: '100 * ($m >= 2 && $m < 25)' },
@@ -358,7 +358,7 @@ export const exampleWidgets: Widget[] = [
     unit: '%',
     decimals: 0,
     queries: [
-      { name: 'c', expr: 'avg:phone.gps.course', hidden: true },
+      { name: 'c', expr: 'avg:mapache.location.heading', hidden: true },
       { name: 'n', expr: '100 * ($c >= 315 || $c < 45)' },
       { name: 'e', expr: '100 * ($c >= 45 && $c < 135)' },
       { name: 's', expr: '100 * ($c >= 135 && $c < 225)' },

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gaucho-racing/mapache/signals/config"
-	"github.com/gaucho-racing/mapache/signals/database"
+	"github.com/gaucho-racing/mapache/query/config"
+	"github.com/gaucho-racing/mapache/query/database"
 )
 
 type SignalInfo struct {
@@ -74,6 +74,8 @@ type Window struct {
 	Bucket time.Duration
 	// MaxBuckets defaults to config.MaxPoints.
 	MaxBuckets int64
+	// Fresh reads universal mappings without the cache.
+	Fresh bool
 }
 
 func (w Window) validate() error {
@@ -107,7 +109,7 @@ func ReadSeries(ctx context.Context, orgID, vehicleID string, names []string, w 
 	if err := w.validate(); err != nil {
 		return nil, err
 	}
-	sources, err := Sources(ctx, orgID, vehicleID, names)
+	sources, err := resolve(ctx, orgID, vehicleID, names, w.Fresh)
 	if err != nil {
 		return nil, err
 	}

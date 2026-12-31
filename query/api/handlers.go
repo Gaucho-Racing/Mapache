@@ -46,6 +46,7 @@ func Catalog(c *gin.Context) {
 		"aggs":        service.Aggs,
 		"filter_keys": service.FilterKeys,
 		"fill_modes":  service.FillModes,
+		"universal":   service.UniversalNames(),
 		"tables": []gin.H{
 			{"name": "signals", "doc": "One row per time bucket (resolution, 100ms by default) with ts and a column per signal, averaged."},
 			{"name": "readings", "doc": "One row per reading: ts, name, value, device_id, upload_id, can_schema_id."},
@@ -93,6 +94,79 @@ func SQL(c *gin.Context) {
 	}
 	resp, err := service.RunSQL(c.Request.Context(), c.Param("org"), c.Param("vehicle"), req)
 	respond(c, resp, err)
+}
+
+func ListSignals(c *gin.Context) {
+	if _, ok := requireVehicleMember(c); !ok {
+		return
+	}
+	signals, err := service.ListSignals(c.Request.Context(), c.Param("org"), c.Param("vehicle"))
+	respond(c, signals, err)
+}
+
+func ReadSeries(c *gin.Context) {
+	if _, ok := requireVehicleMember(c); !ok {
+		return
+	}
+	if w, ok := window(c, config.MaxPoints); ok {
+		readSeries(c, w)
+	}
+}
+
+func InternalExtent(c *gin.Context) {
+	extent, err := service.ReadExtent(c.Request.Context(), c.Param("org"), c.Param("vehicle"))
+	respond(c, extent, err)
+}
+
+func InternalSeries(c *gin.Context) {
+	if w, ok := internalWindow(c); ok {
+		readSeries(c, w)
+	}
+}
+
+func internalWindow(c *gin.Context) (service.Window, bool) {
+	w, ok := window(c, config.MaxInternalPoints)
+	w.Fresh = true
+	return w, ok
+}
+
+func InternalActivity(c *gin.Context) {
+	w, ok := internalWindow(c)
+	if !ok {
+		return
+	}
+	buckets, err := service.ReadActivity(c.Request.Context(), c.Param("org"), c.Param("vehicle"), w)
+	respond(c, gin.H{"bucket_ms": w.Bucket.Milliseconds(), "buckets": buckets}, err)
+}
+
+func readSeries(c *gin.Context, w service.Window) {
+	var names []string
+	for n := range strings.SplitSeq(c.Query("names"), ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			names = append(names, n)
+		}
+	}
+	series, err := service.ReadSeries(c.Request.Context(), c.Param("org"), c.Param("vehicle"), names, w)
+	respond(c, gin.H{"bucket_ms": w.Bucket.Milliseconds(), "series": series}, err)
+}
+
+// window reads from and to as RFC 3339 times and bucket as a Go duration.
+func window(c *gin.Context, limit int64) (service.Window, bool) {
+	w := service.Window{MaxBuckets: limit}
+	var err error
+	if w.From, err = time.Parse(time.RFC3339Nano, c.Query("from")); err != nil {
+		fail(c, http.StatusBadRequest, "from must be an RFC 3339 time")
+		return w, false
+	}
+	if w.To, err = time.Parse(time.RFC3339Nano, c.Query("to")); err != nil {
+		fail(c, http.StatusBadRequest, "to must be an RFC 3339 time")
+		return w, false
+	}
+	if w.Bucket, err = time.ParseDuration(c.DefaultQuery("bucket", "1s")); err != nil {
+		fail(c, http.StatusBadRequest, "bucket must be a duration such as 500ms or 1m")
+		return w, false
+	}
+	return w, true
 }
 
 func respond(c *gin.Context, data any, err error) {

@@ -18,7 +18,6 @@ func main() {
 	config.Verify()
 	config.PrintStartupBanner()
 	database.Init()
-	database.InitClickHouse()
 
 	jobsClient, err := queue.NewClient(queue.Config{
 		Brokers:  strings.Split(config.KafkaBrokers, ","),

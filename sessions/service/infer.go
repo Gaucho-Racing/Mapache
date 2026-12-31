@@ -73,7 +73,7 @@ func (d Deps) Infer(ctx context.Context, job queue.Job) error {
 
 	var from, to time.Time
 	if p.Full || p.From == nil || p.To == nil {
-		extent, err := d.Signals.Extent(ctx, p.OrgID, p.VehicleID)
+		extent, err := d.Query.Extent(ctx, p.OrgID, p.VehicleID)
 		if err != nil {
 			return err
 		}
@@ -118,7 +118,7 @@ func (d Deps) widen(ctx context.Context, p jobs.InferSessionsPayload, from, to t
 	step := max(6*time.Hour, 6*quiet)
 	limit := 30 * 24 * time.Hour
 	for moved := time.Duration(0); moved < limit; moved += step {
-		buckets, err := d.Signals.Activity(ctx, p.OrgID, p.VehicleID, from.Add(-step), from, config.Bucket)
+		buckets, err := d.Query.Activity(ctx, p.OrgID, p.VehicleID, from.Add(-step), from, config.Bucket)
 		if err != nil {
 			return from, to, err
 		}
@@ -129,7 +129,7 @@ func (d Deps) widen(ctx context.Context, p jobs.InferSessionsPayload, from, to t
 		}
 	}
 	for moved := time.Duration(0); moved < limit; moved += step {
-		buckets, err := d.Signals.Activity(ctx, p.OrgID, p.VehicleID, to, to.Add(step), config.Bucket)
+		buckets, err := d.Query.Activity(ctx, p.OrgID, p.VehicleID, to, to.Add(step), config.Bucket)
 		if err != nil {
 			return from, to, err
 		}
@@ -186,11 +186,11 @@ func (d Deps) read(ctx context.Context, orgID, vehicleID string, from, to time.T
 		if end.After(to) {
 			end = to
 		}
-		buckets, err := d.Signals.Activity(ctx, orgID, vehicleID, start, end, config.Bucket)
+		buckets, err := d.Query.Activity(ctx, orgID, vehicleID, start, end, config.Bucket)
 		if err != nil {
 			return nil, err
 		}
-		series, err := d.Signals.Series(ctx, orgID, vehicleID,
+		series, err := d.Query.Series(ctx, orgID, vehicleID,
 			[]string{signal.Latitude, signal.Longitude, signal.Speed}, start, end, config.Bucket)
 		if err != nil {
 			return nil, err

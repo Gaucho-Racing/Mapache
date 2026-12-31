@@ -53,7 +53,14 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 	router.GET("/query/catalog", Catalog)
 
+	internal := router.Group("/internal/orgs/:org/vehicles/:vehicle")
+	internal.GET("/extent", InternalExtent)
+	internal.GET("/series", InternalSeries)
+	internal.GET("/activity", InternalActivity)
+
 	vehicle := router.Group("/query/orgs/:org/vehicles/:vehicle")
+	vehicle.GET("/signals", ListSignals)
+	vehicle.GET("/series", ReadSeries)
 	vehicle.POST("/metrics", Metrics)
 	vehicle.POST("/sql", SQL)
 	vehicle.GET("/live", Live)

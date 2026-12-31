@@ -52,7 +52,7 @@ import {
   type Dashboard as DashboardModel,
 } from '@/lib/dashboards'
 import { sessionsQuery, sessionTitle } from '@/lib/sessions'
-import { vehicleSignalsQuery } from '@/lib/signals'
+import { universalNames, vehicleSignalsQuery } from '@/lib/signals'
 import { decode, encode, pin, timezones, type Timeframe } from '@/lib/timeframe'
 import { gridColumns, gridGap, newWidgetId, normalizeWidget, rowHeight, type Widget } from '@/lib/widgets'
 import { createCursor, CursorContext } from '@/hooks/use-cursor'
@@ -191,7 +191,10 @@ function Dashboard({ dashboard }: { dashboard: DashboardModel }) {
   )
 
   const signals = useQuery(vehicleSignalsQuery(org.id, vehicle.id))
-  const signalNames = useMemo(() => (signals.data ?? []).map((s) => s.name).sort(), [signals.data])
+  const signalNames = useMemo(
+    () => [...universalNames, ...(signals.data ?? []).map((s) => s.name).sort()],
+    [signals.data],
+  )
   const devices = useQuery(devicesQuery(org.id))
   const deviceOptions = useMemo(() => (devices.data ?? []).map((d) => ({ id: d.id, name: d.name })), [devices.data])
 

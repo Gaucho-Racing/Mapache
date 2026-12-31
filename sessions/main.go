@@ -14,8 +14,8 @@ import (
 	"github.com/gaucho-racing/mapache/sessions/api"
 	"github.com/gaucho-racing/mapache/sessions/config"
 	"github.com/gaucho-racing/mapache/sessions/database"
+	"github.com/gaucho-racing/mapache/sessions/query"
 	"github.com/gaucho-racing/mapache/sessions/service"
-	"github.com/gaucho-racing/mapache/sessions/signals"
 )
 
 func main() {
@@ -40,7 +40,7 @@ func main() {
 	}
 	defer client.Close()
 	worker := queue.NewWorker(client, sqlDB)
-	deps := service.Deps{DB: database.DB, Signals: signals.NewClient(config.SignalsServiceURL), Jobs: client}
+	deps := service.Deps{DB: database.DB, Query: query.NewClient(config.QueryServiceURL), Jobs: client}
 	worker.Handle(jobs.Prune, queue.Prune(sqlDB))
 	worker.HandleMerged(jobs.InferSessions, deps.Infer, service.MergeInfer)
 

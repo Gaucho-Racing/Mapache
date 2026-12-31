@@ -57,6 +57,7 @@ type LiveQuery struct {
 	n      int64
 	hot    int64
 	groups []*group
+	stored []string
 
 	frozen map[string]map[int64]float64
 	raw    map[string]map[int64]map[int64]float64
@@ -97,7 +98,6 @@ func ParseLive(req LiveRequest) (*LiveQuery, error) {
 	q := &LiveQuery{
 		req: req, plan: plan, step: step, stepUS: step.Microseconds(),
 		n:      int64(math.Ceil(float64(window) / float64(step))),
-		groups: groups(plan.refs),
 		frozen: map[string]map[int64]float64{},
 		raw:    map[string]map[int64]map[int64]float64{},
 		sent:   map[string][]float64{},
@@ -111,6 +111,12 @@ func ParseLive(req LiveRequest) (*LiveQuery, error) {
 func (q *LiveQuery) Run(ctx context.Context, hub *Hub, orgID, vehicleID string, send func(*LiveUpdate) error) error {
 	start := time.Now()
 	q.org, q.veh = orgID, vehicleID
+	sources, err := Resolve(ctx, orgID, vehicleID, q.plan.Names())
+	if err != nil {
+		return err
+	}
+	q.groups = groups(q.plan.refs, sources)
+	q.stored = storedNames(q.groups)
 	inbox := make(chan *liveMessage, 1024)
 	leave, err := hub.Join(ctx, orgID, vehicleID, inbox)
 	if err != nil {
@@ -122,13 +128,13 @@ func (q *LiveQuery) Run(ctx context.Context, hub *Hub, orgID, vehicleID string, 
 	q.hotStart = q.kNow - q.hot + 1
 	k0 := q.kNow - q.n + 1
 	stats := &Stats{Statements: []string{}, Buckets: int(q.n), StepMS: ms(q.step)}
-	frozen, err := FetchBuckets(ctx, orgID, vehicleID, q.plan.refs, q.step,
+	frozen, err := FetchBuckets(ctx, orgID, vehicleID, q.plan.refs, sources, q.step,
 		time.UnixMicro(k0*q.stepUS), time.UnixMicro(q.hotStart*q.stepUS), stats)
 	if err != nil {
 		return err
 	}
 	q.frozen = frozen
-	readings, err := FetchReadings(ctx, orgID, vehicleID, q.plan.Names(), time.UnixMicro(q.hotStart*q.stepUS), stats)
+	readings, err := FetchReadings(ctx, orgID, vehicleID, q.stored, time.UnixMicro(q.hotStart*q.stepUS), stats)
 	if err != nil {
 		return err
 	}
@@ -186,7 +192,7 @@ func (q *LiveQuery) drain(inbox chan *liveMessage) {
 }
 
 func (q *LiveQuery) apply(m *liveMessage) {
-	names := q.plan.Names()
+	names := q.stored
 	for pi := range m.Parts {
 		p := &m.Parts[pi]
 		watched := false
@@ -223,18 +229,20 @@ func (q *LiveQuery) add(r Reading) bool {
 			q.late++
 			return false
 		}
-		key := r.Name + filterKey(g.filters)
-		byK := q.raw[key]
-		if byK == nil {
-			byK = map[int64]map[int64]float64{}
-			q.raw[key] = byK
+		for _, asked := range g.as[r.Name] {
+			key := asked + filterKey(g.filters)
+			byK := q.raw[key]
+			if byK == nil {
+				byK = map[int64]map[int64]float64{}
+				q.raw[key] = byK
+			}
+			bucket := byK[k]
+			if bucket == nil {
+				bucket = map[int64]float64{}
+				byK[k] = bucket
+			}
+			bucket[r.TS] = g.mapping.apply(r.Value)
 		}
-		bucket := byK[k]
-		if bucket == nil {
-			bucket = map[int64]float64{}
-			byK[k] = bucket
-		}
-		bucket[r.TS] = r.Value
 		q.dirtyFrom = min(q.dirtyFrom, k)
 		used = true
 	}

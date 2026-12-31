@@ -25,7 +25,7 @@ func Verify() {
 	}
 	AuthServiceURL = serviceURL("AUTH_SERVICE_URL", AuthServiceURL, "http://localhost:8080")
 	CoreServiceURL = serviceURL("CORE_SERVICE_URL", CoreServiceURL, "http://localhost:8082")
-	SignalsServiceURL = serviceURL("SIGNALS_SERVICE_URL", SignalsServiceURL, "http://localhost:8086")
+	QueryServiceURL = serviceURL("QUERY_SERVICE_URL", QueryServiceURL, "http://localhost:8087")
 	if v := os.Getenv("SESSIONS_CACHE_TTL"); v != "" {
 		ttl, err := time.ParseDuration(v)
 		if err != nil || ttl <= 0 {

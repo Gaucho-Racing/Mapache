@@ -165,12 +165,12 @@ func describe(s model.VehicleSession) string {
 }
 
 // stats reads what a span covered. It is best effort: a session someone
-// edits keeps its new bounds even when the signals service is down.
+// edits keeps its new bounds even when the query service is down.
 func (d Deps) stats(ctx context.Context, orgID, vehicleID string, start, end time.Time, jumpMeters float64) Stats {
 	if end.Sub(start) > config.MaxStatsSpan {
 		return Stats{}
 	}
-	series, err := d.Signals.Series(ctx, orgID, vehicleID,
+	series, err := d.Query.Series(ctx, orgID, vehicleID,
 		[]string{signal.Latitude, signal.Longitude, signal.Speed}, start, end, config.Bucket)
 	if err != nil {
 		slog.Warn("session stats", "vehicle_id", vehicleID, "error", err)

@@ -43,8 +43,8 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 // CoreServiceURL is where sessions checks membership and looks up vehicles.
 var CoreServiceURL = os.Getenv("CORE_SERVICE_URL")
 
-// SignalsServiceURL is where sessions reads the data it detects sessions in.
-var SignalsServiceURL = os.Getenv("SIGNALS_SERVICE_URL")
+// QueryServiceURL is where sessions reads the data it detects sessions in.
+var QueryServiceURL = os.Getenv("QUERY_SERVICE_URL")
 
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
@@ -55,7 +55,7 @@ var CacheTTL = 30 * time.Second
 const SchemaVersion = 16
 
 // Bucket is the resolution inference reads data at. ReadWindow keeps each
-// read under the signals service's internal limit.
+// read under the query service's internal limit.
 const (
 	Bucket     = time.Second
 	ReadWindow = 5 * 24 * time.Hour
