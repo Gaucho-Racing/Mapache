@@ -31,6 +31,8 @@ type LineChartProps = {
   // Dims everything drawn after this time, such as the stretch ahead of a
   // replay's playhead.
   future?: number
+  // A replay's playhead, drawn as the cursor until the pointer hovers.
+  playhead?: number | null
 }
 
 const PAD = { top: 10, right: 12, left: 40 }
@@ -54,6 +56,7 @@ export function LineChart({
   xDomain,
   cursorX,
   future,
+  playhead,
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [localHover, setLocalHover] = useState<number | null>(null)
@@ -128,17 +131,21 @@ export function LineChart({
     onSelect(indexAt(e))
   }
 
-  const marker = hover ?? last
+  const replaying = playhead != null && playhead >= x0 && playhead <= x1
+  const pinned = replaying && hover === null
+  const marker = hover ?? (pinned ? indexBefore(x, playhead) : last)
   const crossAt = cursorX != null && hover !== null ? cursorX : hover !== null ? x[hover] : null
+  const dotAt = crossAt ?? (pinned ? playhead : x[marker])
+  const glide = hover !== null ? cursorX : pinned ? playhead : null
   const valueAt = (values: number[], i: number) => {
-    if (cursorX == null || hover === null) return values[i]
-    const j = x[i] <= cursorX ? i : i - 1
+    if (glide == null) return values[i]
+    const j = x[i] <= glide ? i : i - 1
     if (j < 0 || j >= last) return values[i]
     const a = values[j]
     const b = values[j + 1]
     if (Number.isFinite(a) && !Number.isFinite(b)) return a
     if (!Number.isFinite(a) || !Number.isFinite(b)) return values[i]
-    return a + ((b - a) * (cursorX - x[j])) / (x[j + 1] - x[j] || 1)
+    return a + ((b - a) * (glide - x[j])) / (x[j + 1] - x[j] || 1)
   }
   const readout = (v: number) =>
     Number.isFinite(v) ? `${formatValue ? formatValue(v) : v.toFixed(decimals)} ${unit}` : '—'
@@ -234,6 +241,16 @@ export function LineChart({
                   />
                 </>
               )}
+              {replaying && (
+                <line
+                  x1={sx(playhead)}
+                  x2={sx(playhead)}
+                  y1={PAD.top}
+                  y2={baseline}
+                  className={pinned ? 'stroke-hud' : 'stroke-muted-foreground/50'}
+                  strokeWidth={1}
+                />
+              )}
               {crossAt !== null && (
                 <line
                   x1={sx(crossAt)}
@@ -249,7 +266,7 @@ export function LineChart({
                 .map((s) => (
                   <circle
                     key={s.key}
-                    cx={sx(crossAt ?? x[marker])}
+                    cx={sx(dotAt)}
                     cy={sy(valueAt(s.values, marker))}
                     r={4}
                     fill={s.color}
@@ -314,4 +331,15 @@ function nearest(xs: number[], t: number) {
     else hi = mid
   }
   return t - xs[lo] <= xs[hi] - t ? lo : hi
+}
+
+function indexBefore(xs: number[], t: number) {
+  let lo = 0
+  let hi = xs.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (xs[mid] <= t) lo = mid
+    else hi = mid - 1
+  }
+  return lo
 }
