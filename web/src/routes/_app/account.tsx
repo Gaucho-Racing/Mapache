@@ -190,7 +190,7 @@ function Preferences({ me }: { me: User }) {
   return (
     <Panel title="Preferences" bodyClassName="pt-1">
       <div className="space-y-3">
-        <Field label="Appearance" hint="Saved on this device.">
+        <Field label="Appearance">
           <Segmented
             label="Appearance"
             value={theme}
@@ -203,7 +203,7 @@ function Preferences({ me }: { me: User }) {
             className="max-w-md"
           />
         </Field>
-        <Field label="Units" hint="Speed, distance and altitude everywhere you look.">
+        <Field label="Units">
           <Segmented
             label="Units"
             value={value}
