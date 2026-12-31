@@ -25,8 +25,6 @@ type Source struct {
 	Offset float64 `json:"offset"`
 }
 
-func (s Source) apply(v float64) float64 { return v*s.Scale + s.Offset }
-
 type UniversalView struct {
 	signal.Universal
 	Source
@@ -55,41 +53,6 @@ func ListUniversal(ctx context.Context, orgID, vehicleID string) ([]UniversalVie
 		}
 	}
 	return views, nil
-}
-
-// Sources resolves names for one vehicle. Universal names follow the
-// vehicle's mappings; any other name reads itself unchanged.
-func Sources(ctx context.Context, orgID, vehicleID string, names []string) (map[string]Source, error) {
-	out := make(map[string]Source, len(names))
-	var universal []string
-	for _, n := range names {
-		if !signal.IsUniversal(n) {
-			if err := signal.ValidateName(n); err != nil {
-				return nil, invalid("%s: %v", n, err)
-			}
-			out[n] = Source{Name: n, Scale: 1}
-			continue
-		}
-		u, ok := signal.LookupUniversal(n)
-		if !ok {
-			return nil, invalid("%s: %v", n, ErrUnknownUniversal)
-		}
-		out[n] = Source{Name: u.Default, Scale: 1}
-		universal = append(universal, n)
-	}
-	if len(universal) == 0 {
-		return out, nil
-	}
-	var rows []model.SignalMapping
-	err := database.DB.WithContext(ctx).
-		Where("org_id = ? AND vehicle_id = ? AND universal IN ?", orgID, vehicleID, universal).Find(&rows).Error
-	if err != nil {
-		return nil, fmt.Errorf("load mappings: %w", err)
-	}
-	for _, m := range rows {
-		out[m.Universal] = Source{Name: m.Source, Scale: m.Scale, Offset: m.Offset}
-	}
-	return out, nil
 }
 
 type MappingInput struct {

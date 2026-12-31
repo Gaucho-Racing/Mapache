@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -33,32 +32,12 @@ func Ping(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"message": err.Error()})
 		return
 	}
-	version, err := database.ClickHouseSchemaVersion(ctx)
-	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"message": "clickhouse is unreachable: " + err.Error()})
-		return
-	}
-	if version < config.ClickHouseSchemaVersion {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"message": "clickhouse schema is at version " + strconv.FormatInt(version, 10) +
-			", signals requires " + strconv.Itoa(config.ClickHouseSchemaVersion) + "; run the pending migrations"})
-		return
-	}
 	c.JSON(http.StatusOK, gin.H{"message": config.Service.FormattedNameWithVersion() + " is online!", "build": buildinfo.Get()})
 }
 
-func ListSignals(c *gin.Context) {
-	if _, ok := requireMember(c); !ok {
-		return
-	}
-	signals, err := service.ListSignals(c.Request.Context(), c.Param("org"), c.Param("vehicle"))
-	respond(c, http.StatusOK, signals, err)
-}
-
-func ReadSeries(c *gin.Context) {
-	if _, ok := requireMember(c); !ok {
-		return
-	}
-	readSeries(c, config.MaxPoints)
+func InternalUniversal(c *gin.Context) {
+	views, err := service.ListUniversal(c.Request.Context(), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, views, err)
 }
 
 func ListUniversal(c *gin.Context) {
@@ -98,58 +77,6 @@ func ResetMapping(c *gin.Context) {
 		redetect(c, c.Param("name"))
 	}
 	respond(c, http.StatusOK, view, err)
-}
-
-func InternalExtent(c *gin.Context) {
-	extent, err := service.ReadExtent(c.Request.Context(), c.Param("org"), c.Param("vehicle"))
-	respond(c, http.StatusOK, extent, err)
-}
-
-func InternalSeries(c *gin.Context) {
-	readSeries(c, config.MaxInternalPoints)
-}
-
-func InternalActivity(c *gin.Context) {
-	w, ok := window(c, config.MaxInternalPoints)
-	if !ok {
-		return
-	}
-	buckets, err := service.ReadActivity(c.Request.Context(), c.Param("org"), c.Param("vehicle"), w)
-	respond(c, http.StatusOK, gin.H{"bucket_ms": w.Bucket.Milliseconds(), "buckets": buckets}, err)
-}
-
-func readSeries(c *gin.Context, limit int64) {
-	w, ok := window(c, limit)
-	if !ok {
-		return
-	}
-	var names []string
-	for n := range strings.SplitSeq(c.Query("names"), ",") {
-		if n = strings.TrimSpace(n); n != "" {
-			names = append(names, n)
-		}
-	}
-	series, err := service.ReadSeries(c.Request.Context(), c.Param("org"), c.Param("vehicle"), names, w)
-	respond(c, http.StatusOK, gin.H{"bucket_ms": w.Bucket.Milliseconds(), "series": series}, err)
-}
-
-// window reads from and to as RFC 3339 times and bucket as a Go duration.
-func window(c *gin.Context, limit int64) (service.Window, bool) {
-	w := service.Window{MaxBuckets: limit}
-	var err error
-	if w.From, err = time.Parse(time.RFC3339Nano, c.Query("from")); err != nil {
-		fail(c, http.StatusBadRequest, "from must be an RFC 3339 time")
-		return w, false
-	}
-	if w.To, err = time.Parse(time.RFC3339Nano, c.Query("to")); err != nil {
-		fail(c, http.StatusBadRequest, "to must be an RFC 3339 time")
-		return w, false
-	}
-	if w.Bucket, err = time.ParseDuration(c.DefaultQuery("bucket", "1s")); err != nil {
-		fail(c, http.StatusBadRequest, "bucket must be a duration such as 500ms or 1m")
-		return w, false
-	}
-	return w, true
 }
 
 func bearer(c *gin.Context) (string, bool) {

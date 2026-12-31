@@ -42,6 +42,10 @@ var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 // CoreServiceURL is where query checks membership.
 var CoreServiceURL = os.Getenv("CORE_SERVICE_URL")
 
+// SignalsServiceURL is where query reads each vehicle's universal signal
+// mappings.
+var SignalsServiceURL = os.Getenv("SIGNALS_SERVICE_URL")
+
 // Issuer is the iss claim on access tokens, shared by auth and every verifier.
 var Issuer = os.Getenv("AUTH_ISSUER")
 
@@ -59,6 +63,9 @@ const (
 	DefaultPoints = 600
 	// MaxPoints bounds the buckets of one query.
 	MaxPoints = 20_000
+	// MaxInternalPoints bounds the buckets of one read by another service,
+	// which reads long ranges at once.
+	MaxInternalPoints = 600_000
 	// MaxRefs bounds the signal references in one request.
 	MaxRefs = 32
 	// MaxLiveWindow is the longest range a live query may keep in memory.

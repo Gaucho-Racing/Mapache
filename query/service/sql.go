@@ -14,6 +14,7 @@ import (
 
 	chparser "github.com/AfterShip/clickhouse-sql-parser/parser"
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/gaucho-racing/mapache/pkg/signal"
 	"github.com/gaucho-racing/mapache/query/config"
 	"github.com/gaucho-racing/mapache/query/database"
 )
@@ -234,7 +235,7 @@ func (s *sandbox) rewritePath(p *chparser.Path, aliases map[string]bool) {
 
 // build returns the statement to run: the virtual tables as CTEs, then the
 // user's query with its signal names quoted.
-func (s *sandbox) build(resolution time.Duration, bounded bool, maxColumns int) (string, error) {
+func (s *sandbox) build(resolution time.Duration, bounded bool, maxColumns int, sources Sources) (string, error) {
 	body := s.src
 	slices.SortFunc(s.edits, func(a, b edit) int { return b.from - a.from })
 	for _, e := range s.edits {
@@ -243,7 +244,9 @@ func (s *sandbox) build(resolution time.Duration, bounded bool, maxColumns int) 
 	if s.star && s.usesSignals {
 		all := make([]string, 0, len(s.known))
 		for n := range s.known {
-			all = append(all, n)
+			if !signal.IsUniversal(n) {
+				all = append(all, n)
+			}
 		}
 		sort.Strings(all)
 		for _, n := range all {
@@ -268,14 +271,17 @@ func (s *sandbox) build(resolution time.Duration, bounded bool, maxColumns int) 
 	if s.usesSignals {
 		cols := []string{fmt.Sprintf("toStartOfInterval(ts, toIntervalMillisecond(%d)) AS bucket", resolution.Milliseconds())}
 		outer := []string{"bucket AS ts"}
-		names := make([]string, len(s.signals))
-		for i, n := range s.signals {
-			if !signalName.MatchString(n) {
+		var names []string
+		for _, n := range s.signals {
+			src := sources.of(n)
+			if !signalName.MatchString(n) || !signalName.MatchString(src.Name) {
 				return "", sqlError("%s is not a signal name", n)
 			}
-			cols = append(cols, fmt.Sprintf("avgIfOrNull(value, name = '%s') AS `%s`", n, n))
+			cols = append(cols, fmt.Sprintf("avgIfOrNull(%s, name = '%s') AS `%s`", src.valueSQL(), src.Name, n))
 			outer = append(outer, "`"+n+"`")
-			names[i] = "'" + n + "'"
+			if quoted := "'" + src.Name + "'"; !slices.Contains(names, quoted) {
+				names = append(names, quoted)
+			}
 		}
 		nameFilter := ""
 		if len(names) > 0 {
@@ -300,7 +306,8 @@ func (s *sandbox) build(resolution time.Duration, bounded bool, maxColumns int) 
 	return "WITH " + with + "\n" + body, nil
 }
 
-// KnownSignals is every signal name the vehicle has recorded.
+// KnownSignals is every signal name the vehicle has recorded, plus the
+// universal signals.
 func KnownSignals(ctx context.Context, orgID, vehicleID string) (map[string]bool, error) {
 	rows, err := database.CH.Query(ctx, `SELECT DISTINCT name FROM signal WHERE org_id = ? AND vehicle_id = ?`, orgID, vehicleID)
 	if err != nil {
@@ -308,6 +315,9 @@ func KnownSignals(ctx context.Context, orgID, vehicleID string) (map[string]bool
 	}
 	defer rows.Close()
 	out := map[string]bool{}
+	for _, n := range UniversalNames() {
+		out[n] = true
+	}
 	for rows.Next() {
 		var n string
 		if err := rows.Scan(&n); err != nil {
@@ -344,7 +354,11 @@ func RunSQL(ctx context.Context, orgID, vehicleID string, req SQLRequest) (*SQLR
 	if err != nil {
 		return nil, err
 	}
-	sql, err := s.build(resolution, bounded, 256)
+	sources, err := Resolve(ctx, orgID, vehicleID, s.signals)
+	if err != nil {
+		return nil, err
+	}
+	sql, err := s.build(resolution, bounded, 256, sources)
 	if err != nil {
 		return nil, err
 	}

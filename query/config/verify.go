@@ -37,6 +37,7 @@ func Verify() {
 	}
 	AuthServiceURL = serviceURL("AUTH_SERVICE_URL", AuthServiceURL, "http://localhost:8080")
 	CoreServiceURL = serviceURL("CORE_SERVICE_URL", CoreServiceURL, "http://localhost:8082")
+	SignalsServiceURL = serviceURL("SIGNALS_SERVICE_URL", SignalsServiceURL, "http://localhost:8086")
 	CacheTTL = duration("QUERY_CACHE_TTL", CacheTTL)
 	LiveTick = duration("QUERY_LIVE_TICK", LiveTick)
 }

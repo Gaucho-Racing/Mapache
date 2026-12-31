@@ -203,7 +203,7 @@ func TestFrameUploadStoresFramesAndDecodedSignals(t *testing.T) {
 	}
 
 	var list []signalInfo
-	call(t, http.MethodGet, signalsVehiclePath(o, v)+"/signals", nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
+	call(t, http.MethodGet, queryPath(o, v)+"/signals", nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
 	if len(list) != 4 || list[2].Name != "ecu.speed" || list[2].LastValue != 100 || list[2].CANSchemaID != version.ID {
 		t.Errorf("signals = %+v", list)
 	}

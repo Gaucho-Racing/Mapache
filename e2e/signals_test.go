@@ -53,7 +53,7 @@ func readSeries(t *testing.T, o org, v vehicle, u user, names string, from, to t
 	t.Helper()
 	q := url.Values{"names": {names}, "from": {from.Format(time.RFC3339Nano)}, "to": {to.Format(time.RFC3339Nano)}, "bucket": {bucket}}
 	var s seriesResponse
-	call(t, http.MethodGet, signalsVehiclePath(o, v)+"/series?"+q.Encode(), nil, u.Token).expect(t, http.StatusOK).decode(t, &s)
+	call(t, http.MethodGet, queryPath(o, v)+"/series?"+q.Encode(), nil, u.Token).expect(t, http.StatusOK).decode(t, &s)
 	return s
 }
 
@@ -71,7 +71,7 @@ func TestSignalDiscovery(t *testing.T) {
 	uploadOK(t, c.APIKey, readings(2, "bcu.pack_voltage"))
 
 	var list []signalInfo
-	call(t, http.MethodGet, signalsVehiclePath(o, v)+"/signals", nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
+	call(t, http.MethodGet, queryPath(o, v)+"/signals", nil, owner.Token).expect(t, http.StatusOK).decode(t, &list)
 	if len(list) != 2 || list[0].Name != "bcu.pack_voltage" || list[0].Readings != 2 ||
 		list[1].Name != "vdm.speed" || list[1].Readings != 3 || !list[1].LastAt.Equal(sessionStart.Add(2*time.Millisecond)) {
 		t.Errorf("signals = %+v", list)
@@ -81,8 +81,8 @@ func TestSignalDiscovery(t *testing.T) {
 	}
 
 	outsider := newUser(t)
-	call(t, http.MethodGet, signalsVehiclePath(o, v)+"/signals", nil, outsider.Token).expect(t, http.StatusNotFound)
-	call(t, http.MethodGet, signalsVehiclePath(o, v)+"/signals", nil, "").expect(t, http.StatusUnauthorized)
+	call(t, http.MethodGet, queryPath(o, v)+"/signals", nil, outsider.Token).expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, queryPath(o, v)+"/signals", nil, "").expect(t, http.StatusUnauthorized)
 }
 
 func TestUniversalSignalMappings(t *testing.T) {
@@ -122,15 +122,33 @@ func TestUniversalSignalMappings(t *testing.T) {
 		t.Errorf("series = %+v", s)
 	}
 
+	var m metricsResult
+	runMetrics(t, o, v, member, start, start.Add(2*time.Second), "1s",
+		metricQuery{Name: "lat", Expr: "max:mapache.location.latitude"},
+		metricQuery{Name: "raw", Expr: "max:tcm.gps.lat_e7"}).
+		expect(t, http.StatusOK).decode(t, &m)
+	if lat := m.values(t, "lat"); len(lat) != 2 || lat[0] == nil || !near(*lat[0], 34.414) || lat[1] == nil || !near(*lat[1], 34.415) {
+		t.Errorf("metrics latitude = %+v", lat)
+	}
+	if raw := m.values(t, "raw"); len(raw) != 2 || raw[0] == nil || *raw[0] != 344_140_000 {
+		t.Errorf("metrics raw latitude = %+v", raw)
+	}
+	var table sqlResult
+	runSQL(t, o, v, member, "SELECT ts, mapache.location.latitude AS lat FROM signals ORDER BY ts").
+		expect(t, http.StatusOK).decode(t, &table)
+	if len(table.Rows) != 2 || !near(table.Rows[0][1].(float64), 34.414) {
+		t.Errorf("sql latitude = %+v", table.Rows)
+	}
+
 	var reset universalSignal
 	call(t, http.MethodDelete, path, nil, owner.Token).expect(t, http.StatusOK).decode(t, &reset)
 	if reset.Custom || reset.Source != "phone.gps.latitude" {
 		t.Errorf("reset mapping = %+v", reset)
 	}
-	s = readSeries(t, o, v, member, "mapache.location.latitude", start, start.Add(2*time.Second), "1s")
-	if len(s.Series[0].Points) != 1 || s.Series[0].Points[0][1] != 1 {
-		t.Errorf("series after reset = %+v", s)
-	}
+	waitFor(t, "the reset mapping to reach query", 5*time.Second, func() (bool, error) {
+		s = readSeries(t, o, v, member, "mapache.location.latitude", start, start.Add(2*time.Second), "1s")
+		return len(s.Series[0].Points) == 1 && s.Series[0].Points[0][1] == 1, nil
+	})
 
 	other := createVehicle(t, o, owner, "GR25", "gr25")
 	if universalOf(t, o, other, owner)["mapache.location.latitude"].Custom {
@@ -141,12 +159,13 @@ func TestUniversalSignalMappings(t *testing.T) {
 	call(t, http.MethodPut, path, body, owner.Token).expect(t, http.StatusConflict)
 
 	call(t, http.MethodGet, "/api/signals/orgs/"+o.ID+"/vehicles/veh_missing/universal", nil, owner.Token).expect(t, http.StatusNotFound)
-	call(t, http.MethodGet, "/api/signals/internal/orgs/"+o.ID+"/vehicles/"+v.ID+"/extent", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/api/signals/internal/orgs/"+o.ID+"/vehicles/"+v.ID+"/universal", nil, "").expect(t, http.StatusNotFound)
+	call(t, http.MethodGet, "/api/query/internal/orgs/"+o.ID+"/vehicles/"+v.ID+"/extent", nil, "").expect(t, http.StatusNotFound)
 }
 
 func TestSeriesBoundsItsWindow(t *testing.T) {
 	o, v, _, _, owner := connectedDevice(t)
-	base := signalsVehiclePath(o, v) + "/series?names=vdm.speed&"
+	base := queryPath(o, v) + "/series?names=vdm.speed&"
 	from := sessionStart.Format(time.RFC3339)
 	call(t, http.MethodGet, base+"from="+from+"&to="+sessionStart.Add(24*time.Hour).Format(time.RFC3339)+"&bucket=1s", nil, owner.Token).
 		expect(t, http.StatusBadRequest)

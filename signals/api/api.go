@@ -49,14 +49,9 @@ func Run(ctx context.Context, jobsClient *queue.Client) error {
 func InitializeRoutes(router *gin.Engine) {
 	router.GET(fmt.Sprintf("/%s/ping", config.Service.PathPrefix()), Ping)
 
-	internal := router.Group("/internal/orgs/:org/vehicles/:vehicle")
-	internal.GET("/extent", InternalExtent)
-	internal.GET("/series", InternalSeries)
-	internal.GET("/activity", InternalActivity)
+	router.GET("/internal/orgs/:org/vehicles/:vehicle/universal", InternalUniversal)
 
 	vehicle := router.Group("/signals/orgs/:org/vehicles/:vehicle")
-	vehicle.GET("/signals", ListSignals)
-	vehicle.GET("/series", ReadSeries)
 	vehicle.GET("/universal", ListUniversal)
 	vehicle.PUT("/universal/:name", SetMapping)
 	vehicle.DELETE("/universal/:name", ResetMapping)

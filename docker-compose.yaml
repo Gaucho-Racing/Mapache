@@ -263,7 +263,7 @@ services:
       AUTH_ISSUER: https://mapache-development.racing
       AUTH_SERVICE_URL: http://auth:8080
       CORE_SERVICE_URL: http://core:8082
-      SIGNALS_SERVICE_URL: http://signals:8086
+      QUERY_SERVICE_URL: http://query:8087
       SESSIONS_KAFKA_BROKERS: kafka:9094
       SESSIONS_KAFKA_PASSWORD: local-sessions-kafka-password
     depends_on:
@@ -280,15 +280,12 @@ services:
       ENV: DEV
       AUTH_ISSUER: https://mapache-development.racing
       DATABASE_URL: postgres://mapache:mapache@postgres:5432/mapache?sslmode=disable
-      CLICKHOUSE_URL: clickhouse://mapache:mapache@clickhouse:9000/mapache
       AUTH_SERVICE_URL: http://auth:8080
       CORE_SERVICE_URL: http://core:8082
       SIGNALS_KAFKA_BROKERS: kafka:9094
       SIGNALS_KAFKA_PASSWORD: local-signals-kafka-password
     depends_on:
       postgres:
-        condition: service_healthy
-      clickhouse:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -304,6 +301,7 @@ services:
       VALKEY_URL: redis://valkey:6379/0
       AUTH_SERVICE_URL: http://auth:8080
       CORE_SERVICE_URL: http://core:8082
+      SIGNALS_SERVICE_URL: http://signals:8086
     depends_on:
       clickhouse:
         condition: service_healthy

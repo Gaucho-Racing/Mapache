@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/gaucho-racing/mapache/pkg/jobs/queue"
-	"github.com/gaucho-racing/mapache/sessions/signals"
+	"github.com/gaucho-racing/mapache/sessions/query"
 	"gorm.io/gorm"
 )
 
@@ -34,9 +34,9 @@ func (e *ConflictError) Error() string { return e.Message }
 
 // Deps are the clients the service shares with the job handlers.
 type Deps struct {
-	DB      *gorm.DB
-	Signals *signals.Client
-	Jobs    *queue.Client
+	DB    *gorm.DB
+	Query *query.Client
+	Jobs  *queue.Client
 }
 
 // lockVehicle serializes inference and edits on one vehicle for the rest of

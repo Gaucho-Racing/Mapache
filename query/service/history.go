@@ -60,29 +60,49 @@ var aggSQL = map[string]string{
 
 var filterColumn = map[string]string{"device": "device_id", "upload": "upload_id", "schema": "can_schema_id"}
 
-// group is refs that share filters, read in one scan.
+// group is refs that share filters and a mapping, read in one scan. names
+// are the stored signals it reads; as is the names each was asked for by.
 type group struct {
 	filters []Filter
+	mapping Source
 	names   []string
+	as      map[string][]string
 	aggs    []string
 }
 
-func groups(refs []*Ref) []*group {
+func groups(refs []*Ref, sources Sources) []*group {
 	byKey := map[string]*group{}
 	var out []*group
 	for _, r := range refs {
-		k := filterKey(r.Filters)
+		src := sources.of(r.Name)
+		k := filterKey(r.Filters) + "|" + src.valueSQL()
 		g := byKey[k]
 		if g == nil {
-			g = &group{filters: r.Filters}
+			g = &group{filters: r.Filters, mapping: Source{Scale: src.Scale, Offset: src.Offset}, as: map[string][]string{}}
 			byKey[k] = g
 			out = append(out, g)
 		}
-		if !slices.Contains(g.names, r.Name) {
-			g.names = append(g.names, r.Name)
+		if !slices.Contains(g.names, src.Name) {
+			g.names = append(g.names, src.Name)
+		}
+		if !slices.Contains(g.as[src.Name], r.Name) {
+			g.as[src.Name] = append(g.as[src.Name], r.Name)
 		}
 		if !slices.Contains(g.aggs, r.Agg) {
 			g.aggs = append(g.aggs, r.Agg)
+		}
+	}
+	return out
+}
+
+// storedNames is every stored signal the groups read.
+func storedNames(gs []*group) []string {
+	var out []string
+	for _, g := range gs {
+		for _, n := range g.names {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
 		}
 	}
 	return out
@@ -108,15 +128,15 @@ type Buckets map[string]map[int64]float64
 func bucketKey(r *Ref) string { return r.key() + "|" + r.Agg }
 
 // FetchBuckets aggregates stored readings into the grid's buckets for every
-// ref of the plan, one scan per distinct set of filters.
-func FetchBuckets(ctx context.Context, orgID, vehicleID string, refs []*Ref, step time.Duration, from, to time.Time, stats *Stats) (Buckets, error) {
+// ref of the plan, one scan per distinct set of filters and mapping.
+func FetchBuckets(ctx context.Context, orgID, vehicleID string, refs []*Ref, sources Sources, step time.Duration, from, to time.Time, stats *Stats) (Buckets, error) {
 	out := Buckets{}
 	stepUS := step.Microseconds()
-	for _, g := range groups(refs) {
+	for _, g := range groups(refs, sources) {
 		where, args := g.where(orgID, vehicleID)
 		cols := make([]string, len(g.aggs))
 		for i, a := range g.aggs {
-			cols[i] = aggSQL[a]
+			cols[i] = strings.ReplaceAll(aggSQL[a], "value", g.mapping.valueSQL())
 		}
 		sql := fmt.Sprintf(`SELECT name, intDiv(toUnixTimestamp64Micro(ts), %d) AS k, %s
 FROM signal
@@ -141,14 +161,16 @@ GROUP BY name, k`, stepUS, strings.Join(cols, ", "), where)
 				rows.Close()
 				return nil, fmt.Errorf("read buckets: %w", err)
 			}
-			for i, a := range g.aggs {
-				key := name + filterKey(g.filters) + "|" + a
-				m := out[key]
-				if m == nil {
-					m = map[int64]float64{}
-					out[key] = m
+			for _, asked := range g.as[name] {
+				for i, a := range g.aggs {
+					key := asked + filterKey(g.filters) + "|" + a
+					m := out[key]
+					if m == nil {
+						m = map[int64]float64{}
+						out[key] = m
+					}
+					m[k] = values[i]
 				}
-				m[k] = values[i]
 			}
 		}
 		err = rows.Err()
@@ -299,7 +321,11 @@ func Run(ctx context.Context, orgID, vehicleID string, queries []Query, from, to
 	}
 	g := GridFor(from, to, step)
 	stats := &Stats{Buckets: g.N, StepMS: ms(step), Statements: []string{}}
-	b, err := FetchBuckets(ctx, orgID, vehicleID, plan.refs, step, g.StartTime(), g.EndTime(), stats)
+	sources, err := Resolve(ctx, orgID, vehicleID, plan.Names())
+	if err != nil {
+		return nil, err
+	}
+	b, err := FetchBuckets(ctx, orgID, vehicleID, plan.refs, sources, step, g.StartTime(), g.EndTime(), stats)
 	if err != nil {
 		return nil, err
 	}

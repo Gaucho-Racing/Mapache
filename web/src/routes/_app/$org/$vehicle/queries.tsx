@@ -49,7 +49,7 @@ import {
 } from '@/lib/query'
 import { devicesQuery } from '@/lib/core'
 import { emptyBuilt, toExpr } from '@/lib/query-builder'
-import { vehicleSignalsQuery } from '@/lib/signals'
+import { universalNames, vehicleSignalsQuery } from '@/lib/signals'
 import { cn } from '@/lib/utils'
 
 const modes = ['metrics', 'sql'] as const
@@ -134,7 +134,10 @@ function Queries() {
   const navigate = Route.useNavigate()
   const signals = useQuery(vehicleSignalsQuery(org.id, vehicle.id))
   const catalog = useQuery(catalogQuery)
-  const signalNames = useMemo(() => (signals.data ?? []).map((s) => s.name).sort(), [signals.data])
+  const signalNames = useMemo(
+    () => [...universalNames, ...(signals.data ?? []).map((s) => s.name).sort()],
+    [signals.data],
+  )
 
   const devices = useQuery(devicesQuery(org.id))
   const deviceOptions = useMemo(() => (devices.data ?? []).map((d) => ({ id: d.id, name: d.name })), [devices.data])

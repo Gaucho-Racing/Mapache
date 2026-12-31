@@ -29,11 +29,6 @@ var Env = os.Getenv("ENV")
 var Port = os.Getenv("PORT")
 var DatabaseURL = os.Getenv("DATABASE_URL")
 
-var ClickHouseURL = os.Getenv("CLICKHOUSE_URL")
-
-// ClickHouseCA is a PEM CA the ClickHouse server certificate must chain to.
-var ClickHouseCA = os.Getenv("CLICKHOUSE_CA")
-
 // AuthServiceURL is where signals fetches the JWKS.
 var AuthServiceURL = os.Getenv("AUTH_SERVICE_URL")
 
@@ -55,17 +50,6 @@ const KafkaUsername = "signals"
 
 // SchemaVersion is the Postgres migration this build needs.
 const SchemaVersion = 15
-
-// ClickHouseSchemaVersion is the ClickHouse migration this build needs.
-const ClickHouseSchemaVersion = 1
-
-// MaxPoints bounds one series in one response, so a wide range must use a
-// wider bucket.
-const MaxPoints = 20_000
-
-// MaxInternalPoints is the same bound for other services, which read long
-// ranges at fine buckets and page through history in windows under it.
-const MaxInternalPoints = 600_000
 
 func IsProduction() bool {
 	return Env == "PROD"
