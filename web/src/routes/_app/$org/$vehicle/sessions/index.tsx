@@ -8,9 +8,9 @@ import { PageHeader } from '@/components/app/page-header'
 import { Heatmap } from '@/components/charts/heatmap'
 import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
-import { MergeDialog, SessionDialog, SplitDialog } from '@/components/sessions/session-dialogs'
+import { DayTimeline } from '@/components/sessions/day-timeline'
+import { SessionDialog } from '@/components/sessions/session-dialogs'
 import { SettingsDialog } from '@/components/sessions/settings-dialog'
-import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +23,7 @@ import {
 import { Segmented } from '@/components/ui/segmented'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
+import { useSessionEdits } from '@/hooks/use-session-edits'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { formatAgo, formatDuration } from '@/lib/format'
 import {
@@ -30,7 +31,7 @@ import {
   sessionsQuery,
   sessionTimes,
   sessionTitle,
-  useDismissSession,
+  startOfDay,
   useResetSession,
   type VehicleSession,
 } from '@/lib/sessions'
@@ -80,11 +81,8 @@ function Sessions() {
   const [adding, setAdding] = useState(false)
   const [settings, setSettings] = useState(false)
   const [editing, setEditing] = useState<VehicleSession | null>(null)
-  const [splitting, setSplitting] = useState<VehicleSession | null>(null)
-  const [merging, setMerging] = useState<VehicleSession | null>(null)
-  const [dismissing, setDismissing] = useState<VehicleSession | null>(null)
-  const dismiss = useDismissSession(org.id, vehicle.id)
   const reset = useResetSession(org.id, vehicle.id)
+  const edits = useSessionEdits(org.id, vehicle.id)
 
   const [monday] = useState(() => startOfWeek(new Date()))
   const since = monday.getTime() - (weeks - 1) * 7 * dayMs
@@ -106,9 +104,18 @@ function Sessions() {
   const distances = meters.map((m) => units.distance(m).value)
   const distanceMax = niceCeil(Math.max(...distances))
 
-  const neighbors = (s: VehicleSession) => {
-    const i = sessions.findIndex((x) => x.id === s.id)
-    return [sessions[i + 1], sessions[i - 1]].filter((x): x is VehicleSession => x !== undefined)
+  const [pickedDay, setDay] = useState<number | null>(null)
+  const [now] = useState(() => Date.now())
+  const latest = sessions.at(0)
+  const day = pickedDay ?? startOfDay(latest ? Date.parse(latest.ended_at) : now)
+  const first = monday.getTime() - (weeks - 1) * 7 * dayMs
+  const dayIndex = Math.round((day - first) / dayMs)
+  const selectedCell: [number, number] | undefined =
+    dayIndex >= 0 && dayIndex < 7 * weeks ? [dayIndex % 7, Math.floor(dayIndex / 7)] : undefined
+  const selectCell = (row: number, column: number) => {
+    const date = new Date(monday)
+    date.setDate(date.getDate() - (weeks - 1 - column) * 7 + row)
+    setDay(date.getTime())
   }
 
   return (
@@ -181,6 +188,8 @@ function Sessions() {
                 rowLabel={(row) => weekdays[row]}
                 cellLabel={(row, column) => dayLabel(monday, row, column)}
                 format={(v) => formatDuration(v * 60)}
+                selected={removed ? undefined : selectedCell}
+                onSelect={removed ? undefined : selectCell}
               />
             ) : (
               <Heatmap
@@ -195,10 +204,14 @@ function Sessions() {
                 rowLabel={(row) => weekdays[row]}
                 cellLabel={(row, column) => dayLabel(monday, row, column)}
                 format={(v) => `${v.toFixed(v < 10 ? 1 : 0)} ${units.distance(0).unit}`}
+                selected={removed ? undefined : selectedCell}
+                onSelect={removed ? undefined : selectCell}
               />
             )}
           </Panel>
         </div>
+
+        {!removed && <DayTimeline sessions={sessions} day={day} onDayChange={setDay} manage={manage} />}
 
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
@@ -211,7 +224,7 @@ function Sessions() {
           <FilterMenu label="Show" value={view} options={views} onChange={(v) => setView(v ?? 'Current')} />
         </div>
 
-        <FormError error={list.error ?? dismiss.error ?? reset.error} />
+        <FormError error={list.error ?? reset.error} />
 
         <Panel
           title={removed ? 'Removed sessions' : 'All sessions'}
@@ -281,13 +294,14 @@ function Sessions() {
                             ) : (
                               <>
                                 <DropdownMenuItem onSelect={() => setEditing(s)}>Edit</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => setSplitting(s)}>Split</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => setMerging(s)}>Merge</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setDay(startOfDay(Date.parse(s.started_at)))}>
+                                  Show on timeline
+                                </DropdownMenuItem>
                                 {s.origin === 'inferred' && s.edited_at && (
                                   <DropdownMenuItem onSelect={() => reset.mutate(s.id)}>Undo edits</DropdownMenuItem>
                                 )}
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem variant="destructive" onSelect={() => setDismissing(s)}>
+                                <DropdownMenuItem variant="destructive" onSelect={() => void edits.remove(s)}>
                                   Remove
                                 </DropdownMenuItem>
                               </>
@@ -330,28 +344,7 @@ function Sessions() {
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}
       />
-      <SplitDialog scope={scope} session={splitting} onOpenChange={(open) => !open && setSplitting(null)} />
-      <MergeDialog
-        scope={scope}
-        session={merging}
-        candidates={merging ? neighbors(merging) : []}
-        onOpenChange={(open) => !open && setMerging(null)}
-      />
       <SettingsDialog orgId={org.id} vehicleId={vehicle.id} open={settings} onOpenChange={setSettings} />
-      <ConfirmDialog
-        open={dismissing !== null}
-        onOpenChange={(open) => !open && setDismissing(null)}
-        title={dismissing ? `Remove ${sessionTitle(dismissing)}?` : ''}
-        description={
-          dismissing?.origin === 'manual'
-            ? 'It is deleted. The data it covered is kept.'
-            : 'Detection won’t find it again. The data it covered is kept, and you can restore it from removed sessions.'
-        }
-        action="Remove"
-        onConfirm={async () => {
-          if (dismissing) await dismiss.mutateAsync(dismissing.id)
-        }}
-      />
     </>
   )
 }

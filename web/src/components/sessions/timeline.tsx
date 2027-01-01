@@ -1,21 +1,19 @@
-import { useRef } from 'react'
 import { Pause, Play } from 'lucide-react'
-import { linear, tickFormat, timeTicks, useWidth } from '@/components/charts/scale'
 import { FilterMenu } from '@/components/app/filter-menu'
+import { SessionTrack, type TrackSession, type TrackTrace } from '@/components/sessions/session-track'
 import { Button } from '@/components/ui/button'
 import { formatDuration } from '@/lib/format'
 import { playbackRates, usePlayback, type Playback, type PlaybackRate } from '@/lib/playback'
-import { cn } from '@/lib/utils'
-
-export type TimelineSpan = { id: string; label: string; from: number; to: number }
 
 type TimelineProps = {
-  x: number[]
-  present: boolean[]
+  window: [number, number]
   session: [number, number]
-  others: TimelineSpan[]
+  sessions: TrackSession[]
+  data: [number, number][]
+  trace?: TrackTrace
   video: [number, number][]
   playback: Playback
+  edits?: Pick<Parameters<typeof SessionTrack>[0], 'onRetime' | 'onSplit' | 'onMerge'>
 }
 
 const rateOptions = playbackRates.map((r) => ({ value: String(r), label: `${r}×` }))
@@ -28,21 +26,11 @@ function signedDuration(ms: number) {
   return seconds < 0 ? `${formatDuration(-seconds)} before start` : `+${formatDuration(seconds)}`
 }
 
-export function Timeline({ x, present, session, others, video, playback }: TimelineProps) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+export function Timeline({ window, session, sessions, data, trace, video, playback, edits }: TimelineProps) {
   const time = usePlayback(playback, (p) => p.time)
   const playing = usePlayback(playback, (p) => p.playing)
   const rate = usePlayback(playback, (p) => p.rate)
-  const dragging = useRef(false)
-  const last = x.length - 1
-  const bucketMs = x.length > 1 ? x[1] - x[0] : 1000
-  const sx = linear([x[0], x[last]], [0, width])
   const second = Math.floor(time / 1000) * 1000
-
-  const seek = (clientX: number, box: DOMRect) => {
-    const ratio = Math.min(1, Math.max(0, (clientX - box.left) / box.width))
-    playback.seek(x[0] + ratio * (x[last] - x[0]))
-  }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = event.shiftKey ? 10_000 : 1000
@@ -66,17 +54,6 @@ export function Timeline({ x, present, session, others, video, playback }: Timel
     event.preventDefault()
     playback.seek(next)
   }
-
-  const presence: [number, number][] = []
-  present.forEach((p, i) => {
-    if (!p) return
-    const run = presence.at(-1)
-    if (run && run[1] === i - 1) run[1] = i
-    else presence.push([i, i])
-  })
-
-  const ticks = timeTicks(x[0], x[last], Math.max(2, Math.floor(width / 120)))
-  const formatTick = tickFormat(x[0], x[last])
 
   return (
     <div className="space-y-3">
@@ -111,6 +88,12 @@ export function Timeline({ x, present, session, others, video, playback }: Timel
             <span className="h-1 w-4 rounded-full bg-muted-foreground/70" />
             Data
           </span>
+          {trace && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-4 rounded-sm bg-foreground/10" />
+              Speed
+            </span>
+          )}
           {video.length > 0 && (
             <span className="flex items-center gap-1.5">
               <span className="h-1.5 w-4 rounded-full bg-foreground/60" />
@@ -121,88 +104,33 @@ export function Timeline({ x, present, session, others, video, playback }: Timel
       </div>
 
       <div
-        ref={ref}
         role="slider"
         tabIndex={0}
         aria-label="Timeline"
-        aria-valuemin={x[0]}
-        aria-valuemax={x[last]}
+        aria-valuemin={window[0]}
+        aria-valuemax={window[1]}
         aria-valuenow={time}
         aria-valuetext={clockFormat.format(new Date(second))}
         onKeyDown={onKeyDown}
-        onPointerDown={(event) => {
-          dragging.current = true
-          event.currentTarget.setPointerCapture(event.pointerId)
-          seek(event.clientX, event.currentTarget.getBoundingClientRect())
-        }}
-        onPointerMove={(event) => {
-          if (dragging.current) seek(event.clientX, event.currentTarget.getBoundingClientRect())
-        }}
-        onPointerUp={() => (dragging.current = false)}
-        onPointerCancel={() => (dragging.current = false)}
-        className="relative h-14 cursor-pointer touch-none rounded-md bg-muted/40 outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {width > 0 && (
-          <>
-            {others.map((o) => {
-              const left = sx(Math.max(o.from, x[0]))
-              const span = Math.max(2, sx(Math.min(o.to, x[last])) - left)
-              return (
-                <div
-                  key={o.id}
-                  title={o.label}
-                  className="absolute inset-y-2 overflow-hidden rounded-sm bg-muted-foreground/30 px-1.5 text-[10px] leading-6 text-muted-foreground"
-                  style={{ left, width: span }}
-                >
-                  {span > 64 && <span className="truncate">{o.label}</span>}
-                </div>
-              )
-            })}
-            <div
-              className="absolute inset-y-2 rounded-sm border border-foreground/40 bg-foreground/15"
-              style={{ left: sx(session[0]), width: Math.max(2, sx(session[1]) - sx(session[0])) }}
-            />
-            {video.map(([from, to]) => (
-              <div
-                key={from}
-                className="absolute top-0.5 flex h-1.5 items-center rounded-full bg-foreground/60"
-                style={{
-                  left: sx(Math.max(from, x[0])),
-                  width: Math.max(2, sx(Math.min(to, x[last])) - sx(Math.max(from, x[0]))),
-                }}
-              />
-            ))}
-            {presence.map(([from, to]) => (
-              <div
-                key={from}
-                className="absolute bottom-0.5 h-1 rounded-full bg-muted-foreground/70"
-                style={{ left: sx(x[from]), width: Math.max(2, sx(x[to] + bucketMs) - sx(x[from])) }}
-              />
-            ))}
-            <div
-              className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-hud"
-              style={{ left: sx(time) }}
-            >
-              <div className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full border-2 border-panel bg-hud" />
-            </div>
-          </>
-        )}
+        <SessionTrack
+          window={window}
+          sessions={sessions}
+          data={data}
+          trace={trace}
+          video={video}
+          cursor={time}
+          editable={edits !== undefined}
+          onSeek={(ms) => playback.seek(ms)}
+          {...edits}
+        />
       </div>
-
-      <div className="relative h-4">
-        {width > 0 &&
-          ticks.map((t) => (
-            <span
-              key={t}
-              className={cn(
-                'absolute -translate-x-1/2 font-mono text-[10px] whitespace-nowrap text-subtle-foreground tabular-nums',
-              )}
-              style={{ left: sx(t) }}
-            >
-              {formatTick(t)}
-            </span>
-          ))}
-      </div>
+      {edits && (
+        <p className="text-xs text-muted-foreground">
+          Drag an edge to retime, press S to split at the pointer, or use the button between two sessions to merge them.
+        </p>
+      )}
     </div>
   )
 }

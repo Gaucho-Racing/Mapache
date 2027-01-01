@@ -173,3 +173,20 @@ export function toLocalInput(iso: string) {
 export function fromLocalInput(value: string) {
   return new Date(value).toISOString()
 }
+
+export function startOfDay(ms: number) {
+  const d = new Date(ms)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+}
+
+// runsOf joins the buckets that have data into spans of time.
+export function runsOf(x: number[], present: boolean[], bucketMs: number) {
+  const runs: [number, number][] = []
+  present.forEach((p, i) => {
+    if (!p) return
+    const run = runs.at(-1)
+    if (run && run[1] === x[i]) run[1] = x[i] + bucketMs
+    else runs.push([x[i], x[i] + bucketMs])
+  })
+  return runs
+}
