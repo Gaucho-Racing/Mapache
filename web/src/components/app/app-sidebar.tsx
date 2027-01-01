@@ -154,8 +154,8 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   )}
                   {item.flag === 'web.debug' && (
-                    <SidebarMenuBadge>
-                      <Badge variant="debug" className="px-1 py-0 text-[10px]">
+                    <SidebarMenuBadge className="right-2 px-0">
+                      <Badge variant="debug" className="gap-1 text-[10px]">
                         <Bug />
                         Debug
                       </Badge>
