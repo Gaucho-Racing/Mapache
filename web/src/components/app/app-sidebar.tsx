@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   Activity,
+  Bug,
   Car,
   ChevronsUpDown,
   Cpu,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react'
 import { CreateOrgDialog } from '@/components/app/create-org-dialog'
 import { OrgMark, PersonAvatar } from '@/components/app/person-avatar'
+import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +39,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -149,6 +152,14 @@ export function AppSidebar() {
                       <item.icon />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
+                  )}
+                  {item.flag === 'web.debug' && (
+                    <SidebarMenuBadge>
+                      <Badge variant="debug" className="px-1 py-0 text-[10px]">
+                        <Bug />
+                        Debug
+                      </Badge>
+                    </SidebarMenuBadge>
                   )}
                 </SidebarMenuItem>
               ))}
