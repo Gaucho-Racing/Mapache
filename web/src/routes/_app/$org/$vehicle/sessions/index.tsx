@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Segmented } from '@/components/ui/segmented'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
@@ -39,6 +40,12 @@ import { cn } from '@/lib/utils'
 export const Route = createFileRoute('/_app/$org/$vehicle/sessions/')({
   component: Sessions,
 })
+
+type Activity = 'time' | 'distance'
+const activities: { value: Activity; label: string }[] = [
+  { value: 'time', label: 'Drive time' },
+  { value: 'distance', label: 'Distance' },
+]
 
 const origins = ['Detected', 'Edited', 'Added'] as const
 type Origin = (typeof origins)[number]
@@ -93,7 +100,11 @@ function Sessions() {
     (s) => (!origin || originOf(s) === origin) && sessionTitle(s).toLowerCase().includes(query.toLowerCase()),
   )
   const totals = useMemo(() => summarize(sessions), [sessions])
-  const minutes = useMemo(() => minutesPerDay(sessions, monday), [sessions, monday])
+  const [activity, setActivity] = useState<Activity>('time')
+  const minutes = useMemo(() => perDay(sessions, monday, (s) => sessionSeconds(s) / 60), [sessions, monday])
+  const meters = useMemo(() => perDay(sessions, monday, (s) => s.distance_m ?? 0), [sessions, monday])
+  const distances = meters.map((m) => units.distance(m).value)
+  const distanceMax = niceCeil(Math.max(...distances))
 
   const neighbors = (s: VehicleSession) => {
     const i = sessions.findIndex((x) => x.id === s.id)
@@ -142,19 +153,50 @@ function Sessions() {
             </StatGrid>
           </Panel>
 
-          <Panel title="Drive time" channel="Per day" meta={`Last ${weeks} weeks`} className="xl:col-span-8">
-            <Heatmap
-              values={minutes}
-              rows={7}
-              columns={weeks}
-              domain={[0, 120]}
-              emptyAtMin
-              cellClassName="h-[22px]"
-              rowLabelClassName="leading-[22px]"
-              rowLabel={(row) => weekdays[row]}
-              cellLabel={(row, column) => dayLabel(monday, row, column)}
-              format={(v) => formatDuration(v * 60)}
-            />
+          <Panel
+            title="Activity"
+            channel="Per day"
+            meta={`Last ${weeks} weeks`}
+            actions={
+              <Segmented
+                label="Activity"
+                value={activity}
+                options={activities}
+                onChange={setActivity}
+                className="h-7 [&>button]:px-2 [&>button]:text-xs"
+              />
+            }
+            className="xl:col-span-8"
+          >
+            {activity === 'time' ? (
+              <Heatmap
+                key="time"
+                values={minutes}
+                rows={7}
+                columns={weeks}
+                domain={[0, 120]}
+                emptyAtMin
+                cellClassName="h-[22px]"
+                rowLabelClassName="leading-[22px]"
+                rowLabel={(row) => weekdays[row]}
+                cellLabel={(row, column) => dayLabel(monday, row, column)}
+                format={(v) => formatDuration(v * 60)}
+              />
+            ) : (
+              <Heatmap
+                key="distance"
+                values={distances}
+                rows={7}
+                columns={weeks}
+                domain={[0, distanceMax]}
+                emptyAtMin
+                cellClassName="h-[22px]"
+                rowLabelClassName="leading-[22px]"
+                rowLabel={(row) => weekdays[row]}
+                cellLabel={(row, column) => dayLabel(monday, row, column)}
+                format={(v) => `${v.toFixed(v < 10 ? 1 : 0)} ${units.distance(0).unit}`}
+              />
+            )}
           </Panel>
         </div>
 
@@ -332,15 +374,18 @@ function startOfWeek(now: Date) {
   return d
 }
 
-// minutesPerDay lays sessions out row-major by weekday (Monday first) over
-// the last weeks ending with this one, split at local midnights.
-function minutesPerDay(sessions: VehicleSession[], monday: Date) {
+// perDay lays sessions out row-major by weekday (Monday first) over the last
+// weeks ending with this one. A session crossing local midnight is split
+// between days in proportion to its time on each.
+function perDay(sessions: VehicleSession[], monday: Date, amount: (s: VehicleSession) => number) {
   const values = new Array<number>(7 * weeks).fill(0)
   const first = new Date(monday)
   first.setDate(first.getDate() - (weeks - 1) * 7)
   for (const s of sessions) {
-    let t = Date.parse(s.started_at)
+    const start = Date.parse(s.started_at)
     const end = Date.parse(s.ended_at)
+    const total = amount(s)
+    let t = start
     while (t < end) {
       const day = new Date(t)
       const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime()
@@ -351,12 +396,19 @@ function minutesPerDay(sessions: VehicleSession[], monday: Date) {
       if (index >= 0 && index < 7 * weeks) {
         const week = Math.floor(index / 7)
         const weekday = index % 7
-        values[weekday * weeks + week] += (until - t) / 60_000
+        values[weekday * weeks + week] += (total * (until - t)) / (end - start)
       }
       t = until
     }
   }
   return values
+}
+
+function niceCeil(v: number) {
+  if (!(v > 10)) return 10
+  const magnitude = 10 ** Math.floor(Math.log10(v))
+  const step = [1, 2, 5, 10].find((m) => m * magnitude >= v) ?? 10
+  return step * magnitude
 }
 
 function dayLabel(monday: Date, row: number, column: number) {
