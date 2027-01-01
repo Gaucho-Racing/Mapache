@@ -34,6 +34,8 @@ func All() []any {
 		&Device{},
 		&DeviceVehicle{},
 		&OrgRateLimit{},
+		&FeatureFlag{},
+		&FeatureFlagTarget{},
 		&Admin{},
 		&AdminProfile{},
 		&AdminAuditEvent{},

@@ -14,6 +14,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { devicesQuery, type Device, type Vehicle } from '@/lib/core'
 import { formatAgo, formatBytes, formatCount } from '@/lib/format'
+import { requireFlag } from '@/lib/flags'
 import {
   isLive,
   latestAt,
@@ -25,6 +26,7 @@ import {
 } from '@/lib/ingest'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/live')({
+  beforeLoad: ({ context }) => requireFlag(context, 'web.debug'),
   component: Live,
 })
 
@@ -68,7 +70,7 @@ function Live() {
 
   return (
     <>
-      <PageHeader title="Live" scope="vehicle">
+      <PageHeader title="Live" scope="vehicle" debug>
         <Badge variant={receiving ? 'live' : 'outline'} className="hidden sm:inline-flex">
           {receiving && <LiveDot className="size-1.5" />}
           {receiving ? 'Receiving' : 'Idle'}
@@ -134,7 +136,7 @@ function Archived({ vehicle }: { vehicle: Vehicle }) {
   const org = useOrg()
   return (
     <>
-      <PageHeader title="Live" scope="vehicle" />
+      <PageHeader title="Live" scope="vehicle" debug />
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="max-w-sm space-y-4 text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-xl border bg-panel">

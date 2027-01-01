@@ -1,0 +1,50 @@
+{{define "content"}}
+<h1>Feature flags</h1>
+<p class="muted">A flag is on for someone when it is on for everyone, when their email is listed, or while they are viewing a listed organization. The web app picks up changes the next time it loads.</p>
+
+{{range .Flags}}
+{{$f := .}}
+<h2 id="{{.Key}}">{{.Name}} <span class="muted mono">{{.Key}}</span></h2>
+<p class="muted">{{.Description}}</p>
+<form class="override-form" method="post" action="{{base}}/flags/{{.Key}}/everyone">
+  {{if .Everyone}}
+    <span class="badge badge-active">on for everyone</span>
+    <input type="hidden" name="everyone" value="off">
+    <button type="submit" class="small">Turn off for everyone</button>
+  {{else}}
+    <span class="badge">off for everyone</span>
+    <input type="hidden" name="everyone" value="on">
+    <button type="submit" class="small">Turn on for everyone</button>
+  {{end}}
+</form>
+<form class="override-form" method="post" action="{{base}}/flags/{{.Key}}/targets">
+  <input name="target" list="org-choices" placeholder="Email, or organization ID or slug" required aria-label="Email or organization">
+  <button type="submit">Turn on</button>
+</form>
+{{if .Targets}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>On for</th><th>Added</th><th></th></tr></thead>
+  <tbody>
+  {{range .Targets}}
+    <tr>
+      <td>{{with .Email}}<span class="mono">{{.}}</span>{{else}}<a href="{{base}}/orgs/{{.OrgID}}">{{.OrgName}}</a> <span class="muted mono">{{.OrgSlug}}</span>{{end}}</td>
+      <td title="{{ts .AddedAt}}">{{ago .AddedAt}}</td>
+      <td class="limit-cell">
+        <form method="post" action="{{base}}/flags/{{$f.Key}}/targets/remove">
+          {{with .Email}}<input type="hidden" name="email" value="{{.}}">{{end}}
+          {{with .OrgID}}<input type="hidden" name="org_id" value="{{.}}">{{end}}
+          <button type="submit" class="small">Remove</button>
+        </form>
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p class="empty">Not on for any email or organization.</p>
+{{end}}
+{{end}}
+<datalist id="org-choices">{{range .Orgs}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}</datalist>
+{{end}}

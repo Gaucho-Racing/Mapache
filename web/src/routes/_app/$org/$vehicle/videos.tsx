@@ -26,6 +26,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useMediaLoading } from '@/hooks/use-media-loading'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { errorMessage } from '@/lib/api'
+import { requireFlag } from '@/lib/flags'
 import { playlistUrl, videosQuery, videoToWall, wallToVideo, type Video } from '@/lib/media'
 import {
   followLevelFragments,
@@ -41,6 +42,7 @@ import { accessToken } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/$org/$vehicle/videos')({
+  beforeLoad: ({ context }) => requireFlag(context, 'web.debug'),
   validateSearch: (search: Record<string, unknown>): { video?: string } =>
     typeof search.video === 'string' ? { video: search.video } : {},
   component: Videos,
@@ -57,7 +59,7 @@ function Videos() {
 
   return (
     <>
-      <PageHeader title="Videos" scope="vehicle">
+      <PageHeader title="Videos" scope="vehicle" debug>
         {recording && (
           <Button asChild variant="outline" size="sm">
             <Link to="/$org/$vehicle/live" params={{ org: org.slug, vehicle: vehicle.slug }}>

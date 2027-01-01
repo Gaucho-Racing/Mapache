@@ -96,6 +96,12 @@ func MyPermissions(c *gin.Context) {
 	respond(c, http.StatusOK, perms, err)
 }
 
+// MyFlags answers for the organization in the path when there is one.
+func MyFlags(c *gin.Context) {
+	flags, err := service.MyFlags(actor(c), c.Param("org"))
+	respond(c, http.StatusOK, flags, err)
+}
+
 func ListRoles(c *gin.Context) {
 	roles, err := service.ListRoles(actor(c), c.Param("org"))
 	respond(c, http.StatusOK, roles, err)

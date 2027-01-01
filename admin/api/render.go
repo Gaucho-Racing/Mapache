@@ -35,6 +35,7 @@ var nav = []navItem{
 	{"devices", "Devices", "/devices"},
 	{"entities", "Entities", "/entities"},
 	{"events", "Events", "/events"},
+	{"flags", "Feature flags", "/flags"},
 	{"ingest", "Ingest", "/ingest"},
 	{"jobs", "Jobs", "/jobs"},
 	{"orgs", "Organizations", "/orgs"},
@@ -176,6 +177,10 @@ func formatBytes(n int64) string {
 func renderError(c *gin.Context, err error) {
 	if errors.Is(err, service.ErrNotFound) {
 		render(c, http.StatusNotFound, "error", gin.H{"Title": "Not found", "Message": "Nothing exists at " + c.Request.URL.Path})
+		return
+	}
+	if errors.Is(err, service.ErrInvalidFlagTarget) {
+		render(c, http.StatusBadRequest, "error", gin.H{"Title": "Invalid target", "Message": err.Error()})
 		return
 	}
 	if errors.Is(err, service.ErrInvalidRateLimit) {
