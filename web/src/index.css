@@ -41,6 +41,7 @@
   --color-input: var(--border-strong);
   --color-ring: var(--hud);
   --color-hud: var(--hud);
+  --color-debug: var(--debug);
 
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
@@ -86,6 +87,7 @@
   --primary-foreground: #ffffff;
   /* The single HUD accent: active states, focus, corner ticks. Brand magenta. */
   --hud: #c8048f;
+  --debug: #6f8500;
 
   /* Chart series: categorical, assigned in this order and never cycled. */
   --series-1: #257de0;
@@ -136,6 +138,7 @@
   --primary: #f2f3f5;
   --primary-foreground: #050506;
   --hud: #ff2bb8;
+  --debug: #e4ff1a;
 
   --series-1: #338ced;
   --series-2: #e76624;
