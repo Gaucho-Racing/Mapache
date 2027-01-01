@@ -12,6 +12,7 @@ export type Video = {
   height: number
   started_at: string
   ended_at: string | null
+  timed_out_at: string | null
   created_at: string
   recording: boolean
   segments_uploaded: number

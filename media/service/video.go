@@ -184,6 +184,9 @@ func RequestSegmentUpload(ctx context.Context, store *storage.Store, up *credent
 	if res.RowsAffected == 0 {
 		return nil, &ConflictError{fmt.Sprintf("segment %d is already uploaded", seq)}
 	}
+	if err := database.DB.Exec(`UPDATE media.videos SET updated_at = now() WHERE id = ?`, v.ID).Error; err != nil {
+		return nil, err
+	}
 	return store.PresignPut(ctx, SegmentKey(v, seq), segmentContentType, in.SizeBytes, config.UploadURLExpiry)
 }
 
@@ -207,8 +210,19 @@ func CompleteSegmentUpload(ctx context.Context, store *storage.Store, up *creden
 		return nil, err
 	}
 	now := time.Now()
-	err = database.DB.Model(&model.VideoSegment{}).Where("video_id = ? AND seq = ? AND uploaded_at IS NULL", seg.VideoID, seg.Seq).
-		Update("uploaded_at", now).Error
+	segEnd := seg.StartedAt.Add(time.Duration(seg.DurationUS) * time.Microsecond)
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
+		err := tx.Model(&model.VideoSegment{}).Where("video_id = ? AND seq = ? AND uploaded_at IS NULL", seg.VideoID, seg.Seq).
+			Update("uploaded_at", now).Error
+		if err != nil {
+			return err
+		}
+		// A segment backfilled after media timed the video out extends it.
+		return tx.Exec(`
+			UPDATE media.videos
+			SET updated_at = ?, ended_at = CASE WHEN timed_out_at IS NULL THEN ended_at ELSE GREATEST(ended_at, ?) END
+			WHERE id = ?`, now, segEnd, v.ID).Error
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +249,8 @@ type FinishInput struct {
 }
 
 // FinishVideo marks the end of recording. Segments recorded before the end
-// can still be uploaded afterwards, so a phone can backfill over Wi-Fi.
+// can still be uploaded afterwards, so a phone can backfill over Wi-Fi. A
+// device's own end replaces one media set when it timed the video out.
 func FinishVideo(up *credential.Uploader, videoID string, in FinishInput) (*model.Video, error) {
 	v, err := deviceVideo(database.DB, up, videoID)
 	if err != nil {
@@ -245,14 +260,19 @@ func FinishVideo(up *credential.Uploader, videoID string, in FinishInput) (*mode
 	if endedAt.Before(v.StartedAt) {
 		return nil, &ValidationError{"ended_at_us must not be before the video started"}
 	}
-	if v.EndedAt != nil {
+	if v.EndedAt != nil && v.TimedOutAt == nil {
 		return v, nil
 	}
 	now := time.Now()
-	if err := database.DB.Model(v).Updates(map[string]any{"ended_at": endedAt, "updated_at": now}).Error; err != nil {
-		return nil, err
+	res := database.DB.Model(&model.Video{}).Where("id = ? AND (ended_at IS NULL OR timed_out_at IS NOT NULL)", v.ID).
+		Updates(map[string]any{"ended_at": endedAt, "timed_out_at": nil, "updated_at": now})
+	if res.Error != nil {
+		return nil, res.Error
 	}
-	v.EndedAt, v.UpdatedAt = &endedAt, now
+	if res.RowsAffected == 0 {
+		return deviceVideo(database.DB, up, videoID)
+	}
+	v.EndedAt, v.TimedOutAt, v.UpdatedAt = &endedAt, nil, now
 	return v, nil
 }
 

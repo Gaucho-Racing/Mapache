@@ -404,7 +404,11 @@ function Player({ orgId, video }: { orgId: string; video: Video }) {
           <Stat
             label="Length"
             value={formatClock(video.duration_us / 1e6)}
-            hint={video.ended_at ? `ended ${formatTime(Date.parse(video.ended_at))}` : 'still recording'}
+            hint={
+              video.ended_at
+                ? `${video.timed_out_at ? 'timed out' : 'ended'} ${formatTime(Date.parse(video.ended_at))}`
+                : 'still recording'
+            }
           />
           <Stat
             label="Downloaded ahead"

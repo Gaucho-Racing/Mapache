@@ -342,6 +342,30 @@ class VideoStore {
 
   Future<void> setRemote(String localId, String remoteId) => _update(localId, {'remote_id': remoteId});
 
+  /// Drops the remote video, so the next upload pass creates a new one.
+  Future<void> forgetRemote(String localId) => _update(localId, {'remote_id': null});
+
+  /// Whether media has any part of the video yet.
+  Future<bool> anyUploaded(String localId) async {
+    final uploaded = await _db.rawQuery(
+      'SELECT COUNT(*) FROM segment WHERE local_id = ? AND uploaded_at_us IS NOT NULL',
+      [localId],
+    );
+    return (Sqflite.firstIntValue(uploaded) ?? 0) > 0;
+  }
+
+  /// Ends videos left open when the app was killed while recording, at their
+  /// last saved segment, so they finish uploading. [except] is the video
+  /// being recorded right now, if any.
+  Future<void> sealInterrupted({String? except}) async {
+    final open = await _db.query('video', columns: ['local_id', 'started_at_us'], where: 'ended_at_us IS NULL');
+    for (final r in open) {
+      final localId = r['local_id']! as String;
+      if (localId == except) continue;
+      await end(localId, await lastSegmentEnd(localId) ?? r['started_at_us']! as int);
+    }
+  }
+
   Future<void> setProblem(String localId, String problem) => _update(localId, {'problem': problem});
 
   Future<void> initUploaded(LocalVideo v) async {

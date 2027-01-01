@@ -71,14 +71,22 @@ func Verify() {
 		os.Exit(1)
 	}
 
-	if v := os.Getenv("MEDIA_CACHE_TTL"); v != "" {
-		ttl, err := time.ParseDuration(v)
-		if err != nil || ttl <= 0 {
-			slog.Error("MEDIA_CACHE_TTL must be a positive duration", "value", v)
-			os.Exit(1)
-		}
-		CacheTTL = ttl
+	positiveDuration("MEDIA_CACHE_TTL", &CacheTTL)
+	positiveDuration("MEDIA_VIDEO_IDLE_TIMEOUT", &VideoIdleTimeout)
+	positiveDuration("MEDIA_VIDEO_SWEEP_INTERVAL", &VideoSweepInterval)
+}
+
+func positiveDuration(name string, target *time.Duration) {
+	v := os.Getenv(name)
+	if v == "" {
+		return
 	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		slog.Error(name+" must be a positive duration", "value", v)
+		os.Exit(1)
+	}
+	*target = d
 }
 
 func serviceURL(name, value, fallback string) string {

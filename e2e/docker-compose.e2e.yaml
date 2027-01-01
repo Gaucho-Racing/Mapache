@@ -41,6 +41,7 @@ services:
   media:
     environment:
       MEDIA_CACHE_TTL: 1s
+      MEDIA_VIDEO_SWEEP_INTERVAL: 1s
       MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:18333
 
   signals:

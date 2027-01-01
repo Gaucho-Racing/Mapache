@@ -18,6 +18,7 @@ type Video struct {
 	Height         int        `json:"height"`
 	StartedAt      time.Time  `json:"started_at"`
 	EndedAt        *time.Time `json:"ended_at"`
+	TimedOutAt     *time.Time `json:"timed_out_at"`
 	InitSize       *int64     `json:"init_size"`
 	InitUploadedAt *time.Time `json:"init_uploaded_at"`
 	CreatedAt      time.Time  `json:"created_at"`

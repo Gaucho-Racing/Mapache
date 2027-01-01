@@ -9,6 +9,7 @@ import (
 	"github.com/gaucho-racing/mapache/media/api"
 	"github.com/gaucho-racing/mapache/media/config"
 	"github.com/gaucho-racing/mapache/media/database"
+	"github.com/gaucho-racing/mapache/media/service"
 	"github.com/gaucho-racing/mapache/media/storage"
 )
 
@@ -34,6 +35,7 @@ func main() {
 	if !config.IsProduction() {
 		ensureLocalBucket(store)
 	}
+	go service.SweepVideos(context.Background(), store)
 	api.Run(store)
 }
 
