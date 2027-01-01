@@ -45,12 +45,16 @@ jobs:
             sha="$(gh api "repos/$REPO/branches/main" --jq '.commit.sha')"
           fi
 
+          # Runs can sit queued for a long time when several branches are pushed
+          # at once, so every workflow shares one generous deadline.
+          deadline=$((SECONDS + 7200))
+
           wait_for_workflow() {
             local label="$1"
             local workflow="$2"
             local result=""
 
-            for attempt in $(seq 1 90); do
+            while true; do
               result="$(
                 gh api --method GET "repos/$REPO/actions/workflows/$workflow/runs" \
                   -f head_sha="$sha" \
@@ -75,12 +79,12 @@ jobs:
                 echo "$label: waiting for workflow run for $sha"
               fi
 
-              if [ "$attempt" -eq 90 ]; then
+              if [ "$SECONDS" -ge "$deadline" ]; then
                 echo "$label did not complete for $sha before timeout"
                 return 1
               fi
 
-              sleep 10
+              sleep 30
             done
           }
 
