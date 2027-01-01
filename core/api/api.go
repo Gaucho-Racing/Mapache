@@ -53,6 +53,7 @@ func InitializeRoutes(router *gin.Engine) {
 
 	core := router.Group("/core", RequireAuth())
 	core.GET("/permissions", ListPermissions)
+	core.GET("/flags", MyFlags)
 
 	core.GET("/users/@me", GetMyProfile)
 	core.PUT("/users/@me", SaveMyProfile)
@@ -70,6 +71,7 @@ func InitializeRoutes(router *gin.Engine) {
 	core.PUT("/orgs/:org/logo", SetOrgLogo)
 	core.DELETE("/orgs/:org/logo", RemoveOrgLogo)
 	core.GET("/orgs/:org/permissions", MyPermissions)
+	core.GET("/orgs/:org/flags", MyFlags)
 
 	core.GET("/orgs/:org/roles", ListRoles)
 	core.POST("/orgs/:org/roles", CreateRole)

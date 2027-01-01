@@ -10,6 +10,7 @@ const badgeVariants = cva(
         default: 'bg-muted text-foreground',
         outline: 'border text-muted-foreground',
         live: 'bg-status-good/12 text-status-good',
+        debug: 'border border-dashed border-muted-foreground/50 text-muted-foreground',
         beta: 'bg-gr-purple/12 text-gr-purple ring-1 ring-gr-purple/30 ring-inset dark:bg-gr-purple/25 dark:text-[#c9a3ff] dark:ring-gr-purple/50',
       },
     },

@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronsUpDown, Settings2 } from 'lucide-react'
+import { Bug, ChevronsUpDown, Settings2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { VehicleStatus } from '@/components/app/vehicle-status'
+import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,10 +20,11 @@ type PageHeaderProps = {
   title: string
   scope: 'vehicle' | 'org'
   parent?: ReactNode
+  debug?: boolean
   children?: ReactNode
 }
 
-export function PageHeader({ title, scope, parent, children }: PageHeaderProps) {
+export function PageHeader({ title, scope, parent, debug, children }: PageHeaderProps) {
   const org = useOrg()
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
@@ -38,6 +40,12 @@ export function PageHeader({ title, scope, parent, children }: PageHeaderProps) 
           </>
         )}
         <span className="truncate font-medium">{title}</span>
+        {debug && (
+          <Badge variant="debug" className="ml-1">
+            <Bug />
+            Debug
+          </Badge>
+        )}
       </nav>
       <div className="ml-auto flex items-center gap-2">{children}</div>
     </header>

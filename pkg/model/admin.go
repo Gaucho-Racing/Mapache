@@ -40,6 +40,9 @@ const (
 	AdminActionResumeJob      AdminAction = "job.resume"
 	AdminActionRequeueJob     AdminAction = "job.requeue"
 	AdminActionDiscardJob     AdminAction = "job.discard"
+	AdminActionSetFlag        AdminAction = "flag.set"
+	AdminActionAddFlagTarget  AdminAction = "flag.target.add"
+	AdminActionRemoveFlag     AdminAction = "flag.target.remove"
 )
 
 // AdminAuditEvent records who did what in admin. Target names what the

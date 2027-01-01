@@ -46,6 +46,7 @@ import { useOrg, useOrgs } from '@/hooks/use-org'
 import { logout } from '@/lib/auth'
 import { buildInfo } from '@/lib/build-info'
 import { displayName, meQuery, receivedInvitesQuery } from '@/lib/core'
+import { useFlags, type Flag as FeatureFlag } from '@/lib/flags'
 
 type VehicleRoute =
   | '/$org/$vehicle/dashboards'
@@ -55,7 +56,7 @@ type VehicleRoute =
   | '/$org/$vehicle/signals'
   | '/$org/$vehicle/queries'
 type OrgRoute = '/$org/vehicles' | '/$org/devices' | '/$org/can-databases' | '/$org/settings'
-type NavItem = { label: string; icon: LucideIcon } & (
+type NavItem = { label: string; icon: LucideIcon; flag?: FeatureFlag } & (
   { scope: 'vehicle'; to: VehicleRoute } | { scope: 'org'; to: OrgRoute }
 )
 
@@ -64,9 +65,9 @@ const groups: { label: string; items: NavItem[] }[] = [
     label: 'Monitor',
     items: [
       { label: 'Dashboards', icon: Gauge, scope: 'vehicle', to: '/$org/$vehicle/dashboards' },
-      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live' },
+      { label: 'Live', icon: Activity, scope: 'vehicle', to: '/$org/$vehicle/live', flag: 'web.debug' },
       { label: 'Sessions', icon: Flag, scope: 'vehicle', to: '/$org/$vehicle/sessions' },
-      { label: 'Videos', icon: Video, scope: 'vehicle', to: '/$org/$vehicle/videos' },
+      { label: 'Videos', icon: Video, scope: 'vehicle', to: '/$org/$vehicle/videos', flag: 'web.debug' },
     ],
   },
   {
@@ -93,6 +94,8 @@ const activeItem =
 export function AppSidebar() {
   const org = useOrg()
   const vehicle = useVehicle()
+  const flags = useFlags()
+  const visible = groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.flag || flags.includes(i.flag)) }))
 
   return (
     <Sidebar collapsible="icon">
@@ -117,7 +120,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {groups.map((group) => (
+        {visible.map((group) => (
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
             <SidebarMenu>
