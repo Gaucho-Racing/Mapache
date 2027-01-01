@@ -49,6 +49,17 @@ payload = sys.argv[1].split(".")[1]
 print(json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))).get(sys.argv[2]))' "$1" "$2"
 }
 
+# enable_flag KEY TARGET turns a feature flag on for an email or an
+# organization through admin's form.
+enable_flag() {
+  local out
+  out=$(curl -sS -o /dev/null -w '%{http_code}' -X POST --data-urlencode "target=$2" \
+    "$base_url/admin/flags/$1/targets" 2>/dev/null) || out=000
+  status=$out response=""
+  expect 303 "turn on $1 for $2"
+  echo "turned on $1 for $2"
+}
+
 # verify_email EMAIL marks a seeded account verified in the local Postgres,
 # since verification codes only go out by email.
 verify_email() {
@@ -221,6 +232,7 @@ admin_token=$token
 ensure_org "Mapache Development" mapache-development
 dev=$org_id
 ensure_role "$dev" Recruiter "Brings new members onto the team" '["members.invite"]'
+enable_flag web.debug mapache-development
 
 
 ensure_org "Apex GP F1" apex-gp-f1
@@ -273,6 +285,8 @@ Seeded $base_url. Every account's password is "$password".
   tien@example.com     Member of Apex GP F1
   newuser@example.com  No profile or organizations, pending invite to Mapache Development
   new.hire@example.com Pending invite to Apex GP F1 (no account)
+
+web.debug is on for Mapache Development.
 
 Invite code for Mapache Development (Member): $dev_code
   $base_url/join#$dev_code
