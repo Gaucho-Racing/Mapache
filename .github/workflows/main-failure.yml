@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          DISCORD_CHANNEL_ID: "1576827770452049981"
+          DISCORD_CHANNEL_ID: "1588413725109653536"
           DISCORD_BOT_ID: dbot_01m4z5704vwbtnmx9d16xv4bz0
           WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
