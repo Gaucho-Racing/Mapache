@@ -15,6 +15,8 @@ type HeatmapProps = {
   rowLabelClassName?: string
   // Values at or below the domain minimum render as an empty cell instead of the lowest step.
   emptyAtMin?: boolean
+  selected?: [number, number]
+  onSelect?: (row: number, column: number) => void
 }
 
 function step(v: number, [min, max]: [number, number]) {
@@ -33,6 +35,8 @@ export function Heatmap({
   cellClassName = 'h-7',
   rowLabelClassName = 'leading-7',
   emptyAtMin = false,
+  selected,
+  onSelect,
 }: HeatmapProps) {
   return (
     <div className="space-y-3">
@@ -51,9 +55,14 @@ export function Heatmap({
                     <button
                       type="button"
                       aria-label={`${cellLabel(row, column)}: ${format(v)}`}
+                      aria-pressed={onSelect ? selected?.[0] === row && selected[1] === column : undefined}
+                      onClick={onSelect && (() => onSelect(row, column))}
                       className={cn(
                         'rounded-sm outline-offset-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring',
                         empty && 'bg-muted',
+                        selected?.[0] === row &&
+                          selected[1] === column &&
+                          'ring-2 ring-foreground ring-offset-1 ring-offset-panel',
                         cellClassName,
                       )}
                       style={empty ? undefined : { background: `var(--seq-${step(v, domain)})` }}

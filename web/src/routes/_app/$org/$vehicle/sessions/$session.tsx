@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Ellipsis, Pencil, Scissors, Combine } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Combine, Ellipsis, Pencil, Scissors } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { LineChart } from '@/components/charts/line-chart'
@@ -9,11 +9,18 @@ import { Panel } from '@/components/hud/panel'
 import { Stat, StatGrid } from '@/components/hud/stat'
 import { RouteMap, type RoutePoint, type RoutePosition } from '@/components/sessions/route-map'
 import { SessionVideo } from '@/components/sessions/session-video'
-import { MergeDialog, SessionDialog, SplitDialog } from '@/components/sessions/session-dialogs'
-import { Timeline, type TimelineSpan } from '@/components/sessions/timeline'
-import { ConfirmDialog } from '@/components/settings/confirm-dialog'
+import { SessionDialog } from '@/components/sessions/session-dialogs'
+import { type TrackSession } from '@/components/sessions/session-track'
+import { Timeline } from '@/components/sessions/timeline'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useSessionEdits } from '@/hooks/use-session-edits'
 import { useAccess, useOrg } from '@/hooks/use-org'
 import { useCurrentVehicle } from '@/hooks/use-vehicle'
 import { ApiError } from '@/lib/api'
@@ -24,8 +31,8 @@ import {
   sessionQuery,
   sessionSeconds,
   sessionTimes,
+  runsOf,
   sessionTitle,
-  useDismissSession,
   useResetSession,
   type VehicleSession,
 } from '@/lib/sessions'
@@ -120,12 +127,8 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
   useEffect(() => playback.setBounds(from, to), [playback, from, to])
   usePlaybackClock(playback)
   const [editing, setEditing] = useState(false)
-  const [splitting, setSplitting] = useState(false)
-  const [splitAt, setSplitAt] = useState<string | undefined>()
-  const [merging, setMerging] = useState(false)
-  const [dismissing, setDismissing] = useState(false)
-  const dismiss = useDismissSession(org.id, vehicle.id)
   const reset = useResetSession(org.id, vehicle.id)
+  const edits = useSessionEdits(org.id, vehicle.id)
 
   const goTo = (target: VehicleSession) =>
     void navigate({
@@ -133,9 +136,36 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
       params: { org: org.slug, vehicle: vehicle.slug, session: target.id },
     })
 
-  const others: TimelineSpan[] = [previous, next]
-    .filter((s): s is VehicleSession => s !== null)
-    .map((s) => ({ id: s.id, label: sessionTitle(s), from: Date.parse(s.started_at), to: Date.parse(s.ended_at) }))
+  const nearby = [previous, session, next].filter((s): s is VehicleSession => s !== null)
+  const byId = (id: string) => nearby.find((s) => s.id === id)!
+  const track: TrackSession[] = nearby.map((s) => ({
+    id: s.id,
+    label: sessionTitle(s),
+    from: Date.parse(s.started_at),
+    to: Date.parse(s.ended_at),
+    current: s.id === session.id,
+  }))
+  const trace = useMemo(
+    () => ({
+      x: data.x.map((t) => t + data.bucketMs / 2),
+      y: data.speed.map((v) => (Number.isFinite(v) ? v : null)),
+      max: Math.max(0, ...data.speed.filter(Number.isFinite)),
+    }),
+    [data],
+  )
+  const runs = useMemo(() => runsOf(data.x, data.present, data.bucketMs), [data])
+  const canSplit = usePlayback(playback, (p) => p.time > start + 1000 && p.time < end - 1000)
+
+  const mergeWith = async (other: VehicleSession) => {
+    const merged = await edits.merge(session, other)
+    if (merged && merged.id !== session.id) goTo(merged)
+  }
+
+  const remove = async () => {
+    if (await edits.remove(session)) {
+      void navigate({ to: '/$org/$vehicle/sessions', params: { org: org.slug, vehicle: vehicle.slug } })
+    }
+  }
 
   const formatTick = tickFormat(from, to)
   const dim: [number, number][] = [
@@ -178,19 +208,33 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  const t = playback.time
-                  setSplitAt(t > start && t < end ? new Date(t).toISOString() : undefined)
-                  setSplitting(true)
-                }}
+                disabled={!canSplit}
+                title={canSplit ? 'Split at the cursor' : 'Move the cursor inside this session to split it'}
+                onClick={() => void edits.split(session, Math.round(playback.time))}
               >
                 <Scissors />
                 Split
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setMerging(true)}>
-                <Combine />
-                Merge
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={!previous && !next}>
+                    <Combine />
+                    Merge
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  {previous && (
+                    <DropdownMenuItem onSelect={() => void mergeWith(previous)}>
+                      With previous · {sessionTimes(previous)}
+                    </DropdownMenuItem>
+                  )}
+                  {next && (
+                    <DropdownMenuItem onSelect={() => void mergeWith(next)}>
+                      With next · {sessionTimes(next)}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon-sm" aria-label="More actions">
@@ -201,7 +245,8 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
                   {session.origin === 'inferred' && session.edited_at && (
                     <DropdownMenuItem onSelect={() => reset.mutate(session.id)}>Undo edits</DropdownMenuItem>
                   )}
-                  <DropdownMenuItem variant="destructive" onSelect={() => setDismissing(true)}>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={() => void remove()}>
                     Remove
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -275,12 +320,25 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
 
         <Panel title="Timeline" meta={sessionTimes(session)}>
           <Timeline
-            x={data.x}
-            present={data.present}
+            window={[from, to]}
             session={[start, end]}
-            others={others}
+            sessions={track}
+            data={runs}
+            trace={trace.max > 0 ? trace : undefined}
             video={footage.map(videoSpan)}
             playback={playback}
+            edits={
+              manage && !removed
+                ? {
+                    onRetime: (id, a, b) => edits.retime(byId(id), a, b),
+                    onSplit: (id, at) => edits.split(byId(id), at),
+                    onMerge: async (a, b) => {
+                      const merged = await edits.merge(byId(a), byId(b))
+                      if (merged && (a === session.id || b === session.id) && merged.id !== session.id) goTo(merged)
+                    },
+                  }
+                : undefined
+            }
           />
         </Panel>
 
@@ -288,34 +346,6 @@ function SessionDetails({ session, parent }: { session: VehicleSession; parent: 
       </div>
 
       <SessionDialog scope={scope} session={session} open={editing} onOpenChange={setEditing} />
-      <SplitDialog
-        scope={scope}
-        session={splitting ? session : null}
-        at={splitAt}
-        onOpenChange={(open) => !open && setSplitting(false)}
-      />
-      <MergeDialog
-        scope={scope}
-        session={merging ? session : null}
-        candidates={[previous, next].filter((s): s is VehicleSession => s !== null)}
-        onOpenChange={(open) => !open && setMerging(false)}
-        onMerged={(merged) => merged.id !== session.id && goTo(merged)}
-      />
-      <ConfirmDialog
-        open={dismissing}
-        onOpenChange={setDismissing}
-        title={`Remove ${sessionTitle(session)}?`}
-        description={
-          session.origin === 'manual'
-            ? 'It is deleted. The data it covered is kept.'
-            : 'Detection won’t find it again. The data it covered is kept, and you can restore it from removed sessions.'
-        }
-        action="Remove"
-        onConfirm={async () => {
-          await dismiss.mutateAsync(session.id)
-          void navigate({ to: '/$org/$vehicle/sessions', params: { org: org.slug, vehicle: vehicle.slug } })
-        }}
-      />
     </>
   )
 }
