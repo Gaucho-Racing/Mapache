@@ -115,7 +115,7 @@ func ReadActivity(ctx context.Context, conn driver.Conn, orgID, deviceID string,
 	rows, err = conn.Query(ctx, `
 		SELECT vehicle_id, device_id, transport,
 			intDiv(toUnixTimestamp(minute) - ?, ?) AS bucket,
-			sum(messages), sum(flagged), sum(refused), sum(accepted), sum(rejected), sum(bytes)
+			sum(messages), sum(flagged), sum(refused), sum(accepted), sum(rejected), sum(bytes), max(last_at)
 		FROM ingest_activity
 		WHERE `+scope+` AND minute >= ? AND minute < ?
 		GROUP BY vehicle_id, device_id, transport, bucket`,
@@ -128,10 +128,15 @@ func ReadActivity(ctx context.Context, conn driver.Conn, orgID, deviceID string,
 		var k streamKey
 		var i int64
 		var c Counts
-		if err := rows.Scan(&k.vehicle, &k.device, &k.transport, &i, &c.Messages, &c.Flagged, &c.Refused, &c.Accepted, &c.Rejected, &c.Bytes); err != nil {
+		var last time.Time
+		if err := rows.Scan(&k.vehicle, &k.device, &k.transport, &i, &c.Messages, &c.Flagged, &c.Refused, &c.Accepted, &c.Rejected, &c.Bytes, &last); err != nil {
 			return nil, fmt.Errorf("scan activity: %w", err)
 		}
 		s := stream(k)
+		// A flush between the two queries can add activity the first one missed.
+		if last = last.UTC(); s.LastAt == nil || last.After(*s.LastAt) {
+			s.LastAt = &last
+		}
 		s.Messages += c.Messages
 		s.Flagged += c.Flagged
 		s.Refused += c.Refused
