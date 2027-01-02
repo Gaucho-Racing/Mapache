@@ -322,13 +322,13 @@ func insertFrames(ctx context.Context, conn driver.Conn, parts []Part, blockSize
 			if block == nil {
 				var err error
 				block, err = conn.PrepareBatch(ctx,
-					"INSERT INTO can_frame (org_id, vehicle_id, ts, bus, can_id, extended, data, device_id, uploader_id, upload_id)")
+					"INSERT INTO can_frame (org_id, vehicle_id, ts, bus, can_id, extended, data, isotp, device_id, uploader_id, upload_id)")
 				if err != nil {
 					return fmt.Errorf("prepare frame insert: %w", err)
 				}
 			}
 			err := block.Append(up.OrgID, up.VehicleID, time.UnixMicro(f.ts[i]).UTC(), f.bus[i], f.id[i], f.extended[i],
-				string(f.data[i]), up.DeviceID, up.EntityID, p.UploadID)
+				string(f.data[i]), f.isotp[i], up.DeviceID, up.EntityID, p.UploadID)
 			if err != nil {
 				_ = block.Abort()
 				return fmt.Errorf("append frame %d of %s: %w", i, p.UploadID, err)

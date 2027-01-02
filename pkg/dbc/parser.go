@@ -114,6 +114,7 @@ func Parse(src []byte) (*Database, error) {
 		return nil, &ValidationError{Problems: problems}
 	}
 	assignSignalNames(p.db)
+	warnUnaskable(p.db)
 	return p.db, nil
 }
 

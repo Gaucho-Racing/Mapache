@@ -97,6 +97,7 @@ func InitializeRoutes(router *gin.Engine) {
 	core.PUT("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", EnableKafka)
 	core.DELETE("/orgs/:org/vehicles/:vehicle/devices/:device/kafka", DisableKafka)
 
+	core.GET("/orgs/:org/vehicles/:vehicle/obd-plan", GetOBDPlan)
 	core.GET("/orgs/:org/vehicles/:vehicle/can-buses", ListCANBuses)
 	core.POST("/orgs/:org/vehicles/:vehicle/can-buses", CreateCANBus)
 	core.PATCH("/orgs/:org/vehicles/:vehicle/can-buses/:bus", RenameCANBus)

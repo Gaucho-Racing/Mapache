@@ -201,6 +201,9 @@ func (p *parser) finish() {
 		if v, ok := attributeOf(m.Attributes, defs, "VFrameFormat"); ok {
 			m.FD = strings.HasSuffix(v, "_FD")
 		}
+		if v, ok := attributeOf(m.Attributes, defs, "TransportProtocolType"); ok {
+			m.ISOTP = strings.EqualFold(v, "ISOTP")
+		}
 		for i := range m.Signals {
 			s := &m.Signals[i]
 			if v, ok := attributeOf(s.Attributes, defs, "GenSigStartValue"); ok {
