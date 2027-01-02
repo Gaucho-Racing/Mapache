@@ -45,6 +45,13 @@ var nav = []navItem{
 	{"videos", "Videos", "/videos"},
 }
 
+func navItems() []navItem {
+	if simulatorEnabled() {
+		return append(nav[:len(nav):len(nav)], navItem{"simulator", "Simulator", "/simulator"})
+	}
+	return nav
+}
+
 var assetVersion = func() string {
 	if info := buildinfo.Get(); info.Commit != "unknown" {
 		return info.CommitShort
@@ -68,7 +75,7 @@ var pages map[string]*template.Template
 
 func loadTemplates() {
 	funcs := template.FuncMap{
-		"navItems": func() []navItem { return nav },
+		"navItems": navItems,
 		"base":     func() string { return config.BasePath },
 		"asset":    asset,
 		"build":    currentBuild,

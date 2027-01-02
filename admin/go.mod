@@ -10,6 +10,7 @@ require (
 	github.com/fatih/color v1.19.0
 	github.com/gaucho-racing/mapache/migrator v0.0.0
 	github.com/gaucho-racing/mapache/pkg v0.0.0
+	github.com/gaucho-racing/mapache/simulator v0.0.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/pressly/goose/v3 v3.30.0
@@ -27,6 +28,7 @@ require (
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
+	github.com/eclipse/paho.golang v0.24.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.12 // indirect
 	github.com/gaucho-racing/ulid-go v1.1.0 // indirect
 	github.com/gin-contrib/sse v1.1.0 // indirect
@@ -78,3 +80,5 @@ require (
 )
 
 replace github.com/gaucho-racing/mapache/migrator => ../migrator
+
+replace github.com/gaucho-racing/mapache/simulator => ../simulator
