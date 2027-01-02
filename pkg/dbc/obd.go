@@ -71,6 +71,7 @@ func (db *Database) OBDRequests() []OBDRequest {
 		}
 		dm := newDecoderMessage(m)
 		index := map[string]int{}
+		explicit := map[string]bool{}
 		for i, s := range m.Signals {
 			if s.Multiplexer || !dm.signals[i].stored {
 				continue
@@ -94,24 +95,28 @@ func (db *Database) OBDRequests() []OBDRequest {
 				Name: s.MapacheSignal, Label: s.Name, Unit: s.Unit, StartBit: s.StartBit, Size: s.Size,
 				ByteOrder: s.ByteOrder, Signed: s.Signed, ValueType: s.ValueType, Factor: s.Factor, Offset: s.Offset,
 			})
-			if p := signalPeriod(s, data); r.PeriodMs < 0 || p < r.PeriodMs {
+			p, set := signalPeriod(s, data)
+			if r.PeriodMs < 0 || (set && !explicit[data]) || (set == explicit[data] && p < r.PeriodMs) {
 				r.PeriodMs = p
 			}
+			explicit[data] = explicit[data] || set
 		}
 	}
 	return out
 }
 
-func signalPeriod(s Signal, data string) int {
+// signalPeriod is how often to ask for a signal, and whether the file says so
+// rather than its unit.
+func signalPeriod(s Signal, data string) (ms int, set bool) {
 	if v, ok := attributeValue(s.Attributes, SignalCycleAttribute); ok {
 		if ms, err := strconv.ParseFloat(v, 64); err == nil && ms >= 0 && ms <= 600_000 {
-			return int(ms)
+			return int(ms), true
 		}
 	}
 	if slices.Contains(slowPIDs, data) || slices.Contains(slowUnits, strings.ToLower(strings.TrimSpace(s.Unit))) {
-		return slowPeriodMs
+		return slowPeriodMs, false
 	}
-	return 0
+	return 0, false
 }
 
 // lengthPrefixed looks for where the multiplexers put the answer's service,
