@@ -5,17 +5,20 @@ import 'dart:math';
 import 'outbox.dart';
 import 'signal.dart';
 
+/// Readings published together: all signals or all CAN frames, since each
+/// kind has its own topic.
 class Batch {
-  Batch(this.seq, this.stored);
+  Batch(this.seq, this.stored, {required this.frames});
 
   final int seq;
-  final List<StoredSignal> stored;
+  final List<StoredReading> stored;
+  final bool frames;
 
   /// The payload's size once published.
   int bytes = 0;
   DateTime? ackedAt;
 
-  List<Signal> get signals => [for (final s in stored) s.signal];
+  List<Reading> get readings => [for (final s in stored) s.reading];
 }
 
 /// One scope's readings on their way to the broker. The outbox on disk holds
@@ -44,7 +47,10 @@ class UploadQueue {
   final Duration recentFor;
   final int trimEvery;
 
-  final _pending = ListQueue<StoredSignal>();
+  /// Kept apart by kind so that one interleaving with the other does not cut
+  /// batches short.
+  final _signals = ListQueue<StoredReading>();
+  final _frames = ListQueue<StoredReading>();
   final _inFlight = <int, Batch>{};
   final _recent = <int, Batch>{};
   Future<void> _work = Future.value();
@@ -66,6 +72,9 @@ class UploadQueue {
   /// Called with each acknowledged batch's reading count and payload size.
   void Function(int signals, int bytes)? onSent;
 
+  int get _pending => _signals.length + _frames.length;
+  ListQueue<StoredReading> _queueOf(StoredReading r) => r.reading is CanFrame ? _frames : _signals;
+
   int get queued => max(0, _stored - _recentRows);
   int get inFlightBatches => _inFlight.length;
   bool get isEmpty => queued <= 0;
@@ -83,12 +92,13 @@ class UploadQueue {
     await _load();
   });
 
-  Future<void> add(List<Signal> signals) => _serial(() async {
-    final ids = await _outbox.append(scope, signals, recordingId: recordingId);
+  Future<void> add(List<Reading> readings) => _serial(() async {
+    final ids = await _outbox.append(scope, readings, recordingId: recordingId);
     _stored += ids.length;
-    if (!_behindDisk && _pending.length + ids.length <= window) {
+    if (!_behindDisk && _pending + ids.length <= window) {
       for (final (i, id) in ids.indexed) {
-        _pending.add(StoredSignal(id, signals[i]));
+        final stored = StoredReading(id, readings[i]);
+        _queueOf(stored).add(stored);
       }
       if (ids.isNotEmpty) _cursor = ids.last;
     } else {
@@ -105,16 +115,18 @@ class UploadQueue {
   });
 
   Future<void> _load() async {
-    final room = window - _pending.length;
+    final room = window - _pending;
     if (!_behindDisk || room <= 0) return;
     final rows = await _outbox.read(scope, afterId: _cursor, limit: room);
-    _pending.addAll(rows);
+    for (final r in rows) {
+      _queueOf(r).add(r);
+    }
     if (rows.isNotEmpty) _cursor = rows.last.id;
     if (rows.length < room) _behindDisk = false;
   }
 
   void _refillIfLow() {
-    if (!_behindDisk || _refilling || _pending.length > window ~/ 2) return;
+    if (!_behindDisk || _refilling || _pending > window ~/ 2) return;
     _refilling = true;
     unawaited(
       _serial(() async {
@@ -125,15 +137,22 @@ class UploadQueue {
     );
   }
 
-  Batch? take({int max = 2000}) {
+  /// The next batch of whichever kind has waited longest. [maxBytes] bounds
+  /// the CAN payloads in one, which unlike signals vary widely in size.
+  Batch? take({int max = 2000, int maxBytes = 200000}) {
     _expireRecent();
     _refillIfLow();
-    if (_pending.isEmpty) return null;
-    final stored = <StoredSignal>[];
-    while (stored.length < max && _pending.isNotEmpty) {
-      stored.add(_pending.removeFirst());
+    if (_pending == 0) return null;
+    final frames = _signals.isEmpty || (_frames.isNotEmpty && _frames.first.id < _signals.first.id);
+    final from = frames ? _frames : _signals;
+    final stored = <StoredReading>[];
+    var bytes = 0;
+    while (stored.length < max && bytes < maxBytes && from.isNotEmpty) {
+      final next = from.removeFirst();
+      if (next.reading case final CanFrame frame) bytes += frame.data.length;
+      stored.add(next);
     }
-    final batch = Batch(_nextSeq++, stored);
+    final batch = Batch(_nextSeq++, stored, frames: frames);
     _inFlight[batch.seq] = batch;
     return batch;
   }
@@ -180,7 +199,7 @@ class UploadQueue {
       _recentRows -= batch.stored.length;
     }
     for (final s in batch.stored.reversed) {
-      _pending.addFirst(s);
+      _queueOf(s).addFirst(s);
     }
     return true;
   }

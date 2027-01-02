@@ -21,7 +21,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mapache records sound with video when you turn audio on for a recording.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Mapache connects to a development server on your local network.</string>
+	<string>Mapache reads your car through an OBD board on its Wi-Fi network.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

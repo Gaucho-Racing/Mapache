@@ -18,5 +18,6 @@ class MainActivity : FlutterActivity() {
                 }
             }
         PhoneHealth(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
+        BoardRelay(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
     }
 }

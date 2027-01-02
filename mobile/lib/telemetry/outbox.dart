@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -7,11 +9,11 @@ import 'signal.dart';
 /// which together pick the upload key.
 typedef Scope = ({String deviceId, String vehicleId});
 
-class StoredSignal {
-  const StoredSignal(this.id, this.signal);
+class StoredReading {
+  const StoredReading(this.id, this.reading);
 
   final int id;
-  final Signal signal;
+  final Reading reading;
 }
 
 /// One press of record: when it ran and what became of its readings.
@@ -79,7 +81,7 @@ class Outbox {
 
   static Future<Outbox> open() async {
     final path = p.join(await getDatabasesPath(), 'outbox.db');
-    final outbox = Outbox(await openDatabase(path, version: 2, onCreate: create, onUpgrade: _upgrade));
+    final outbox = Outbox(await openDatabase(path, version: 3, onCreate: create, onUpgrade: _upgrade));
     await outbox._recover();
     return outbox;
   }
@@ -95,7 +97,8 @@ class Outbox {
         name TEXT NOT NULL,
         ts INTEGER NOT NULL,
         value REAL NOT NULL,
-        recording_id TEXT
+        recording_id TEXT,
+        frame TEXT
       )
     ''');
     await db.execute('CREATE INDEX reading_scope ON $_table (device_id, vehicle_id, id)');
@@ -107,6 +110,7 @@ class Outbox {
       await db.execute('ALTER TABLE $_table ADD COLUMN recording_id TEXT');
       await _createRecordings(db);
     }
+    if (from < 3) await db.execute('ALTER TABLE $_table ADD COLUMN frame TEXT');
   }
 
   static Future<void> _createRecordings(Database db) async {
@@ -172,33 +176,35 @@ class Outbox {
   Future<int> untracked() async =>
       Sqflite.firstIntValue(await _db.rawQuery('SELECT COUNT(*) FROM $_table WHERE recording_id IS NULL')) ?? 0;
 
-  Future<List<int>> append(Scope scope, List<Signal> signals, {String? recordingId}) async {
-    if (signals.isEmpty) return const [];
+  Future<List<int>> append(Scope scope, List<Reading> readings, {String? recordingId}) async {
+    if (readings.isEmpty) return const [];
     final batch = _db.batch();
-    for (final s in signals) {
+    for (final r in readings) {
       batch.insert(_table, {
         'device_id': scope.deviceId,
         'vehicle_id': scope.vehicleId,
-        'name': s.name,
-        'ts': s.ts,
-        'value': s.value,
+        'ts': r.ts,
         'recording_id': recordingId,
+        ...switch (r) {
+          Signal() => {'name': r.name, 'value': r.value},
+          CanFrame() => {'name': '', 'value': 0, 'frame': jsonEncode(r)},
+        },
       });
     }
     if (recordingId != null) {
       batch.rawUpdate('UPDATE recording SET collected = collected + ?, last_at_us = ? WHERE id = ?', [
-        signals.length,
+        readings.length,
         _now(),
         recordingId,
       ]);
     }
-    return (await batch.commit()).take(signals.length).cast<int>().toList();
+    return (await batch.commit()).take(readings.length).cast<int>().toList();
   }
 
-  Future<List<StoredSignal>> read(Scope scope, {required int afterId, required int limit}) async {
+  Future<List<StoredReading>> read(Scope scope, {required int afterId, required int limit}) async {
     final rows = await _db.query(
       _table,
-      columns: ['id', 'name', 'ts', 'value'],
+      columns: ['id', 'name', 'ts', 'value', 'frame'],
       where: 'device_id = ? AND vehicle_id = ? AND id > ?',
       whereArgs: [scope.deviceId, scope.vehicleId, afterId],
       orderBy: 'id',
@@ -206,7 +212,10 @@ class Outbox {
     );
     return [
       for (final r in rows)
-        StoredSignal(r['id']! as int, Signal(r['name']! as String, r['ts']! as int, (r['value']! as num).toDouble())),
+        StoredReading(r['id']! as int, switch (r['frame']) {
+          final String frame => CanFrame.fromJson(jsonDecode(frame) as Map<String, dynamic>),
+          _ => Signal(r['name']! as String, r['ts']! as int, (r['value']! as num).toDouble()),
+        }),
     ];
   }
 

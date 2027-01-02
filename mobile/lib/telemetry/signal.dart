@@ -1,14 +1,68 @@
 import 'package:geolocator/geolocator.dart';
 
+/// Something a recording collects and uploads.
+sealed class Reading {
+  const Reading();
+
+  int get ts;
+
+  Map<String, Object> toJson();
+}
+
+/// One CAN frame or reassembled ISO-TP payload, which Mapache decodes with the
+/// CAN Database on its bus.
+class CanFrame extends Reading {
+  const CanFrame({
+    required this.ts,
+    required this.id,
+    required this.extended,
+    required this.bus,
+    required this.data,
+    this.isotp = false,
+  });
+
+  @override
+  final int ts;
+  final int id;
+  final bool extended;
+  final int bus;
+  final List<int> data;
+  final bool isotp;
+
+  @override
+  Map<String, Object> toJson() => {
+    'ts': ts,
+    'id': id,
+    'extended': extended,
+    'bus': bus,
+    'data': [for (final b in data) b.toRadixString(16).padLeft(2, '0')].join(),
+    if (isotp) 'isotp': true,
+  };
+
+  factory CanFrame.fromJson(Map<String, dynamic> json) {
+    final data = json['data'] as String;
+    return CanFrame(
+      ts: json['ts'] as int,
+      id: json['id'] as int,
+      extended: json['extended'] as bool,
+      bus: json['bus'] as int,
+      data: [for (var i = 0; i < data.length; i += 2) int.parse(data.substring(i, i + 2), radix: 16)],
+      isotp: json['isotp'] as bool? ?? false,
+    );
+  }
+}
+
 /// One reading in Mapache's signal contract: a lowercase dotted name, the
 /// device clock in Unix microseconds and a finite value.
-class Signal {
+class Signal extends Reading {
   const Signal(this.name, this.ts, this.value);
 
   final String name;
+  @override
   final int ts;
   final double value;
 
+  @override
   Map<String, Object> toJson() => {'name': name, 'ts': ts, 'value': value};
 }
 

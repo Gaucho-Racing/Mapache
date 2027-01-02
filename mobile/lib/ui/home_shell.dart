@@ -336,7 +336,7 @@ class _RecordButton extends ConsumerWidget {
         ? null
         : recording
         ? recorder.stop
-        : () => recorder.start(deviceId: target.deviceId, vehicleId: target.vehicleId);
+        : () => recorder.start(orgId: target.orgId, deviceId: target.deviceId, vehicleId: target.vehicleId);
     return Semantics(
       button: true,
       label: recording ? 'Stop recording' : 'Start recording',

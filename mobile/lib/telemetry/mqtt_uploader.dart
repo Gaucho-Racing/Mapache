@@ -91,7 +91,6 @@ class MqttUploader {
   LinkState state = LinkState.connecting;
   String? lastError;
 
-  String get _signalsTopic => 'ingest/$keyId/signals';
   String get _errorsTopic => 'ingest/$keyId/errors';
 
   void start() {
@@ -128,11 +127,12 @@ class MqttUploader {
       final batch = queue.take();
       if (batch == null) break;
       try {
-        final json = jsonEncode({'signals': batch.signals});
+        final kind = batch.frames ? 'frames' : 'signals';
+        final json = jsonEncode({kind: batch.readings});
         final payload = MqttPayloadBuilder()..addUTF8String(json);
         batch.bytes = payload.payload!.length;
         final message = MqttPublishMessage()
-            .toTopic(_signalsTopic)
+            .toTopic('ingest/$keyId/$kind')
             .withQos(MqttQos.atLeastOnce)
             .withResponseCorrelationdata(Uint8Buffer()..addAll(utf8.encode('${batch.seq}')))
             .publishData(payload.payload!);
