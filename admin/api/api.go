@@ -42,6 +42,7 @@ func InitializeRoutes(router *gin.Engine) {
 	router.GET("/auth/callback", GoogleCallback)
 
 	r := router.Group("/", RequireAdmin)
+	registerSimulator(r)
 	r.POST("/auth/sign-out", SignOut)
 	r.GET("/", Overview)
 	r.GET("/entities", Entities)

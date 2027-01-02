@@ -12,5 +12,6 @@ use (
 	./query
 	./sessions
 	./signals
+	./simulator
 	./transcoder
 )

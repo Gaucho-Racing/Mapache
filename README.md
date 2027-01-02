@@ -29,6 +29,7 @@ v4 is just getting started. So far it has the shared foundation the services wil
 | --- | --- |
 | [`pkg/`](pkg) | Shared Go module (`github.com/gaucho-racing/mapache/pkg`): domain models, ULID-based IDs, logging, and DB schema versioning |
 | [`migrator/`](migrator) | Postgres migration runner built on [goose](https://github.com/pressly/goose). Migrations are never applied automatically |
+| [`simulator/`](simulator) | Development telemetry generator and integration checks shared by Admin, the CLI and the end-to-end tests |
 
 ## Getting started
 
@@ -46,6 +47,16 @@ docker compose run --rm migrator up
 export TEST_DATABASE_URL="postgres://mapache:mapache@localhost:5432/mapache?sslmode=disable"
 go test ./pkg/... ./migrator/...
 ```
+
+### Simulate vehicle telemetry locally
+
+With the development stack running and seeded, open
+[Admin → Simulator](http://localhost:10310/admin/simulator) and select
+**Run integration checks**, or run `go run ./simulator -check` from the repo root.
+This tests HTTP and MQTT ingestion, SQL, interpolation and aggregation on a
+dedicated development vehicle. For manual testing, choose a live stream or
+historical upload and select **Start simulation**. See the
+[simulator guide](simulator/README.md) for offline fixtures and CI usage.
 
 ## Contributing
 

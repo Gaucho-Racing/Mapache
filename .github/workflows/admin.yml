@@ -28,7 +28,7 @@ jobs:
 
       - name: Check formatting
         run: |
-          unformatted=$(gofmt -l .)
+          unformatted=$(gofmt -l . ../simulator)
           if [ -n "$unformatted" ]; then
             echo "gofmt needed on:"; echo "$unformatted"; exit 1
           fi
@@ -38,6 +38,11 @@ jobs:
 
       - name: Test
         run: go test -race -count=1 ./...
+
+      - name: Test development simulator
+        run: |
+          go vet -tags devsim ./... ../simulator/...
+          go test -race -count=1 -tags devsim ./... ../simulator/...
 
   build:
     needs: test
