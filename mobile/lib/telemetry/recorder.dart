@@ -11,6 +11,8 @@ import 'package:uuid/uuid.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../data/network.dart';
+import '../obd/obd_settings.dart';
+import '../obd/obd_source.dart';
 import '../providers.dart';
 import '../video/camera.dart';
 import '../video/video_settings.dart';
@@ -42,6 +44,7 @@ class RecorderState {
     this.videoError,
     this.live,
     this.liveError,
+    this.obd,
   });
 
   final bool recording;
@@ -68,6 +71,9 @@ class RecorderState {
   /// Where streaming to the web stands, or null when it is off.
   final LiveState? live;
   final String? liveError;
+
+  /// Where reading the car stands, or null when this recording does not.
+  final ObdStatus? obd;
 }
 
 class CannotRecord implements Exception {
@@ -90,6 +96,7 @@ class Recorder extends Notifier<RecorderState> {
   String? _recordingId;
   StreamSubscription<Position>? _gps;
   Timer? _health;
+  ObdSource? _obd;
 
   /// When to next ask for the weather, or null to ask at the next GPS fix.
   DateTime? _weatherDue;
@@ -129,7 +136,7 @@ class Recorder extends Notifier<RecorderState> {
     return const RecorderState();
   }
 
-  Future<void> start({required String deviceId, required String vehicleId}) async {
+  Future<void> start({required String orgId, required String deviceId, required String vehicleId}) async {
     if (state.recording || state.starting) return;
     state = RecorderState(starting: true, vehicleId: vehicleId);
     final scope = (deviceId: deviceId, vehicleId: vehicleId);
@@ -190,6 +197,7 @@ class Recorder extends Notifier<RecorderState> {
       );
       _health = Timer.periodic(_healthEvery, (_) => unawaited(_sampleHealth(queue)));
       unawaited(_sampleHealth(queue));
+      if (await ref.read(obdEnabledProvider.future)) _startObd(queue, orgId, vehicleId);
       await WakelockPlus.enable();
       uploader.start();
       state = _snapshot(recording: true);
@@ -236,6 +244,7 @@ class Recorder extends Notifier<RecorderState> {
     _gps = null;
     _health?.cancel();
     _health = null;
+    await _stopObd();
     await _stopVideo();
     await _uploader?.stop();
     await _queue?.close();
@@ -253,6 +262,7 @@ class Recorder extends Notifier<RecorderState> {
     _gps = null;
     _health?.cancel();
     _health = null;
+    await _stopObd();
     await _stopVideo();
     _uploader = null;
     _queue = null;
@@ -265,6 +275,27 @@ class Recorder extends Notifier<RecorderState> {
     unawaited(queue.add(signals));
     _latest = {..._latest, for (final s in signals) s.name: s};
     _publish();
+  }
+
+  void _startObd(UploadQueue queue, String orgId, String vehicleId) {
+    final api = ref.read(apiProvider);
+    _obd = ObdSource(
+      url: ref.read(configProvider).obdUri,
+      loadPlan: () => api.obdPlan(orgId, vehicleId),
+      onReadings: (frames, decoded) {
+        if (!identical(_queue, queue)) return;
+        unawaited(queue.add(frames));
+        _latest = {..._latest, for (final s in decoded) s.name: s};
+        _publish();
+      },
+      onStatus: _publish,
+    )..start();
+  }
+
+  Future<void> _stopObd() async {
+    final obd = _obd;
+    await obd?.close();
+    if (identical(_obd, obd)) _obd = null;
   }
 
   Future<void> _sampleHealth(UploadQueue queue) async {
@@ -313,6 +344,7 @@ class Recorder extends Notifier<RecorderState> {
       videoError: _videoError,
       live: _live,
       liveError: _liveError,
+      obd: _obd?.status,
     );
   }
 

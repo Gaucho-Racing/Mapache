@@ -1,5 +1,5 @@
 class AppConfig {
-  AppConfig({required this.environment, required this.apiBaseUrl, required this.mqttUri}) {
+  AppConfig({required this.environment, required this.apiBaseUrl, required this.mqttUri, required this.obdUri}) {
     if (mqttUri.scheme != 'mqtt' && mqttUri.scheme != 'mqtts') {
       throw ArgumentError.value(mqttUri.toString(), 'MAPACHE_MQTT_URL', 'must use mqtt:// or mqtts://');
     }
@@ -18,11 +18,15 @@ class AppConfig {
     mqttUri: Uri.parse(
       const String.fromEnvironment('MAPACHE_MQTT_URL', defaultValue: 'mqtts://mqtt.mapache-staging.racing:8883'),
     ),
+    obdUri: Uri.parse(const String.fromEnvironment('MAPACHE_OBD_URL', defaultValue: 'ws://192.168.77.1:81/')),
   );
 
   final String environment;
   final Uri apiBaseUrl;
   final Uri mqttUri;
+
+  /// The Apex board that reads the car, at the address it gives itself.
+  final Uri obdUri;
 
   bool get mqttSecure => mqttUri.scheme == 'mqtts';
   String get mqttHost => mqttUri.host;

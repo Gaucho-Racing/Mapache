@@ -1,3 +1,4 @@
+import '../obd/obd_plan.dart';
 import 'api_cache.dart';
 import 'gateway.dart';
 import 'models.dart';
@@ -56,6 +57,10 @@ class MapacheApi {
 
   Future<List<Vehicle>> vehicles(String orgId) async =>
       _list(await _read('${_org(orgId)}/vehicles')).map(Vehicle.fromJson).toList();
+
+  Future<ObdPlan> obdPlan(String orgId, String vehicleId) async => ObdPlan.fromJson(
+    await _read('${_org(orgId)}/vehicles/${Uri.encodeComponent(vehicleId)}/obd-plan') as Map<String, dynamic>,
+  );
 
   Future<List<Device>> devices(String orgId) async =>
       _list(await _read('${_org(orgId)}/devices')).map(Device.fromJson).toList();

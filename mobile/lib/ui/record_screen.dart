@@ -18,11 +18,12 @@ import 'format.dart' as format;
 import 'kit.dart';
 import 'motion.dart';
 import 'nav.dart';
+import 'obd_panel.dart';
 import 'phone_panels.dart';
 import 'theme.dart';
 import 'video_panel.dart';
 
-typedef RecordTarget = ({String deviceId, String vehicleId});
+typedef RecordTarget = ({String orgId, String deviceId, String vehicleId});
 
 /// What the shell's record button starts, set while the Record tab shows the
 /// full-screen camera and its controls move into the navigation.
@@ -202,14 +203,18 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final links = VehicleLinksPanel(key: _linksKey, org: widget.org, device: device, permissions: permissions);
     final VoidCallback? start = selectedId == null
         ? null
-        : () => ref.read(recorderProvider.notifier).start(deviceId: device.id, vehicleId: selectedId);
+        : () => ref
+              .read(recorderProvider.notifier)
+              .start(orgId: widget.org.id, deviceId: device.id, vehicleId: selectedId);
     void stop() => ref.read(recorderProvider.notifier).stop();
     final previewSettings = ref.watch(previewSettingsProvider);
     final preview = previewSettings == null || choices.isEmpty
         ? null
         : CameraPreview(key: _previewKey, settings: previewSettings);
     final fullScreen = preview != null && MediaQuery.orientationOf(context) == Orientation.landscape;
-    if (fullScreen && selectedId != null) _shortcut = (deviceId: device.id, vehicleId: selectedId);
+    if (fullScreen && selectedId != null) {
+      _shortcut = (orgId: widget.org.id, deviceId: device.id, vehicleId: selectedId);
+    }
     const gap = SizedBox(height: 16);
 
     final backlog = ref.watch(backlogProvider);
@@ -295,6 +300,8 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
       ),
       if (choices.isNotEmpty) ...[
         if (VideoCamera.supported) ...[gap, VideoPanel(preview: fullScreen ? null : preview)],
+        gap,
+        ObdPanel(orgId: widget.org.id, vehicleId: selectedId!),
         gap,
         _GpsPanel(latest: recorder.latest),
         gap,
