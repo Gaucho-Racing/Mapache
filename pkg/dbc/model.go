@@ -32,8 +32,10 @@ const (
 	MaxStandardID = 0x7FF
 	MaxExtendedID = 0x1FFFFFFF
 	MaxMessageLen = 64
-	MaxSignalLen  = 64
-	extendedFlag  = 0x80000000
+	// MaxISOTPLen is the longest payload ISO-TP can split over CAN frames.
+	MaxISOTPLen  = 4095
+	MaxSignalLen = 64
+	extendedFlag = 0x80000000
 )
 
 type Database struct {
@@ -88,7 +90,10 @@ type Message struct {
 	// Derived from the GenMsgCycleTime and VFrameFormat attributes.
 	CycleTime *int64 `json:"cycle_time_ms"`
 	FD        bool   `json:"fd"`
-	line      int
+	// ISOTP marks a message laid out as a reassembled ISO-TP payload rather
+	// than one CAN frame, from the TransportProtocolType attribute.
+	ISOTP bool `json:"isotp"`
+	line  int
 }
 
 // RawID is the identifier as a DBC file writes it, with bit 31 marking an

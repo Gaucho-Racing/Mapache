@@ -24,7 +24,11 @@ type frameKey struct {
 }
 
 type decoderMessage struct {
-	signals []decoderSignal
+	isotp bool
+	// prefixed means signals count their bits from the length byte ahead of a
+	// diagnostic answer, as in a single CAN frame, rather than from the answer.
+	prefixed bool
+	signals  []decoderSignal
 }
 
 type decoderSignal struct {
@@ -35,6 +39,7 @@ type decoderSignal struct {
 	factor    float64
 	offset    float64
 	stored    bool
+	isSwitch  bool
 	conds     []muxCondition
 }
 
@@ -71,7 +76,7 @@ func newDecoderMessage(m Message) *decoderMessage {
 		}
 	}
 
-	dm := &decoderMessage{signals: make([]decoderSignal, len(m.Signals))}
+	dm := &decoderMessage{isotp: m.ISOTP, signals: make([]decoderSignal, len(m.Signals))}
 	for i, s := range m.Signals {
 		ds := decoderSignal{
 			name:      s.MapacheSignal,
@@ -81,6 +86,7 @@ func newDecoderMessage(m Message) *decoderMessage {
 			factor:    s.Factor,
 			offset:    s.Offset,
 			stored:    s.Decodable && signals.ValidateName(s.MapacheSignal) == nil,
+			isSwitch:  s.Multiplexer,
 		}
 		switch {
 		case len(s.MultiplexRanges) > 0:
@@ -107,17 +113,37 @@ func newDecoderMessage(m Message) *decoderMessage {
 		}
 		dm.signals[i] = ds
 	}
+	dm.prefixed = dm.lengthPrefixed()
 	return dm
 }
 
 // Decode appends the readings one frame holds to out. Signals that run past
 // a short payload, or whose multiplexer selects another layout, are skipped.
-// matched is false when the database has no message with this ID.
+// matched is false when the database has no message with this ID, or has one
+// that describes a bare ISO-TP payload, which a single frame does not hold.
 func (d *Decoder) Decode(id uint32, extended bool, data []byte, out []Value) (_ []Value, matched bool) {
+	m := d.messages[frameKey{id, extended}]
+	if m == nil || (m.isotp && !m.prefixed) {
+		return out, false
+	}
+	return m.decode(data, out, true), true
+}
+
+// DecodeISOTP is Decode for a reassembled ISO-TP payload, starting at its
+// service byte. The switches of a diagnostic answer only repeat what was
+// asked, so they are not readings.
+func (d *Decoder) DecodeISOTP(id uint32, extended bool, payload []byte, out []Value) (_ []Value, matched bool) {
 	m := d.messages[frameKey{id, extended}]
 	if m == nil {
 		return out, false
 	}
+	if m.prefixed {
+		payload = append([]byte{byte(len(payload))}, payload...)
+	}
+	return m.decode(payload, out, false), true
+}
+
+func (m *decoderMessage) decode(data []byte, out []Value, switches bool) []Value {
 	const (
 		unknown = iota
 		visiting
@@ -153,14 +179,14 @@ func (d *Decoder) Decode(id uint32, extended bool, data []byte, out []Value) (_ 
 	}
 	for i := range m.signals {
 		s := &m.signals[i]
-		if !s.stored || !resolve(i) {
+		if !s.stored || (s.isSwitch && !switches) || !resolve(i) {
 			continue
 		}
 		if v, ok := s.physical(raw[i]); ok {
 			out = append(out, Value{Name: s.name, Value: v})
 		}
 	}
-	return out, true
+	return out
 }
 
 func extract(bits []int, data []byte) (uint64, bool) {

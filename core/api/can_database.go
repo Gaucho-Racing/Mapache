@@ -60,6 +60,11 @@ func ListCANBuses(c *gin.Context) {
 	respond(c, http.StatusOK, buses, err)
 }
 
+func GetOBDPlan(c *gin.Context) {
+	plan, err := service.VehicleOBDPlan(actor(c), c.Param("org"), c.Param("vehicle"))
+	respond(c, http.StatusOK, plan, err)
+}
+
 func CreateCANBus(c *gin.Context) {
 	var in service.CANBusInput
 	if !bind(c, &in) {

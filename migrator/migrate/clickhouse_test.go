@@ -125,6 +125,18 @@ func TestCANFrameConstraints(t *testing.T) {
 			t.Errorf("frame %#x extended=%v (%d bytes) rejected: %v", ok.id, ok.extended, len(ok.data)/2, err)
 		}
 	}
+	insertISOTP := func(data string) error {
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO can_frame (org_id, vehicle_id, ts, bus, can_id, extended, data, isotp, device_id, uploader_id, upload_id)
+			VALUES ('org_1', 'veh_1', '2026-12-20 00:00:00', 0, 2024, false, unhex(?), true, '', 'ent_1', 'upl_1')`, data)
+		return err
+	}
+	if err := insertISOTP(strings.Repeat("00", 91)); err != nil {
+		t.Errorf("91-byte ISO-TP payload rejected: %v", err)
+	}
+	if err := insertISOTP(strings.Repeat("00", 4096)); err == nil {
+		t.Error("4096-byte ISO-TP payload accepted")
+	}
 	for _, bad := range []struct {
 		id       uint32
 		extended bool

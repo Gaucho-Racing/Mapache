@@ -26,6 +26,7 @@ const (
 	maxExtendedID   = 0x1FFFFFFF
 	extendedFlag    = 1 << 31
 	reservedIDBits  = 0x60000000
+	maxISOTPLen     = 4095
 )
 
 var ErrTooManyFrames = errors.New("too many frames in one upload")
@@ -54,16 +55,18 @@ type FrameBatch struct {
 	id       []uint32
 	extended []bool
 	data     [][]byte
+	isotp    []bool
 }
 
 func (f *FrameBatch) Len() int { return len(f.ts) }
 
-func (f *FrameBatch) add(ts int64, bus uint8, id uint32, extended bool, data []byte) {
+func (f *FrameBatch) add(ts int64, bus uint8, id uint32, extended bool, data []byte, isotp bool) {
 	f.ts = append(f.ts, ts)
 	f.bus = append(f.bus, bus)
 	f.id = append(f.id, id)
 	f.extended = append(f.extended, extended)
 	f.data = append(f.data, data)
+	f.isotp = append(f.isotp, isotp)
 }
 
 // FrameResult answers a frames upload: frames stored and rejected, and the
@@ -111,6 +114,9 @@ type jsonFrame struct {
 	Extended *bool   `json:"extended"`
 	Bus      *int64  `json:"bus"`
 	Data     *string `json:"data"`
+	// ISOTP marks data as a reassembled ISO-TP payload, as a diagnostic
+	// gateway hands it over, instead of one CAN frame.
+	ISOTP bool `json:"isotp"`
 }
 
 func decodeJSONFrames(payload []byte, frames *FrameBatch, result *FrameResult, maxFrames int, now time.Time) error {
@@ -186,6 +192,8 @@ func decodeJSONFrame(raw json.RawMessage, frames *FrameBatch, now time.Time) err
 			return errors.New("extended must be a boolean")
 		case errors.As(err, &typeErr) && typeErr.Field == "bus":
 			return errors.New("bus must be an integer")
+		case errors.As(err, &typeErr) && typeErr.Field == "isotp":
+			return errors.New("isotp must be a boolean")
 		case errors.As(err, &typeErr) && typeErr.Field == "data":
 			return errors.New("data must be a hex string")
 		case errors.As(err, &typeErr):
@@ -226,10 +234,14 @@ func decodeJSONFrame(raw json.RawMessage, frames *FrameBatch, now time.Time) err
 	if err != nil {
 		return errors.New("data must be a hex string of whole bytes")
 	}
-	if err := validateFrameLength(len(data)); err != nil {
+	if f.ISOTP {
+		if len(data) == 0 || len(data) > maxISOTPLen {
+			return fmt.Errorf("data is %d bytes; ISO-TP payloads are 1 to %d bytes", len(data), maxISOTPLen)
+		}
+	} else if err := validateFrameLength(len(data)); err != nil {
 		return err
 	}
-	frames.add(*f.TS, uint8(bus), id, extended, data)
+	frames.add(*f.TS, uint8(bus), id, extended, data, f.ISOTP)
 	return nil
 }
 
@@ -281,7 +293,7 @@ func decodeBinaryFrames(payload []byte, frames *FrameBatch, result *FrameResult,
 			result.reject(i, err)
 			continue
 		}
-		frames.add(ts, bus, id, extended, data)
+		frames.add(ts, bus, id, extended, data, false)
 	}
 	return nil
 }
@@ -309,7 +321,11 @@ func DecodeSignals(frames *FrameBatch, timeline Timeline) (batch *Batch, undecod
 			continue
 		}
 		var matched bool
-		values, matched = schema.Decoder.Decode(frames.id[i], frames.extended[i], frames.data[i], values[:0])
+		decode := schema.Decoder.Decode
+		if frames.isotp[i] {
+			decode = schema.Decoder.DecodeISOTP
+		}
+		values, matched = decode(frames.id[i], frames.extended[i], frames.data[i], values[:0])
 		if !matched {
 			undecoded++
 			continue

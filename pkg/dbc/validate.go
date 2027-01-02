@@ -60,6 +60,15 @@ func validate(db *Database) []Diagnostic {
 			fail(m.line, "more than one message is named %s", m.Name)
 		}
 		names[m.Name] = true
+		if m.ISOTP {
+			if m.Size > MaxISOTPLen {
+				fail(m.line, "message %s is %d bytes; ISO-TP allows at most %d", m.Name, m.Size, MaxISOTPLen)
+				continue
+			}
+			checkNode(m.line, m.Transmitter, "transmitter", m.Name)
+			validateSignals(m, fail, warn, checkNode)
+			continue
+		}
 		if m.Size > MaxMessageLen {
 			fail(m.line, "message %s is %d bytes; CAN FD allows at most %d", m.Name, m.Size, MaxMessageLen)
 			continue
